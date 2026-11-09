@@ -74,9 +74,11 @@ def test_module_formats_match_their_power(catalogue):
         assert eff.low * 0.95 <= implied <= eff.high * 1.05, fmt.name
 
 
-def test_module_formats_replace_the_old_defaults(catalogue):
+def test_module_formats_are_the_defaults(catalogue):
     replaced = {f.replaces for f in catalogue.module_formats.values() if f.enabled}
-    assert replaced == {m.name for m in DEFAULT_MODULES}
+    assert replaced == {"2.30x1.14", "2.20x1.14", "1.78x1.14"}
+    for spec, fmt in zip(DEFAULT_MODULES, catalogue.module_specs()):
+        assert (spec.name, spec.length_m, spec.width_m) == (fmt.name, fmt.length_m, fmt.width_m)
     specs = catalogue.module_specs()
     assert [s.name for s in specs] == ["2382x1134", "2278x1134", "1762x1134"]
     assert specs[0].peak_kw(0.2) == pytest.approx(0.632)

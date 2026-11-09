@@ -1,7 +1,9 @@
 # Plan: catálogo de sistemas FV, pérdidas, costes, conexión a red y selección agrivoltaica con límite de pérdida de cosecha
 
-**Estado:** revisión 4 (2026-11-09). **F0 y F1 hechas (2026-11-09)**;
-F2–F7 pendientes. F1 documentada en `docs/pv_losses.md`. Actualizar el *Estado* al cerrar cada fase, como en
+**Estado:** revisión 4 (2026-11-09). **F0, F1 y F2 hechas (2026-11-09)**;
+F3a–F7 pendientes. F1 documentada en `docs/pv_losses.md`; F2 en
+`docs/parcel_pv.md` §5, `docs/rooftop_pv.md` §5 y `docs/pv_catalogue_table.md`
+(generada). Actualizar el *Estado* al cerrar cada fase, como en
 `docs/pv_tracking_irradiance_plan.md`.
 
 **Desviaciones respecto al plan (F0):**
@@ -16,6 +18,63 @@ F2–F7 pendientes. F1 documentada en `docs/pv_losses.md`. Actualizar el *Estado
 * `PyYAML` pasa a dependencia obligatoria (el catálogo es núcleo); `pvlib`
   en el extra `solar`; nuevo extra `grid` (`hypercadaster_ES`, `pyrosm`).
 * Umbral `mv_max_kw` de España: 5–10 MW como rango (central 7.5 MW).
+
+**Desviaciones respecto al plan (F2):**
+
+* Calibración de los casos de cordura (§5.2): con los valores del plan, la
+  cubierta C&I de chapa de 100 kWp salía a 0.43 €/Wp (rango 0.50–0.80), igual
+  que el suelo. Se añade la partida `roof_works` (trabajo en altura:
+  andamio/plataforma, líneas de vida, izado; 0.03/0.05/0.08 €/Wp) y la mano
+  de obra C&I pasa a 0.10/0.15/0.20 €/Wp. Resultado central: residencial
+  1.11, C&I 0.54, suelo 5 MWp 0.44, elevada herbáceos 0.99, elevada
+  permanentes 0.71 €/Wp, todos en rango.
+* La razón elevada herbáceos : permanentes : suelo sale 2.26 : 1.61 : 1, no
+  ≈ 1.6 : 1.25 : 1. Las partidas de estructura y obra son las de las guías
+  italianas, pero con los módulos de 2026 (0.12–0.13 €/Wp frente a ~0.25 en
+  2022) la estructura pesa más. El test exige el orden y bandas (1.5–2.6 y
+  1.2–1.9).
+* Economías de escala (§5.3): el factor `(P/100 kWp)^-0.125`, acotado a
+  [0.5, 2], se aplica al margen del instalador sobre el módulo, a la mano de
+  obra y a la parte proporcional de los costes blandos (no al fijo).
+* Inversor por tamaño: string pequeño hasta 30 kW AC, grande por encima
+  (`design.inverter_small_max_kw`), en coste y, en tejados
+  (`LossModel(inverter_class="auto")`), también en eficiencia.
+* `MountingSystem` gana `module_tech`, `structure_cost_key`,
+  `civil_cost_key`, `om_cost_key`, `inverter_class` y `fenced`; no
+  `thermal_u`, `dc_ac_ratio` ni `agri_priority_tracking` (los dos primeros
+  vienen del `LossModel` común; el tercero es de F5). Un sistema sin
+  `structure_cost_key` se costea con su capex plano, con aviso.
+  `cost_model="flat"` reproduce los costes planos de antes.
+* Vallado: el perímetro del área edificable de la parcela, solo en campos FV
+  y pastoreo (`fenced`). Monitorización: estación microclima (capex) e
+  informe anual por ha (opex) en toda agrivoltaica.
+* `Economics.degradation_per_year` pasa de 0.005 a 0.004. La reposición del
+  inversor (70 % en el año 13) entra en VAN y LCOE vía
+  `project_cashflows(one_off_eur=...)`. Seguro como % del capex.
+  Desmantelamiento, arrendamiento, PPA y autoconsumo agrícola (§8.1) no se
+  implementan aún.
+* Tejados: `RooftopSystem` y `value_rooftop_scenarios` en el nuevo
+  `rooftop_economics.py`; sin autoconsumo (decisión del 2026-11-09): capex
+  por partida, opex y LCOE, sin VAN. El uso del edificio viene del catastro
+  (hypercadaster_ES, edificio con mayor solape): residencial y servicios →
+  teja, agrario e industrial → chapa; además decide módulo (full black en
+  vivienda) y mano de obra. Sin uso: teja y residencial hasta 30 kWp.
+* Tiendas Este-Oeste: celda = tienda de dos módulos espalda con espalda,
+  cumbrera N-S alineada con el norte de la cuadrícula; el pasillo
+  (0.6 m cada 4 tiendas) se reparte como hueco uniforme entre tiendas.
+  Escenarios `ew_10`, `ew_15`; térmica semi-integrada.
+* Módulos: `DEFAULT_MODULES` = 2382, 2278, 1762 × 1134 mm y la eficiencia por
+  defecto de los planificadores pasa de 0.21 a la del catálogo (0.23).
+* Resultados en Alpicat (2023, con la cadena de pérdidas): tejados `best`
+  54.5 MWp / 69.3 GWh (antes 49.5 / 62.7; tabla por formato en CHANGELOG),
+  0.65 €/Wp y LCOE mediano 66 €/MWh en vivienda, 53 en industrial; las
+  tiendas E-O apenas entran en `best` (el criterio es energía y el módulo
+  plano cabe un 20 % más). Parcelas: capex de campo fijo 0.55 → 0.44 €/Wp,
+  elevada 0.95 → 0.99; el sistema ganador cambia en el 34 % de las 837
+  parcelas y la agrivoltaica gana en 354 (antes 206), sobre todo entre filas
+  sin vallado y pastoreo. Con `performance_ratio=0.80`, `cost_model="flat"`,
+  los módulos y la eficiencia antiguos, degradación 0.005 y `ew_tilts=()`,
+  tejados y parcelas idénticos a antes de F1 (test 6).
 
 **Desviaciones respecto al plan (F1):**
 

@@ -244,3 +244,21 @@ def test_rooftop_loss_chain(tmp_path, synthetic_factors):
     with pytest.warns(DeprecationWarning):
         legacy, _ = _plan(planes, basis, performance_ratio=0.80)
     assert len(legacy) == len(modules)
+
+
+def test_rooftop_east_west_tents(tmp_path, synthetic_factors):
+    planes, basis = _flat_roof(tmp_path)
+    modules, summary = _plan(planes, basis, site_factors=synthetic_factors, ew_tilts=(10,))
+    assert "ew_10" in set(summary.scenario)
+    tents = modules[modules.scenario == "ew_10"]
+    assert (tents["mount"] == "tent").all()
+    counts = tents.azimuth_deg.value_counts()
+    assert set(counts.index) == {90.0, 270.0} and counts[90.0] == counts[270.0]
+    # Each East face lies East of its West twin and shares the ridge with it.
+    east = tents[tents.azimuth_deg == 90.0].geometry.iloc[0]
+    west = tents[tents.azimuth_deg == 270.0].geometry.iloc[0]
+    assert east.centroid.x > west.centroid.x
+    assert east.intersection(west).length > 0
+    assert np.isclose(tents.tilt_deg, 10.0).all()
+    without, _ = _plan(planes, basis, site_factors=synthetic_factors, ew_tilts=())
+    assert "ew_10" not in set(without.scenario)

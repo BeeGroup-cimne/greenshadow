@@ -14,14 +14,19 @@ valued in its pessimistic, central and optimistic variants
 (``Range.pick``). A catalogue of one's own is a copy of the default file with
 the numbers changed: ``load_catalogue("my_catalogue.yaml")``.
 
-Plan and status: ``docs/pv_systems_costs_agrivoltaics_plan.md``. The
-planners do not read the catalogue yet; until they do, nothing they compute
-depends on it.
+Costs: ``estimate_capex`` and ``estimate_opex`` turn a plant - its DC and AC
+power, the cost items of its system, the fence around it - into the capital
+cost by item and the yearly running cost; ``describe_catalogue`` tabulates
+every system at a reference size (``docs/pv_catalogue_table.md``).
+
+Plan and status: ``docs/pv_systems_costs_agrivoltaics_plan.md``.
 """
 
 import pathlib
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import lru_cache
+
+import numpy as np
 
 
 DATA_DIR = pathlib.Path(__file__).parent / "data"
@@ -158,6 +163,7 @@ class Catalogue:
     thermal_u: dict
     costs: dict
     scale: dict
+    design: dict
     grid: dict
     path: str = ""
 
@@ -174,6 +180,10 @@ class Catalogue:
             return self.losses[key].pick(case)
         except KeyError:
             raise KeyError(f"no loss {key!r} in catalogue {self.version}") from None
+
+    def design_rule(self, key, case="central"):
+        """The value of design rule ``key`` in variant ``case``."""
+        return self.design[key].pick(case)
 
     def module_specs(self, case="central", enabled_only=True):
         """The module formats as ``PVModuleSpec``, largest first, like ``DEFAULT_MODULES``."""
@@ -311,6 +321,7 @@ def _parse(data, path=""):
                    for k, v in (data.get("thermal_u") or {}).items()},
         costs=_ranges(data.get("costs"), "costs", sources),
         scale=_ranges(data.get("scale"), "scale", sources),
+        design=_ranges(data.get("design"), "design", sources),
         grid={str(country): (_ranges(rules, f"grid.{country}", sources) if rules else None)
               for country, rules in (data.get("grid") or {}).items()},
         path=str(path),
@@ -338,3 +349,227 @@ def load_catalogue(path=None):
     """
     path = pathlib.Path(path) if path is not None else DEFAULT_CATALOGUE_PATH
     return _load(str(path.resolve()))
+
+
+def default_module_efficiency(catalogue=None, tech="topcon_mono"):
+    """The central STC efficiency of ``tech``: what the planners take by default."""
+    if catalogue is None or isinstance(catalogue, (str, pathlib.Path)):
+        catalogue = load_catalogue(catalogue)
+    return catalogue.module_technologies[tech].efficiency.central
+
+
+# ============================================================
+# COSTS
+# ============================================================
+
+#: The capital cost items, in the order of the plan (section 5.1). ``civil``
+#: is the site works and the installation labour.
+CAPEX_ITEMS = ("modules", "inverter", "structure", "bos", "civil", "fence",
+               "soft", "monitoring", "grid")
+
+
+def scale_factor(catalogue, peak_kwp):
+    """
+    How much dearer per Wp the size-dependent items are for a plant of
+    ``peak_kwp``: ``(P / reference_kwp)^-exponent``, clipped to the catalogue's
+    bounds. Applied to the installer's margin on modules, the installation
+    labour and the share of soft costs - not to hardware.
+    """
+    scale = catalogue.scale
+    if not peak_kwp > 0:
+        return scale["factor_max"].central
+    factor = (peak_kwp / scale["reference_kwp"].central) ** (-scale["exponent"].central)
+    return float(np.clip(factor, scale["factor_min"].central, scale["factor_max"].central))
+
+
+def inverter_cost_key(catalogue, p_ac_kw):
+    """Small string inverters up to the design limit, large ones above it."""
+    small = p_ac_kw <= catalogue.design_rule("inverter_small_max_kw")
+    return "inverter_string_small" if small else "inverter_string_large"
+
+
+def estimate_capex(catalogue, *, peak_kwp, p_ac_kw, module, structure, bos,
+                   civil=None, labour=None, inverter=None, fence_m=0.0,
+                   monitoring=False, grid_eur=0.0, case="central"):
+    """
+    Capital cost of one plant, by item: ``{"capex_<item>_eur": ...,
+    "capex_eur": total}``.
+
+    ``module``, ``structure``, ``bos``, ``civil`` and ``labour`` are cost keys
+    of the catalogue in EUR/Wp - ``structure`` may also map several keys to
+    the share of the plant on each, for a roof that mixes mountings;
+    ``inverter`` is one in EUR/Wac, chosen by size when None. The modules carry the installer's margin and the labour the
+    size factor (``scale_factor``); ``fence_m`` metres of fence;
+    ``monitoring`` adds the microclimate station of an agrivoltaic plant;
+    soft costs are a fixed sum plus a share of the rest; ``grid_eur`` is the
+    connection, costed elsewhere. ``case`` picks the variant of every item.
+    """
+    def cost(key):
+        return catalogue.cost(key, case)
+
+    watts = peak_kwp * 1000.0
+    factor = scale_factor(catalogue, peak_kwp)
+    inverter = inverter or inverter_cost_key(catalogue, p_ac_kw)
+    if isinstance(structure, str):
+        structure = {structure: 1.0}
+    structure_eur_wp = sum(cost(key) * share for key, share in structure.items())
+    items = {
+        "modules": watts * cost(module) * (1.0 + cost("module_margin") * factor),
+        "inverter": p_ac_kw * 1000.0 * cost(inverter),
+        "structure": watts * structure_eur_wp,
+        "bos": watts * cost(bos),
+        "civil": watts * ((cost(civil) if civil else 0.0)
+                          + (cost(labour) * factor if labour else 0.0)),
+        "fence": fence_m * cost("fence"),
+        "monitoring": cost("microclimate_station") if monitoring else 0.0,
+    }
+    items["soft"] = cost("soft_fixed") + cost("soft_share") * factor * sum(items.values())
+    items["grid"] = float(grid_eur)
+    out = {f"capex_{item}_eur": float(items[item]) for item in CAPEX_ITEMS}
+    out["capex_eur"] = float(sum(items.values()))
+    return out
+
+
+def estimate_opex(catalogue, *, peak_kwp, capex_eur, om, om_factor=1.0,
+                  monitoring_area_ha=None, case="central"):
+    """
+    Yearly running cost: ``{"opex_om_eur_year", "opex_insurance_eur_year",
+    "opex_monitoring_eur_year", "opex_eur_year"}``. ``om`` is an O&M cost key
+    in EUR/kWp/year, times ``om_factor`` (agrivoltaics need no weeding);
+    insurance is a share of ``capex_eur``; with ``monitoring_area_ha`` the
+    agronomic report of that many hectares, spread over its period.
+    """
+    def cost(key):
+        return catalogue.cost(key, case)
+
+    out = {
+        "opex_om_eur_year": peak_kwp * cost(om) * om_factor,
+        "opex_insurance_eur_year": capex_eur * cost("insurance"),
+        "opex_monitoring_eur_year": 0.0,
+    }
+    if monitoring_area_ha is not None:
+        out["opex_monitoring_eur_year"] = (
+            (cost("monitoring_report") + cost("monitoring_report_area") * monitoring_area_ha)
+            / catalogue.design_rule("monitoring_period_years"))
+    out = {key: float(value) for key, value in out.items()}
+    out["opex_eur_year"] = float(sum(out.values()))
+    return out
+
+
+def inverter_replacement(catalogue, capex_inverter_eur, case="central"):
+    """``(year, cost)`` of the inverters' mid-life replacement."""
+    return (int(round(catalogue.design_rule("inverter_replacement_year", case))),
+            capex_inverter_eur * catalogue.cost("inverter_replacement", case))
+
+
+# ============================================================
+# THE CATALOGUE AS A TABLE
+# ============================================================
+
+#: Reference plants ``describe_catalogue`` costs each system at:
+#: ``(peak kWp, building use or None, fenced area in ha)``.
+REFERENCE_PLANTS = {
+    "roof_coplanar_tile": (5.0, "residential", None),
+    "roof_coplanar_sheet": (100.0, "industrial", None),
+    "roof_flat_south": (100.0, "services", None),
+    "roof_flat_ew": (100.0, "services", None),
+    "parcel": (1000.0, None, 2.0),
+}
+
+
+def describe_catalogue(catalogue=None, *, systems=None, crops=None):
+    """
+    Every PV system of the library, costed at a reference size: one row per
+    system with its scope (roof, PV field, agrivoltaic), module technology,
+    clearance, ground cover ratio, capital cost per Wp in its three variants
+    and by item, O&M, the performance ratio of the loss chain with the
+    catalogue's constant site factors, and the crops it is laid out with.
+
+    Roof systems are costed as a 5 kWp home (tiled) or a 100 kWp commercial
+    roof, parcel systems as a 1 MWp plant on 2 ha; the size changes the cost
+    per Wp (``scale_factor``), so the table compares systems, not projects.
+    ``systems`` and ``crops`` default to ``parcel_pv.DEFAULT_SYSTEMS`` and
+    ``DEFAULT_CROPS``. Which regulatory frameworks a system can meet is
+    pending (phase F4) and left blank.
+    """
+    import pandas as pd
+
+    try:
+        from . import parcel_pv, rooftop_economics, site_factors
+    except ImportError:
+        from greenshadow import parcel_pv, rooftop_economics, site_factors
+
+    if catalogue is None or isinstance(catalogue, (str, pathlib.Path)):
+        catalogue = load_catalogue(catalogue)
+    systems = parcel_pv.DEFAULT_SYSTEMS if systems is None else systems
+    crops = parcel_pv.DEFAULT_CROPS if crops is None else crops
+    items = [item for item in CAPEX_ITEMS if item != "grid"]
+    fallback = site_factors.fallback_site_factors().iloc[0]
+
+    def row(scope, key, label, module_tech, clearance, gcr, kwp, capex_by_case, opex, pr,
+            crop_keys):
+        central = capex_by_case["central"]
+        out = {
+            "scope": scope, "system": key, "label": label, "module_tech": module_tech,
+            "clearance_m": clearance, "ground_cover_ratio": gcr, "reference_kwp": kwp,
+            **{f"capex_eur_wp_{case}": capex_by_case[case]["capex_eur"] / (kwp * 1000.0)
+               for case in CASES},
+            **{f"{item}_eur_wp": central[f"capex_{item}_eur"] / (kwp * 1000.0)
+               for item in items},
+            "opex_eur_kwp_year": opex["opex_eur_year"] / kwp,
+            "pr_equivalent_fallback": pr,
+            "crops": crop_keys,
+            "frameworks": "",
+        }
+        return out
+
+    rows = []
+    for system in rooftop_economics.ROOFTOP_SYSTEMS:
+        kwp, use, _ = REFERENCE_PLANTS[system.key]
+        residential = use == "residential"
+        losses = site_factors.LossModel(inverter_class="auto")
+        p_ac = kwp / losses.dc_ac_ratio
+        capex = {case: estimate_capex(
+            catalogue, peak_kwp=kwp, p_ac_kw=p_ac,
+            module="module_full_black" if residential else "module_topcon_mono",
+            structure=system.structure_cost_key, bos="bos_roof", civil="roof_works",
+            labour="labour_roof_residential" if residential else "labour_roof_commercial",
+            case=case) for case in CASES}
+        opex = estimate_opex(catalogue, peak_kwp=kwp, capex_eur=capex["central"]["capex_eur"],
+                             om="om_roof")
+        chain = site_factors.loss_chain(losses, fallback, p_ac_kw=p_ac)
+        tech = "topcon_mono, all-black" if residential else "topcon_mono"
+        rows.append(row("roof", system.key, system.label, tech, np.nan, np.nan, kwp,
+                        capex, opex, chain["pr_equivalent"], ""))
+
+    kwp, _, area_ha = REFERENCE_PLANTS["parcel"]
+    fence_m = 4.0 * np.sqrt(area_ha * 10_000.0)
+    for system in systems:
+        if system.structure_cost_key is None:
+            continue
+        cost_items = system.cost_items(catalogue)
+        losses = site_factors.LossModel(agricultural=True)
+        p_ac = kwp / losses.dc_ac_ratio
+        capex = {case: estimate_capex(
+            catalogue, peak_kwp=kwp, p_ac_kw=p_ac, module=cost_items["module"],
+            structure=cost_items["structure"], bos="bos_ground", civil=cost_items["civil"],
+            inverter=cost_items["inverter"],
+            fence_m=fence_m if cost_items["fenced"] else 0.0,
+            monitoring=cost_items["monitoring"], case=case) for case in CASES}
+        opex = estimate_opex(catalogue, peak_kwp=kwp, capex_eur=capex["central"]["capex_eur"],
+                             om=cost_items["om"], om_factor=cost_items["om_factor"],
+                             monitoring_area_ha=area_ha if cost_items["monitoring"] else None)
+        chain = site_factors.loss_chain(
+            losses, fallback, p_ac_kw=p_ac,
+            bifacial=system.bifacial_gain > 0 or system.bifaciality > 0,
+            tracker=system.mounting in ("single_axis", "dual_axis"))
+        if system.layout != "synthetic":
+            crop_keys = "existing plantation"
+        else:
+            crop_keys = ", ".join(c.key for c in crops if system.key in c.pitches_m)
+        rows.append(row(system.kind, system.key, system.label, system.module_tech,
+                        system.clearance_m,
+                        system.ground_cover_ratio if system.ground_cover_ratio else np.nan,
+                        kwp, capex, opex, chain["pr_equivalent"], crop_keys))
+
+    return pd.DataFrame(rows)

@@ -56,11 +56,12 @@ box above is also a public function that can be called on its own.
 | [pv_tracking_irradiance_plan.md](pv_tracking_irradiance_plan.md) | Vertical and tracking bases, shading between rows, validation against pvlib | `shader`, `parcel_pv` |
 | [roof_inference.md](roof_inference.md) | Roof planes from LiDAR and regularized facets | `buildings_infer`, `roofs_3d` |
 | [roof_obstacles.md](roof_obstacles.md) | Chimneys, parapets, skylights, existing PV, walkable terraces ... from the LiDAR returns, the sky view factor and SAM 3 on the registered orthophoto; the usable area of each plane; validation against labels, debug figures | `roof_obstacles`, `orthophoto`, `sam3_worker`, `roof_obstacles_validation` |
-| [rooftop_pv.md](rooftop_pv.md) | Modules and strings on the roof planes, per-building scenarios | `dimensionate` |
+| [rooftop_pv.md](rooftop_pv.md) | Modules and strings on the roof planes, per-building scenarios, their costs and LCOE | `dimensionate`, `rooftop_economics` |
 | [crop_rows.md](crop_rows.md) | Plantation rows and working axes of the rural parcels | `crop_rows` |
 | [parcel_pv.md](parcel_pv.md) | PV fields and agrivoltaics on the parcels, costed and ranked | `parcel_pv` |
+| [pv_catalogue_table.md](pv_catalogue_table.md) | Every PV system costed at a reference size, by item (generated) | `pv_catalogue` |
 | [pv_losses.md](pv_losses.md) | Loss chain from POA to grid: site factors with pvlib (IAM, temperature, clipping, cable I²R), cables, PR equivalent | `site_factors` |
-| [pv_systems_costs_agrivoltaics_plan.md](pv_systems_costs_agrivoltaics_plan.md) | Plan (in Spanish): PV system catalogue, losses, costs, grid connection, 40 % crop-loss rule; phases F0-F1 done | `pv_catalogue` |
+| [pv_systems_costs_agrivoltaics_plan.md](pv_systems_costs_agrivoltaics_plan.md) | Plan (in Spanish): PV system catalogue, losses, costs, grid connection, 40 % crop-loss rule; phases F0-F2 done | `pv_catalogue` |
 
 ## Conventions used throughout
 

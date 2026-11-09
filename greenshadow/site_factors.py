@@ -55,7 +55,8 @@ MOUNTINGS = ("fixed", "single_axis", "dual_axis", "vertical_EW", "vertical_NS")
 
 #: Thermal classes (``thermal_u`` in the catalogue) by roof mounting: a module
 #: flush with a roof is cooled from one side only.
-ROOF_THERMAL = {"coplanar": "semi_integrated", "rack": "free_standing"}
+ROOF_THERMAL = {"coplanar": "semi_integrated", "rack": "free_standing",
+                "tent": "semi_integrated"}
 
 #: The loss terms, in the order of the chain.
 LOSS_TERMS = ("soiling", "iam", "temperature", "lid", "mismatch", "dc_cable",
@@ -83,7 +84,9 @@ class LossModel:
     names the catalogue technology that gives the temperature coefficient and
     LID. ``dc_ac_ratio`` and ``inverter_class`` ("hybrid_small",
     ``"string_small"``, ``"string_large"``, ``"central"``) set clipping and
-    inverter efficiency. ``country`` picks the grid rules whose low-voltage
+    inverter efficiency; ``"auto"`` takes small string inverters up to the
+    catalogue's ``design.inverter_small_max_kw`` of AC and large ones above,
+    decided per plant (``plant_factor``). ``country`` picks the grid rules whose low-voltage
     limit decides whether the transformer and the medium-voltage line count.
     """
 
@@ -128,7 +131,8 @@ class LossModel:
         if self.inverter_efficiency is not None:
             inverter = self.inverter_efficiency
         else:
-            inverter = self._loss(f"inverter_efficiency_{self.inverter_class}")
+            klass = "string_small" if self.inverter_class == "auto" else self.inverter_class
+            inverter = self._loss(f"inverter_efficiency_{klass}")
         if self.availability is not None:
             availability = self.availability
         else:
@@ -167,6 +171,25 @@ class LossModel:
         values = self.resolved()
         terms = {"transformer": values["transformer"], "mv_line": values["mv_line"]}
         return (1.0 - terms["transformer"]) * (1.0 - terms["mv_line"]), terms
+
+    def plant_factor(self, p_ac_kw):
+        """
+        ``(factor, terms)``: what a plant of ``p_ac_kw`` changes on the chain
+        its modules were valued with - the transformer and line above low
+        voltage, and with ``inverter_class="auto"`` the large inverters'
+        better efficiency above the small ones' limit (``terms["inverter"]``
+        is then the plant's own inverter loss).
+        """
+        factor, terms = self.grid_factor(p_ac_kw)
+        if (self.inverter_class == "auto" and self.inverter_efficiency is None
+                and p_ac_kw is not None):
+            catalogue = self._catalogue()
+            small = p_ac_kw <= catalogue.design_rule("inverter_small_max_kw", self.case)
+            klass = "string_small" if small else "string_large"
+            efficiency = self._loss(f"inverter_efficiency_{klass}")
+            factor *= efficiency / self._loss("inverter_efficiency_string_small")
+            terms["inverter"] = 1.0 - efficiency
+        return factor, terms
 
 
 def loss_chain(losses, factors, *, bifacial=False, tracker=False, p_ac_kw=None):
@@ -592,10 +615,14 @@ class EnergyFactors:
         return self.chain(*args, **kwargs)["plant_factor"]
 
     def grid(self, p_ac_kw):
-        """``(factor, {"loss_transformer": l, "loss_mv_line": l})`` for a plant."""
+        """
+        ``(factor, {"loss_<term>": l})`` of a whole plant
+        (``LossModel.plant_factor``): its transformer and line, and the
+        inverter class its size decides.
+        """
         if self.legacy:
             return 1.0, {"loss_transformer": np.nan, "loss_mv_line": np.nan}
-        factor, terms = self.losses.grid_factor(p_ac_kw)
+        factor, terms = self.losses.plant_factor(p_ac_kw)
         return factor, {f"loss_{term}": value for term, value in terms.items()}
 
     def p_ac_kw(self, peak_kw):

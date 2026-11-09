@@ -59,10 +59,12 @@ try:
     from .buildings_infer import _plane_coefficients, _anchor_height, _WindowedBand
     from .shader import reconstruct_poa_from_basis
     from .site_factors import LOSS_TERMS, ROOF_THERMAL, LossModel, resolve_energy_factors, weighted_chain
+    from .pv_catalogue import default_module_efficiency
 except ImportError:
     from greenshadow.buildings_infer import _plane_coefficients, _anchor_height, _WindowedBand
     from greenshadow.shader import reconstruct_poa_from_basis
     from greenshadow.site_factors import LOSS_TERMS, ROOF_THERMAL, LossModel, resolve_energy_factors, weighted_chain
+    from greenshadow.pv_catalogue import default_module_efficiency
 
 try:
     from shapely import contains_xy as _contains_xy
@@ -100,10 +102,14 @@ class PVModuleSpec:
         return self.area_m2 * module_efficiency
 
 
+#: The standard 1134 mm wide formats (``module_formats`` in the PV
+#: catalogue): 2382 mm, agreed by nine manufacturers in 2023 for 210R wafers,
+#: 2278 mm (72 x 182 cells) and 1762 mm (residential). They replaced 2.30,
+#: 2.20 and 1.78 x 1.14 m in 2026-11. Their power is area x efficiency.
 DEFAULT_MODULES = (
-    PVModuleSpec("2.30x1.14", 2.30, 1.14),
-    PVModuleSpec("2.20x1.14", 2.20, 1.14),
-    PVModuleSpec("1.78x1.14", 1.78, 1.14),
+    PVModuleSpec("2382x1134", 2.382, 1.134),
+    PVModuleSpec("2278x1134", 2.278, 1.134),
+    PVModuleSpec("1762x1134", 1.762, 1.134),
 )
 
 
@@ -494,6 +500,8 @@ def _scenario_label(mount, tilt_deg, azimuth_deg):
     """
     if mount == "coplanar":
         return "coplanar"
+    if mount == "tent":
+        return f"ew_{float(tilt_deg):02.0f}"
 
     return f"{_compass_name(azimuth_deg)}_{float(tilt_deg):02.0f}"
 
@@ -572,12 +580,16 @@ def _layout_variants(plane, module, config):
 
     Yields ``(mount, tilt_deg, azimuth_deg, orientation, cell_u, cell_v,
     pitch_u, pitch_v)``. An inclined plane has two candidates, one per module
-    orientation; a flat plane has two per candidate tilt.
+    orientation; a flat plane has two per candidate tilt of a South rack
+    (``flat_tilts``) and two per tilt of an East-West tent (``ew_tilts``),
+    whose cell is the whole tent.
     """
     orientations = (
         ("portrait", module.width_m, module.length_m),
         ("landscape", module.length_m, module.width_m),
     )
+    # dim_u runs along the row - along the ridge of a tent - and dim_v up the
+    # slope of the module.
 
     if plane["mount"] == "coplanar":
         tilt = plane["tilt_deg"]
@@ -616,6 +628,54 @@ def _layout_variants(plane, module, config):
                 dim_u + config["module_gap_m"],
                 footprint_v + shadow_v + config["row_gap_m"],
             )
+
+    # East-West tents: two modules back to back on a North-South ridge, the
+    # tents side by side with a maintenance aisle every few of them, spread
+    # as an even gap. A cell is one tent; _plan_plane splits it into its two
+    # faces. Their low tilt throws hardly any shadow on the next tent.
+    aisle = config["ew_aisle_m"] / max(config["ew_tents_per_aisle"], 1)
+    for tilt in config["ew_tilts"]:
+        cos_tilt = np.cos(np.radians(tilt))
+        for name, dim_u, dim_v in orientations:
+            tent_u = 2.0 * dim_v * cos_tilt
+            yield (
+                "tent",
+                float(tilt),
+                config["flat_azimuth_deg"],
+                name,
+                tent_u,
+                dim_u,
+                tent_u + aisle,
+                dim_u + config["module_gap_m"],
+            )
+
+
+def _tent_faces(tents, grid_azimuth_deg):
+    """
+    Split each East-West tent cell into its two modules: ``(faces,
+    azimuths)``, the face towards the East first.
+
+    The cells come from ``_grid_in_polygon`` with their local +v axis on
+    ``grid_azimuth_deg``; the ridge runs along it, so the faces look at
+    ``grid_azimuth_deg -/+ 90``.
+    """
+    east_azimuth = (grid_azimuth_deg - 90.0) % 360.0
+    west_azimuth = (grid_azimuth_deg + 90.0) % 360.0
+    east_vector = np.array([np.sin(np.radians(east_azimuth)),
+                            np.cos(np.radians(east_azimuth))])
+    faces, azimuths = [], []
+    for tent in tents:
+        # Corners as _grid_in_polygon lays them: (x1, y0), (x1, y1),
+        # (x0, y1), (x0, y0) in the cell's own frame; the ridge joins the
+        # middles of the two short sides.
+        c0, c1, c2, c3 = np.asarray(tent.exterior.coords)[:4]
+        top, bottom = (c1 + c2) / 2.0, (c0 + c3) / 2.0
+        one = shapely.Polygon([c0, c1, top, bottom])
+        other = shapely.Polygon([bottom, top, c2, c3])
+        one_east = np.dot((c0 + c1) / 2.0 - (c2 + c3) / 2.0, east_vector) > 0
+        faces.extend((one, other) if one_east else (other, one))
+        azimuths.extend((east_azimuth, west_azimuth))
+    return faces, np.asarray(azimuths)
 
 
 def _plan_plane(plane, module, config):
@@ -660,6 +720,11 @@ def _plan_plane(plane, module, config):
         if not cells:
             continue
 
+        if mount == "tent":
+            cells, azimuths = _tent_faces(cells, azimuth_deg)
+        else:
+            azimuths = np.full(len(cells), float(azimuth_deg))
+
         means = _sample_cells(
             cells,
             plane["values"],
@@ -677,7 +742,7 @@ def _plan_plane(plane, module, config):
                 means[:, 3],
                 means[:, 4],
                 tilt_deg=tilt_deg,
-                azimuth_deg=azimuth_deg,
+                azimuth_deg=azimuths,
                 albedo=config["albedo"],
             )
 
@@ -691,8 +756,10 @@ def _plan_plane(plane, module, config):
         # Losses up to the inverter's output and the AC cable, for this
         # orientation; the transformer and the line, if any, are the whole
         # building's (_plan_building).
-        plant_factor = config["factors"].plant(
-            "fixed", tilt_deg, azimuth_deg, ROOF_THERMAL[mount])
+        plant_factor = np.array([
+            config["factors"].plant("fixed", tilt_deg, azimuth, ROOF_THERMAL[mount])
+            for azimuth in azimuths
+        ])
 
         energy = (
             poa_wh_m2
@@ -718,13 +785,13 @@ def _plan_plane(plane, module, config):
                 "orientation": orientation,
                 "mount": mount,
                 "tilt_deg": float(tilt_deg),
-                "azimuth_deg": float(azimuth_deg),
-                "row_pitch_m": float(pitch_v),
+                "azimuth_deg": float(azimuths[index]),
+                "row_pitch_m": float(pitch_u if mount == "tent" else pitch_v),
                 "area_m2": area_m2,
                 "poa_kwh_m2": float(poa_wh_m2[index]) / 1000.0,
                 "energy_kwh": float(energy[index]),
                 "peak_kw": peak_kw,
-                "pr_equivalent": plant_factor,
+                "pr_equivalent": float(plant_factor[index]),
                 "geometry": cell,
             })
 
@@ -837,7 +904,7 @@ def plan_pv_strings_in_buildings(
     tilt_column="tilt_deg",
     azimuth_column="azimuth_deg",
     modules=DEFAULT_MODULES,
-    module_efficiency=0.21,
+    module_efficiency=None,
     performance_ratio=None,
     losses=None,
     weather_df=None,
@@ -848,6 +915,9 @@ def plan_pv_strings_in_buildings(
     flat_slope_threshold_deg=5.0,
     flat_tilts=(0, 5, 10, 15, 20, 25, 30, 35),
     flat_azimuth_deg=180.0,
+    ew_tilts=(10, 15),
+    ew_aisle_m=0.6,
+    ew_tents_per_aisle=4,
     allowed_azimuth_range=(90.0, 270.0),
     latitude_deg=None,
     row_shading_altitude_deg=None,
@@ -911,9 +981,10 @@ def plan_pv_strings_in_buildings(
     modules : sequence of PVModuleSpec, default=DEFAULT_MODULES
         Candidate sizes. Each is evaluated across the whole building and the
         best-yielding one is kept.
-    module_efficiency : float, default=0.21
+    module_efficiency : float, optional
         Module efficiency at STC, used both for energy and - where a spec does
-        not quote one - for peak power.
+        not quote one - for peak power. Defaults to the catalogue's TOPCon
+        efficiency (0.23; it was 0.21 before the catalogue).
     performance_ratio : float, optional
         Deprecated: one factor for every loss between the array and the
         meter, as before the loss chain (0.80 was the default). When given it
@@ -923,7 +994,8 @@ def plan_pv_strings_in_buildings(
         angle, temperature, LID, mismatch, cables, inverter, clipping,
         availability, and - on a building whose AC power is over the
         low-voltage limit - the transformer and the medium-voltage line.
-        Defaults to ``LossModel(inverter_class="string_small")``.
+        Defaults to ``LossModel(inverter_class="auto")``: small string
+        inverters on a building up to 30 kW AC, large ones above.
     weather_df : DataFrame, optional
         Hourly weather of ``weather.load_ERA5Land*``, from which the
         incidence-angle, temperature, clipping and cable factors of the site
@@ -947,7 +1019,15 @@ def plan_pv_strings_in_buildings(
         modules need no inter-row gap, so on a cramped roof the extra count can
         outweigh the lower yield per module.
     flat_azimuth_deg : float, default=180.0
-        Rack azimuth, degrees from North clockwise. 180 is due South.
+        Rack azimuth, degrees from North clockwise. 180 is due South. East-West
+        tents run their ridges along it.
+    ew_tilts : sequence of float, default=(10, 15)
+        Tilts of the East-West tents swept on flat planes, as scenarios
+        ``ew_10``, ``ew_15``: two modules back to back on a North-South
+        ridge, the tents side by side. () leaves them out.
+    ew_aisle_m, ew_tents_per_aisle : float, int, default=0.6, 4
+        A maintenance aisle of ``ew_aisle_m`` every ``ew_tents_per_aisle``
+        tents, laid as an even gap between tents.
     allowed_azimuth_range : tuple of float or None, default=(90.0, 270.0)
         Inclined planes facing outside this window - roughly East through South
         to West - are skipped. North-facing roof faces are not worth equipping.
@@ -1136,8 +1216,11 @@ def plan_pv_strings_in_buildings(
     if row_shading_altitude_deg is None:
         row_shading_altitude_deg = solar_min_altitude(latitude_deg)
 
+    if module_efficiency is None:
+        module_efficiency = default_module_efficiency()
+
     factors = resolve_energy_factors(
-        losses=losses or LossModel(inverter_class="string_small"),
+        losses=losses or LossModel(inverter_class="auto"),
         performance_ratio=performance_ratio,
         site_factors=site_factors,
         weather_df=weather_df,
@@ -1154,6 +1237,9 @@ def plan_pv_strings_in_buildings(
         "factors": factors,
         "flat_tilts": tuple(flat_tilts),
         "flat_azimuth_deg": float(flat_azimuth_deg),
+        "ew_tilts": tuple(ew_tilts or ()),
+        "ew_aisle_m": float(ew_aisle_m),
+        "ew_tents_per_aisle": int(ew_tents_per_aisle),
         "row_shading_altitude_deg": float(row_shading_altitude_deg),
         "module_gap_m": module_gap_m,
         "row_gap_m": row_gap_m,
@@ -1484,8 +1570,9 @@ def _plan_building(k):
 
 def _building_losses(records, peak_kw, config):
     """
-    Apply a building's transformer and line - only one connected above low
-    voltage has them - to its records and winner, and return its summary
+    Apply a building's own plant losses - the transformer and line of one
+    connected above low voltage, the inverter class its size takes - to its
+    records and winner, and return its summary
     columns: AC power, the performance ratio the loss chain is worth over the
     whole roof and each loss weighted by the energy it applies to.
 

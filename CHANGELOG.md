@@ -8,6 +8,39 @@ detail.
 ## Unreleased
 
 ### Changed
+- **Itemised costs from the PV catalogue** for the parcel scenarios
+  (`plan_parcel_pv_scenarios(cost_model="catalogue")`, the default;
+  `pv_catalogue.estimate_capex` / `estimate_opex`): modules of each system's
+  `module_tech` with the installer's margin, inverters by size, structure
+  (`MountingSystem.structure_cost_key`), electrical BOS, site works and
+  installation, fence around PV fields and grazing, soft costs, agronomic
+  monitoring; O&M, insurance and the inverters' replacement in year 13
+  (`project_cashflows(one_off_eur=)`). Margins, labour and soft costs scale
+  with the plant's size. Every item in three variants: `capex_*_eur` by
+  item, `capex_eur_wp`, `opex_*_eur_year`, and `capex_eur_low` / `_high`,
+  `npv_eur_low` / `_high`, `lcoe_eur_mwh_low` / `_high`.
+  `cost_model="flat"` keeps the flat €/Wp of each system. Alpicat (2023,
+  loss chain): PV field capex 0.55 → 0.44 €/Wp, overhead agrivoltaics 0.95
+  → 0.99; the best system changes on 34 % of the 837 parcels, agrivoltaics
+  win on 354 instead of 206 (fenceless interspace rows and grazing over
+  fenced fields); 801 parcels have a positive NPV (815 before).
+- **Standard module formats**: `DEFAULT_MODULES` are 2382, 2278 and 1762 ×
+  1134 mm (were 2.30, 2.20 and 1.78 × 1.14 m), and both planners default to
+  the catalogue's TOPCon efficiency, 0.23 (was 0.21). Alpicat roofs, `best`:
+
+  | | Before | After |
+  |---|---|---|
+  | Buildings | 1,333 | 1,338 |
+  | Modules | 114,432 | 116,658 |
+  | Smallest size | 107,379 × 1.78 m, 45.76 MWp | 110,957 × 1762 mm, 50.99 MWp |
+  | Middle size | 4,469 × 2.20 m, 2.35 MWp | 3,227 × 2278 mm, 1.92 MWp |
+  | Largest size | 2,584 × 2.30 m, 1.42 MWp | 2,474 × 2382 mm, 1.54 MWp |
+  | Total | 49.53 MWp, 62.72 GWh/yr | 54.45 MWp, 69.32 GWh/yr |
+
+  Parcels: the 2382 mm module at 0.23 is 13 % more kWp on the same tables.
+- `Economics.degradation_per_year` 0.005 → 0.004 (n-type TOPCon).
+- Rooftop inverters by building size (`LossModel(inverter_class="auto")`):
+  small string inverters up to 30 kW AC, large ones above.
 - **Loss chain instead of a flat performance ratio** in both PV planners
   (`greenshadow.site_factors`, [docs/pv_losses.md](docs/pv_losses.md)):
   soiling, incidence angle, cell temperature, LID, mismatch, DC and AC
@@ -25,6 +58,22 @@ detail.
   `site_loss_factors_{roofs,parcels}.csv`.
 
 ### Added
+- **Rooftop costs** (`greenshadow.rooftop_economics`,
+  `value_rooftop_scenarios`): capex by item, opex and LCOE per building and
+  scenario, on four rooftop systems (`ROOFTOP_SYSTEMS`: coplanar on tile or
+  sheet, South rack, East-West tent). The building's cadastral use - from
+  hypercadaster_ES in the Catalonia pipeline (`building_uses`) - decides the
+  roof cover, the modules and the labour rate. No self-consumption and no
+  NPV in this iteration. Alpicat `best`: 0.65 €/Wp, 35.3 M€; homes 0.73 €/Wp
+  and a median LCOE of 66 €/MWh, industrial roofs 0.51 and 53.
+- **East-West tents on flat roofs** (`ew_tilts=(10, 15)`, scenarios
+  `ew_10`, `ew_15`): two modules back to back on a North-South ridge, a
+  maintenance aisle every four tents. On Alpicat they take 10.4 MWp of
+  flat roof against 12.3 for flat-laid modules, so `best` (most energy)
+  rarely picks them.
+- `describe_catalogue` and `helpers/build_catalogue_table.py`, which writes
+  [docs/pv_catalogue_table.md](docs/pv_catalogue_table.md) (`--check` in the
+  tests).
 - `cable_loss`, `size_cable` (commercial sections in the catalogue) and
   `annual_i2r_ratio`.
 - **PV catalogue as data** (`greenshadow.pv_catalogue`, `gs.load_catalogue`;
@@ -37,7 +86,8 @@ detail.
   the planners do not read it yet, so no result changes.
 - **Tests** (`tests/`, `pytest`): the catalogue loads, its ranges are
   ordered and sourced, format powers agree with module efficiency; the loss
-  chain, the cables and the site factors.
+  chain, the cables and the site factors; the plan's capex sanity cases,
+  the cost ratios, the rooftop valuation and the East-West tents.
 - `PyYAML` is a dependency; `pvlib` joins the `solar` extra; new `grid`
   extra (`hypercadaster_ES`, `pyrosm`).
 

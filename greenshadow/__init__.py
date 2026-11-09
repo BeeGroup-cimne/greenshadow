@@ -32,6 +32,7 @@ from . import crop_rows
 from . import parcel_pv
 from . import pv_catalogue
 from . import site_factors
+from . import rooftop_economics
 from . import pipelines
 
 # Import commonly used functions for convenience
@@ -97,7 +98,15 @@ from .pv_catalogue import (
     Catalogue,
     Range,
     ModuleTech,
-    ModuleFormat
+    ModuleFormat,
+    estimate_capex,
+    estimate_opex,
+    describe_catalogue
+)
+from .rooftop_economics import (
+    value_rooftop_scenarios,
+    RooftopSystem,
+    ROOFTOP_SYSTEMS
 )
 from .site_factors import (
     LossModel,
@@ -325,6 +334,15 @@ __all__ = [
     'Range',
     'ModuleTech',
     'ModuleFormat',
+    'estimate_capex',
+    'estimate_opex',
+    'describe_catalogue',
+
+    # Rooftop costs
+    'rooftop_economics',
+    'value_rooftop_scenarios',
+    'RooftopSystem',
+    'ROOFTOP_SYSTEMS',
 
     # Losses
     'site_factors',

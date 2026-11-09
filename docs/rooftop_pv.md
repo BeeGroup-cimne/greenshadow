@@ -29,6 +29,7 @@ Split by the plane's own tilt (`flat_slope_threshold_deg` = 5°):
 |---|---|---|---|---|
 | **Coplanar** | inclined | the roof's own tilt and azimuth | `total` raster: it already measures direct + diffuse on that surface (Wh per pixel → Wh/m²) | edge to edge; never self-shade |
 | **Racks** | flat | South (`flat_azimuth_deg`) at each tilt of `flat_tilts` (0, 5 ... 35°) | `fourier_poa` basis, reconstructed at the rack's tilt | pitched so no row shades the next at `row_shading_altitude_deg` |
+| **East-West tents** | flat | two modules back to back on a North-South ridge, East and West faces at each tilt of `ew_tilts` (10, 15°) | `fourier_poa` basis, each face at its own azimuth | tents side by side; a `ew_aisle_m` (0.6 m) aisle every `ew_tents_per_aisle` (4) tents, laid as an even gap |
 
 The row-shading altitude defaults to `solar_min_altitude(latitude)`, the
 sun at winter-solstice noon. The rack sweep deliberately includes 0°: flat
@@ -52,9 +53,11 @@ skipped; None keeps every orientation.
   due South (racks), is laid fully inside the polygon. Its origin is swept
   over `phase_steps × phase_steps` sub-pitch offsets and the arrangement with
   the most modules wins - a half-cell shift is often worth a row.
-* Each candidate size of `modules` (`DEFAULT_MODULES`: 2.30, 2.20 and
-  1.78 × 1.14 m) is tried, and **one size per building** is kept, the one
-  yielding most, so a building is not fitted with three models.
+* Each candidate size of `modules` (`DEFAULT_MODULES`: the standard 2382,
+  2278 and 1762 × 1134 mm formats, at the catalogue's TOPCon efficiency of
+  0.23 - 621, 594 and 460 Wp) is tried, and **one size per building** is
+  kept, the one yielding most, so a building is not fitted with three
+  models. Until 2026-11 they were 2.30, 2.20 and 1.78 × 1.14 m at 0.21.
 * Cells are ordered in serpentine, so consecutive modules of a string are
   neighbours.
 
@@ -89,9 +92,9 @@ them with `PipelineConfig.roof_pv_options`.
 ## 4. Scenarios and outputs
 
 Every mounting costed survives as a **scenario**: `coplanar` (inclined
-planes), `south_00` ... `south_35` (racks on flat planes), and `best`, the
-per-plane optimum - the only scenario that covers a whole roof that has both
-kinds of plane.
+planes), `south_00` ... `south_35` (racks on flat planes), `ew_10` and
+`ew_15` (East-West tents on flat planes), and `best`, the per-plane optimum -
+the only scenario that covers a whole roof that has both kinds of plane.
 
 * `pv_modules.gpkg`: one layer per scenario (`poa_coplanar`, `poa_south_05`,
   ..., `poa_best`), one polygon per module with its plane, string,
@@ -100,27 +103,61 @@ kinds of plane.
 * `pv_building_summary.csv`: per building and scenario - `module_name`,
   `n_modules`, `n_strings`, `peak_kw`, `energy_kwh`,
   `specific_yield_kwh_kwp`, `roof_area_m2`, `buildable_area_m2`,
-  `module_area_m2`, `coverage_ratio`. Areas are measured on the roof
-  surface, so pitched roofs are not under-reported.
+  `module_area_m2`, `coverage_ratio`, the loss chain (`p_ac_kw`,
+  `pr_equivalent`, `loss_*`), and in the pipeline the costs of §5. Areas
+  are measured on the roof surface, so pitched roofs are not
+  under-reported.
 
 Both frames are long: a building appears once per scenario. **Filter to one
 scenario** (usually `best`) before summing.
 
-Alpicat, run of 2026-10-22 with the pipeline's capacity settings: 109,947
-modules on 1,319 buildings in `best`, 47.9 MWp, 59.1 GWh/year
-(1,235 kWh/kWp).
+Alpicat, 2023 weather with the loss chain and the pipeline's capacity
+settings (2026-11-09): 116,658 modules on 1,338 buildings in `best`,
+54.5 MWp, 69.3 GWh/year (1,273 kWh/kWp); 95 % of it in 1762 mm modules.
+Central capex 35.3 M€ (0.65 €/Wp): homes 0.73 €/Wp with a median LCOE of
+66 €/MWh, farm buildings 0.58 and 57, industrial 0.51 and 53.
 
 `n_workers` plans buildings in forked processes; the output does not
 depend on it.
 
-## 5. Limitations
+## 5. Costs
+
+`greenshadow.rooftop_economics.value_rooftop_scenarios(modules, summary,
+building_uses=..., economics=...)` costs every building scenario from the PV
+catalogue; the pipeline writes the result as `pv_building_summary.csv`.
+
+* **Rooftop systems** (`ROOFTOP_SYSTEMS`): `roof_coplanar_tile`,
+  `roof_coplanar_sheet` (coplanar modules on a tiled or a sheet roof),
+  `roof_flat_south` (racks) and `roof_flat_ew` (tents), each with its
+  structure cost. A `best` roof mixing mountings is costed by the share of
+  its kWp on each (`rooftop_systems` lists them).
+* **Building use** (`building_uses`, the cadastre's `building_use`; the
+  Catalonia pipeline takes it from hypercadaster_ES, the cadastral building
+  each roof overlaps most): homes and services are tiled, farm and
+  industrial buildings sheeted; homes take all-black modules and the
+  residential labour rate, the rest plain modules and the commercial rate.
+  Without a use a roof is tiled and residential up to 30 kWp.
+* **Items**: modules with the installer's margin, inverters by size (small
+  strings up to 30 kW AC), structure, electrical BOS, work at height and
+  labour, soft costs; O&M, insurance and the inverters' replacement in year
+  13. Margin, labour and soft costs grow per Wp on a small roof.
+* **Outputs**: `use_class`, `roof_cover`, `rooftop_systems`, `capex_*_eur` by
+  item, `capex_eur`, `capex_eur_wp`, `opex_*_eur_year`,
+  `inverter_replacement_eur`, `lcoe_eur_mwh`, and `capex_eur_low` / `_high`,
+  `lcoe_eur_mwh_low` / `_high` at the ends of every cost range.
+
+There is no self-consumption in this iteration - no load profiles, no
+avoided purchases, no NPV: capacity, cost and LCOE. The LCOE uses the
+discount rate, life and degradation of `parcel_pv.Economics`.
+
+## 6. Limitations
 
 * Coplanar modules take the plane's irradiation as sampled from the `total`
   raster; temperature, incidence angle and clipping are those of an unshaded
   module of the same orientation class, not of each module's own hours.
-* Racks face South only; East-West racks on flat roofs are not costed.
-* No economics: this is a capacity and yield estimate. Parcels get NPV and
-  the rest ([parcel_pv.md](parcel_pv.md)).
+* Racks face South, tents East-West, both aligned with grid North rather
+  than with the building; ballast loads are not checked.
+* Costs without self-consumption or grid connection: LCOE, not NPV.
 * Without `buildable_areas`, clutter removal depends on the refined roof
   DSM, which has flattened most of it; regularized facets
   (`regularize_roof_planes`) are optional and not used by the pipeline.

@@ -57,6 +57,7 @@ from ..logging_utils import (error, indent, info, section, section_context,
                              success, summary, warning)
 from ..parcel_pv import Economics, plan_parcel_pv_scenarios
 from ..dimensionate import plan_pv_strings_in_buildings
+from ..rooftop_economics import value_rooftop_scenarios
 from ..roof_obstacles import (ObstacleConfig, Sam3Unavailable, coregister_orthophoto,
                               detect_lidar_obstacles, detect_sam3_obstacles,
                               detect_shadow_obstacles, detect_terraces, detect_svf_obstacles,
@@ -295,6 +296,16 @@ class SolarPipeline:
 
     def detect_roofs(self, aoi, terrain: TerrainModels) -> Optional[RoofPlanes]:
         """Roof facets for rooftop PV, or None."""
+        return None
+
+    def building_uses(self, planes):
+        """
+        The use of the building under each roof - ``{building id: use}``, the
+        Spanish cadastre's codes (``"1_residential"``, ``"2_agriculture"`` ...)
+        or the classes of ``rooftop_economics.use_class`` - or None. It
+        decides the roof cover, the modules and the labour of the rooftop
+        costs; without it pitched roofs are tiled.
+        """
         return None
 
     def roof_lidar(self, aoi) -> Optional[RoofLidar]:
@@ -957,6 +968,8 @@ class SolarPipeline:
                 # Setbacks and obstacles are already out of the usable area.
                 options["buildable_areas"] = result.roofs.usable
             options.update(cfg.roof_pv_options)
+            # The summary is written once its costs are in.
+            summary_path = options.pop("output_summary_path")
             modules, pv_summary = plan_pv_strings_in_buildings(
                 result.roofs.planes,
                 poa_basis_path=result.annual["fourier_poa"],
@@ -965,6 +978,14 @@ class SolarPipeline:
                 latitude_deg=aoi.centroid.y,
                 **options,
             )
+            # Capital and running costs and LCOE per building and scenario,
+            # the roof cover and the rates from the building's use.
+            pv_summary = value_rooftop_scenarios(
+                modules, pv_summary,
+                building_uses=self.building_uses(result.roofs.planes),
+                economics=cfg.economics)
+            if summary_path is not None:
+                pv_summary.to_csv(summary_path, index=False)
             result.roof_pv_modules, result.roof_pv_summary = modules, pv_summary
             # One row per building and mounting scenario; "best" is the
             # per-plane optimum and the only one covering a whole roof.

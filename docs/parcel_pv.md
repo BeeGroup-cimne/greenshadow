@@ -45,18 +45,25 @@ compares all parcels.
 
 ### Mounting systems (`DEFAULT_SYSTEMS`)
 
-| Key | Kind | Mounting | Clearance | Capex €/Wp | Opex €/kWp·yr |
-|---|---|---|---|---|---|
-| `pv_fixed` | PV field | fixed, 2 portrait across; S 30° on E-W rows, E/W tent 10° on N-S rows | 0.8 m | 0.55 | 12 |
-| `apv_grazing` | agrivoltaic | as `pv_fixed`, sheep under the panels | 1.2 m | 0.58 | 10 |
-| `apv_overhead` | agrivoltaic | overhead, 1 across, S 20°, crop underneath, bifacial gain 7 % | 4.5 m | 0.95 | 15 |
-| `apv_interspace` | agrivoltaic | fixed, 1 across, crops between rows | 0.8 m | 0.62 | 13 |
-| `pv_single_axis` | PV field | horizontal N-S tracker, GCR 0.35, backtracking | 1.5 m | 0.62 | 14 |
-| `pv_dual_axis` | PV field | 5 × 6 landscape per tracker, on a lattice ≥ 21 × 23 m | 1.0 m | 0.78 | 18 |
-| `apv_single_axis` | agrivoltaic | N-S tracker over wide rows, pitch set by the crop | 2.4 m | 0.70 | 15 |
-| `apv_vertical_bifacial` | agrivoltaic | vertical fence, 2 landscape high, bifaciality 0.75 | 0.8 m | 0.75 | 13 |
-| `apv_rows_overhead` | agrivoltaic | overhead over every existing crop row | 4.5 m | 0.95 | 15 |
-| `apv_rows_alley` | agrivoltaic | tables down every existing alley | 0.8 m | 0.62 | 13 |
+| Key | Kind | Mounting | Clearance | Structure (catalogue) | Module | Flat capex €/Wp | Flat opex €/kWp·yr |
+|---|---|---|---|---|---|---|---|
+| `pv_fixed` | PV field | fixed, 2 portrait across; S 30° on E-W rows, E/W tent 10° on N-S rows | 0.8 m | `structure_ground_fixed` | mono | 0.55 | 12 |
+| `apv_grazing` | agrivoltaic | as `pv_fixed`, sheep under the panels | 1.2 m | `structure_grazing` | mono | 0.58 | 10 |
+| `apv_overhead` | agrivoltaic | overhead, 1 across, S 20°, crop underneath, bifacial gain 7 % | 4.5 m | `structure_overhead_high` | bifacial | 0.95 | 15 |
+| `apv_interspace` | agrivoltaic | fixed, 1 across, crops between rows | 0.8 m | `structure_ground_fixed` | mono | 0.62 | 13 |
+| `pv_single_axis` | PV field | horizontal N-S tracker, GCR 0.35, backtracking | 1.5 m | `structure_single_axis` | mono | 0.62 | 14 |
+| `pv_dual_axis` | PV field | 5 × 6 landscape per tracker, on a lattice ≥ 21 × 23 m | 1.0 m | `structure_dual_axis` | mono | 0.78 | 18 |
+| `apv_single_axis` | agrivoltaic | N-S tracker over wide rows, pitch set by the crop | 2.4 m | `structure_single_axis` | mono | 0.70 | 15 |
+| `apv_vertical_bifacial` | agrivoltaic | vertical fence, 2 landscape high, bifaciality 0.75 | 0.8 m | `structure_vertical_bifacial` | bifacial | 0.75 | 13 |
+| `apv_rows_overhead` | agrivoltaic | overhead over every existing crop row | 4.5 m | `structure_overhead_high` | bifacial | 0.95 | 15 |
+| `apv_rows_alley` | agrivoltaic | tables down every existing alley | 0.8 m | `structure_ground_fixed` | mono | 0.62 | 13 |
+
+The costs are the PV catalogue's, item by item (§5); the flat €/Wp and
+€/kWp·yr are what `cost_model="flat"` uses instead, the costs before the
+catalogue. Each system at a reference size, with its costs by item:
+[pv_catalogue_table.md](pv_catalogue_table.md). The module is the 2382 ×
+1134 mm standard format (`DEFAULT_MODULES[0]`) at the catalogue's TOPCon
+efficiency (0.23).
 
 * **Directions.** Synthetic rows run North-South (modules split East/West)
   and East-West (modules facing South), on the basis raster's own grid
@@ -126,10 +133,28 @@ use (`SIGPAC_USE_SHADE_RESPONSE`).
 | `price_escalation` | 0 |
 | `discount_rate` | 0.06 |
 | `lifetime_years` | 30 |
-| `degradation_per_year` | 0.005 |
-| `fixed_project_cost_eur` | 0 (grid connection depends on the substation, not in the data) |
+| `degradation_per_year` | 0.004 (n-type TOPCon; 0.005 before the catalogue) |
+| `fixed_project_cost_eur` | 0 (the grid connection, from phase F3; reported as `capex_grid_eur`) |
 
-Year 0 is capex (peak × €/Wp + fixed cost); each later year sells the
+**Costs** (`cost_model="catalogue"`, the default; `pv_catalogue.estimate_capex`,
+`estimate_opex`). Each scenario's plant is costed item by item from the PV
+catalogue (`greenshadow/data/pv_catalogue_2026.yaml`): modules of the
+system's `module_tech` with the installer's margin, inverters by size (small
+strings up to 30 kW AC, large above), the system's structure, electrical BOS,
+site works and installation (`civil_overhead` under an overhead structure
+over a crop, `civil_ground` otherwise), a fence around the buildable area of
+PV fields and grazing, soft costs (a fixed part and a share of the rest), and
+for agrivoltaics a microclimate station. Margin, labour and soft costs grow
+per Wp on a small plant (`scale_factor`). Running costs: O&M by mounting
+(ground, tracker; agrivoltaics 13 % less, no weeding), insurance as a share of
+the capex, the yearly agronomic report of an agrivoltaic plant, and the
+inverters replaced in year 13. Every item comes in a low, central and high
+variant: the central one gives the scenario's figures, the ends give
+`capex_eur_low` / `_high`, `npv_eur_low` / `_high` and `lcoe_eur_mwh_low` /
+`_high`. `cost_model="flat"` costs each system at its flat
+`capex_eur_wp` and `opex_eur_kwp_year` instead.
+
+Year 0 is the capex; each later year sells the
 degraded energy, pays opex, and adds the farm margin **minus the baseline**
 the parcel earns today (`SIGPAC_USE_MARGIN_EUR_HA` by use, e.g. arable 300,
 fruit 2,000, vineyard 1,500, olive 800 €/ha). Building over an orchard
@@ -149,8 +174,13 @@ once the displaced crop is counted.
   scenario - system, kind, mounting, crop, direction, pitch, `n_rows` /
   `n_trackers`, `n_modules`, `peak_kwp`, `energy_mwh`,
   `specific_yield_kwh_kwp`, `row_shading_factor`, crop area, radiation
-  reduction, `relative_crop_yield`, capex, opex, revenue, farm and baseline
-  margins, and the valuation columns.
+  reduction, `relative_crop_yield`, the loss chain (`p_ac_kw`,
+  `pr_equivalent`, `loss_*`), `fence_m`, the capex by item
+  (`capex_modules_eur`, `capex_inverter_eur`, `capex_structure_eur`,
+  `capex_bos_eur`, `capex_civil_eur`, `capex_fence_eur`, `capex_soft_eur`,
+  `capex_monitoring_eur`, `capex_grid_eur`), `capex_eur`, `capex_eur_wp`, the
+  opex by item, `inverter_replacement_eur`, revenue, farm and baseline
+  margins, and the valuation columns with their `_low` / `_high` ends.
 * `parcels_gdf` / layer `parcel_pv_best`: one row per parcel with the best
   scenario overall (`best_*`) and the best of each kind (`pv_field_*`,
   `agrivoltaic_*`, `existing_rows_*`). **`best_viable`** says whether the best
@@ -176,11 +206,14 @@ light. Details in
 
 ## 8. Limitations
 
-* **Every economic and agronomic default is a placeholder** - capex, opex,
+* **Every economic and agronomic default is a placeholder** - the
+  catalogue's costs (most are starting estimates; its `source` says which),
   crop margins, `SIGPAC_USE_MARGIN_EUR_HA`, shade responses - to be
-  calibrated against regional data; pass your own `systems`, `crops`,
-  `economics` and `baseline_margin_eur_ha`.
-* No grid-connection cost by distance to a substation.
+  calibrated against regional data; pass your own catalogue, `systems`,
+  `crops`, `economics` and `baseline_margin_eur_ha`.
+* No grid-connection cost by distance to a substation yet (phase F3).
+* The electrical BOS is a cost per Wp: cable lengths and sections are not
+  laid out per plant.
 * Single-axis trackers are horizontal and North-South only; East-West or
   tilted axes, and trackers or fences over existing crop rows, are not
   implemented.

@@ -172,7 +172,12 @@ class CataloniaMunicipalityPipeline(SolarPipeline):
             success(f"Downloaded {len(self.laz_paths)} LAZ files")
 
     def _cadastre_buildings(self):
-        """Cadastral footprints, to correct the LiDAR building classification."""
+        """
+        Cadastral footprints and their use: to correct the LiDAR building
+        classification, and for the roof cover of the rooftop costs.
+        """
+        if getattr(self, "_buildings", None) is not None:
+            return self._buildings
         import hypercadaster_ES as hc
 
         hc_dir = self.config.hypercadaster_dir
@@ -192,12 +197,33 @@ class CataloniaMunicipalityPipeline(SolarPipeline):
         if buildings.empty:
             warning("No building geometries found for classification correction")
             return None
-        buildings = (buildings[["building_geometry"]]
+        buildings = (buildings[["building_use", "building_geometry"]]
                      .rename(columns={"building_geometry": "geometry"})
                      .set_geometry("geometry")
                      .to_crs(epsg=self.config.epsg))
-        info(f"Found {len(buildings)} buildings for classification correction")
+        info(f"Found {len(buildings)} cadastral buildings")
+        self._buildings = buildings
         return buildings
+
+    def building_uses(self, planes):
+        # Each roof takes the use of the cadastral building its planes overlap
+        # most.
+        import geopandas as gpd
+
+        buildings = self._cadastre_buildings()
+        if buildings is None or planes is None or not len(planes):
+            return None
+        roofs = planes[["part_id", "geometry"]].to_crs(buildings.crs)
+        pieces = gpd.overlay(roofs, buildings[["building_use", "geometry"]].dropna(),
+                             how="intersection", keep_geom_type=True)
+        if pieces.empty:
+            return None
+        pieces["overlap_m2"] = pieces.geometry.area
+        overlap = pieces.groupby(["part_id", "building_use"])["overlap_m2"].sum()
+        uses = overlap.reset_index().sort_values("overlap_m2").groupby("part_id").last()
+        info(f"Building use of {len(uses)} roofs: "
+             + ", ".join(f"{use} {n}" for use, n in uses.building_use.value_counts().items()))
+        return uses["building_use"].to_dict()
 
     def build_terrain(self, aoi) -> TerrainModels:
         cfg = self.config

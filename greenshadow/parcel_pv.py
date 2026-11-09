@@ -79,6 +79,7 @@ the crop is a first-order estimate from the share of the ground under panels,
 not a ray trace.
 """
 
+import os
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -104,6 +105,8 @@ try:
     from .rural_parcels import filter_agricultural_parcels, sigpac_parcel_id
     from .shader import reconstruct_poa_from_basis, read_sun_table
     from .site_factors import LOSS_TERMS, LossModel, resolve_energy_factors, weighted_chain
+    from .pv_catalogue import (default_module_efficiency, estimate_capex, estimate_opex,
+                               inverter_replacement, load_catalogue)
 except ImportError:  # running from a checkout without the package installed
     from greenshadow.dimensionate import (
         DEFAULT_MODULES,
@@ -117,6 +120,8 @@ except ImportError:  # running from a checkout without the package installed
     from greenshadow.rural_parcels import filter_agricultural_parcels, sigpac_parcel_id
     from greenshadow.shader import reconstruct_poa_from_basis, read_sun_table
     from greenshadow.site_factors import LOSS_TERMS, LossModel, resolve_energy_factors, weighted_chain
+    from greenshadow.pv_catalogue import (default_module_efficiency, estimate_capex,
+                                          estimate_opex, inverter_replacement, load_catalogue)
 
 
 # ============================================================
@@ -173,6 +178,18 @@ class MountingSystem:
     to it rather than the other way round: ``modules_across`` and the tilts are
     the most the table may take, and it is narrowed, turned to landscape and
     laid flatter until it fits (``_fit_table``).
+
+    Costs. ``capex_eur_wp`` and ``opex_eur_kwp_year`` are the flat costs of
+    ``cost_model="flat"``. With the catalogue (the default) the plant is
+    costed item by item (``pv_catalogue.estimate_capex``): the modules of
+    ``module_tech``, the structure ``structure_cost_key``, the site works
+    ``civil_cost_key`` - by default the overhead ones under a cropped
+    structure at least 2.1 m high, the ground ones otherwise - the inverters
+    of ``inverter_class`` (by size when None), a fence when ``fenced`` (by
+    default PV fields and grazing), and for agrivoltaics the microclimate
+    station and the agronomic reports. O&M is ``om_cost_key`` - by default
+    the trackers' or the ground's - less the weeding an agrivoltaic plant
+    does not need.
     """
 
     key: str
@@ -197,6 +214,38 @@ class MountingSystem:
     tracker_spacing_m: tuple = None
     tracker_max_rotation_deg: float = 60.0
     tracker_max_shading_loss: float = 0.02
+    module_tech: str = "topcon_mono"
+    structure_cost_key: str = None
+    civil_cost_key: str = None
+    om_cost_key: str = None
+    inverter_class: str = None
+    fenced: bool = None
+
+    def cost_items(self, catalogue):
+        """
+        The catalogue cost keys of this system, defaults resolved:
+        ``{"module", "structure", "civil", "inverter", "om", "om_factor",
+        "fenced", "monitoring"}``.
+        """
+        if self.structure_cost_key is None:
+            raise ValueError(f"system {self.key!r} has no structure_cost_key: "
+                             f"cost it with cost_model='flat'")
+        overhead = self.under_panel_cropped and self.clearance_m >= 2.1
+        tracker = self.mounting in ("single_axis", "dual_axis")
+        agrivoltaic = self.kind == "agrivoltaic"
+        return {
+            "module": catalogue.module_technologies[self.module_tech].cost_key,
+            "structure": self.structure_cost_key,
+            "civil": self.civil_cost_key or ("civil_overhead" if overhead else "civil_ground"),
+            "inverter": (f"inverter_{self.inverter_class}"
+                         if self.inverter_class else None),
+            "om": self.om_cost_key or ("om_tracker" if tracker else "om_ground"),
+            "om_factor": (catalogue.cost("om_agrivoltaic_factor")
+                          if agrivoltaic else 1.0),
+            "fenced": (self.fenced if self.fenced is not None
+                       else self.kind == "pv_field" or self.key == "apv_grazing"),
+            "monitoring": agrivoltaic,
+        }
 
 
 @dataclass(frozen=True)
@@ -228,21 +277,27 @@ class Economics:
 
     The defaults are Spanish utility-scale values for 2025: solar captured just
     under 40 EUR/MWh on the spot market, and PPAs closed between 32 and 37.
-    ``fixed_project_cost_eur`` - grid connection, permitting, fencing - does
-    not scale with the plant and is what makes a small parcel a poor project;
-    it is zero by default because it depends on where the nearest substation
-    is, and that is not in this library's data.
+    ``fixed_project_cost_eur`` - the grid connection - does not scale with
+    the plant and is what makes a small parcel a poor project; it is zero by
+    default because it depends on where the nearest substation is, which
+    phase F3 of ``docs/pv_systems_costs_agrivoltaics_plan.md`` brings in.
+    Permitting and fencing are costed by the catalogue. Degradation is that
+    of n-type TOPCon (0.4 %/year; 0.5 % before the catalogue).
     """
 
     electricity_price_eur_mwh: float = 40.0
     price_escalation: float = 0.0
     discount_rate: float = 0.06
     lifetime_years: int = 30
-    degradation_per_year: float = 0.005
+    degradation_per_year: float = 0.004
     fixed_project_cost_eur: float = 0.0
 
 
-#: Phase-one catalogue. Capital costs are EUR per Wp installed: ground-mounted
+#: The systems. ``structure_cost_key`` and ``module_tech`` cost them from the
+#: PV catalogue; ``capex_eur_wp`` and ``opex_eur_kwp_year`` are the flat costs
+#: of ``cost_model="flat"``, those of the phase-one catalogue.
+#:
+#: Phase-one flat costs are EUR per Wp installed: ground-mounted
 #: fixed tilt about 0.55 (IRENA 2024 world average 691 USD/kW, Spain below
 #: it); an overhead agrivoltaic structure roughly doubles the mounting and
 #: site work (Fraunhofer ISE: 130-220 EUR/kW mounting, 250-350 EUR/kW site);
@@ -259,6 +314,7 @@ DEFAULT_SYSTEMS = (
         clearance_m=0.8,
         capex_eur_wp=0.55,
         opex_eur_kwp_year=12.0,
+        structure_cost_key="structure_ground_fixed",
     ),
     MountingSystem(
         key="apv_grazing",
@@ -272,6 +328,7 @@ DEFAULT_SYSTEMS = (
         opex_eur_kwp_year=10.0,
         under_panel_cropped=True,
         land_loss_frac=0.02,
+        structure_cost_key="structure_grazing",
     ),
     MountingSystem(
         key="apv_overhead",
@@ -286,6 +343,8 @@ DEFAULT_SYSTEMS = (
         bifacial_gain=0.07,
         under_panel_cropped=True,
         land_loss_frac=0.02,
+        structure_cost_key="structure_overhead_high",
+        module_tech="topcon_bifacial",
     ),
     MountingSystem(
         key="apv_interspace",
@@ -298,6 +357,7 @@ DEFAULT_SYSTEMS = (
         capex_eur_wp=0.62,
         opex_eur_kwp_year=13.0,
         crop_buffer_m=0.5,
+        structure_cost_key="structure_ground_fixed",
     ),
     # Phase two: the mountings the fixed-orientation basis cannot cost. A
     # single-axis tracker is about 12 % dearer than a fixed rack and a
@@ -322,6 +382,7 @@ DEFAULT_SYSTEMS = (
         opex_eur_kwp_year=14.0,
         mounting="single_axis",
         ground_cover_ratio=0.35,
+        structure_cost_key="structure_single_axis",
     ),
     MountingSystem(
         key="pv_dual_axis",
@@ -336,6 +397,7 @@ DEFAULT_SYSTEMS = (
         mounting="dual_axis",
         modules_along=6,
         tracker_spacing_m=(21.0, 23.0),
+        structure_cost_key="structure_dual_axis",
     ),
     MountingSystem(
         key="apv_single_axis",
@@ -349,6 +411,7 @@ DEFAULT_SYSTEMS = (
         opex_eur_kwp_year=15.0,
         crop_buffer_m=0.75,
         mounting="single_axis",
+        structure_cost_key="structure_single_axis",
     ),
     MountingSystem(
         key="apv_vertical_bifacial",
@@ -363,6 +426,8 @@ DEFAULT_SYSTEMS = (
         crop_buffer_m=0.5,
         mounting="vertical",
         bifaciality=0.75,
+        structure_cost_key="structure_vertical_bifacial",
+        module_tech="topcon_bifacial",
     ),
     # Over an existing plantation, on every row: an orchard or a vineyard is
     # planted 3.5-4 m apart because that is what its tractors need, so a PV
@@ -385,6 +450,8 @@ DEFAULT_SYSTEMS = (
         land_loss_frac=0.02,
         layout="rows_overhead",
         row_steps=(1,),
+        structure_cost_key="structure_overhead_high",
+        module_tech="topcon_bifacial",
     ),
     MountingSystem(
         key="apv_rows_alley",
@@ -399,6 +466,7 @@ DEFAULT_SYSTEMS = (
         crop_buffer_m=0.5,
         layout="rows_alley",
         row_steps=(1,),
+        structure_cost_key="structure_ground_fixed",
     ),
 )
 
@@ -1123,7 +1191,7 @@ def _irr(cashflows):
 
 
 def project_cashflows(*, peak_kwp, energy_mwh, capex_eur, opex_eur_year,
-                      agri_delta_eur_year, economics):
+                      agri_delta_eur_year, economics, one_off_eur=None):
     """
     Year-by-year cash flows of one scenario and what they add up to.
 
@@ -1131,6 +1199,8 @@ def project_cashflows(*, peak_kwp, energy_mwh, capex_eur, opex_eur_year,
     electricity sold, less the operating cost, plus whatever the farm earns
     above (or, usually, below) what the parcel earns today. Energy decays by
     ``degradation_per_year`` and the price moves by ``price_escalation``.
+    ``one_off_eur`` maps a year to a cost paid that year - the inverters'
+    replacement - which counts in the NPV and the LCOE like the O&M.
 
     Returns a dict: ``npv_eur``, ``irr``, ``roi``, ``payback_years``,
     ``lcoe_eur_mwh`` and ``cashflows``.
@@ -1141,7 +1211,12 @@ def project_cashflows(*, peak_kwp, energy_mwh, capex_eur, opex_eur_year,
     price = economics.electricity_price_eur_mwh * (
         1.0 + economics.price_escalation) ** (years - 1)
 
-    flows = energy * price - opex_eur_year + agri_delta_eur_year
+    running = np.full(years.shape, float(opex_eur_year))
+    for year, cost in (one_off_eur or {}).items():
+        if 1 <= year <= economics.lifetime_years:
+            running[year - 1] += cost
+
+    flows = energy * price - running + agri_delta_eur_year
     cashflows = np.concatenate([[-capex_eur], flows])
 
     discount = (1.0 + economics.discount_rate) ** -years
@@ -1162,7 +1237,7 @@ def project_cashflows(*, peak_kwp, energy_mwh, capex_eur, opex_eur_year,
         "roi": float(np.sum(flows) / capex_eur - 1.0) if capex_eur > 0 else np.nan,
         "payback_years": payback,
         "lcoe_eur_mwh": (
-            float((capex_eur + np.sum(opex_eur_year * discount)) / discounted_energy)
+            float((capex_eur + np.sum(running * discount)) / discounted_energy)
             if discounted_energy > 0 else np.nan
         ),
         "cashflows": cashflows,
@@ -1416,6 +1491,7 @@ def _evaluate_parcel(geometry, *, basis_src, scenarios, module, config):
                 "radiation_reduction": reduction,
                 "relative_crop_yield": relative,
                 "land_loss_frac": 1.0 - area if crop is not None else 1.0,
+                "fence_m": float(buildable_shape.length),
                 **layout["losses"],
                 "_system": system,
                 "_crop": crop,
@@ -1892,6 +1968,7 @@ def _evaluate_existing_rows(geometry, parcel_rows, *, use, basis_src,
                 "required_clearance_m": required,
                 "clearance_ok": (bool(system.clearance_m >= required)
                                  if np.isfinite(required) else None),
+                "fence_m": float(buildable.length),
                 **losses,
                 "_system": system,
                 "_crop": existing,
@@ -1903,15 +1980,50 @@ def _evaluate_existing_rows(geometry, parcel_rows, *, use, basis_src,
     return records, layouts
 
 
-def _value(record, *, parcel_area_m2, baseline_margin, economics):
+def _costs(system, record, catalogue, economics, case):
+    """
+    ``(capex_eur, opex_eur_year, one_off_eur, columns)`` of one scenario's
+    plant in variant ``case``, item by item from the catalogue.
+    """
+    items = system.cost_items(catalogue)
+    peak_kwp = record["peak_kwp"]
+    area_ha = record["buildable_area_m2"] / 10_000.0
+    capex = estimate_capex(
+        catalogue, peak_kwp=peak_kwp, p_ac_kw=record["p_ac_kw"],
+        module=items["module"], structure=items["structure"], bos="bos_ground",
+        civil=items["civil"], inverter=items["inverter"],
+        fence_m=record["fence_m"] if items["fenced"] else 0.0,
+        monitoring=items["monitoring"], grid_eur=economics.fixed_project_cost_eur,
+        case=case)
+    opex = estimate_opex(
+        catalogue, peak_kwp=peak_kwp, capex_eur=capex["capex_eur"], om=items["om"],
+        om_factor=items["om_factor"],
+        monitoring_area_ha=area_ha if items["monitoring"] else None, case=case)
+    year, cost = inverter_replacement(catalogue, capex["capex_inverter_eur"], case)
+    columns = {**capex, **opex, "inverter_replacement_eur": cost}
+    return capex["capex_eur"], opex["opex_eur_year"], {year: cost}, columns
+
+
+def _value(record, *, parcel_area_m2, baseline_margin, economics, catalogue=None):
     """
     Price one scenario: what it costs, earns and leaves of the farm.
+
+    With a ``catalogue`` the plant is costed item by item in its three
+    variants - the central one gives the scenario's figures, the low and
+    high ones the ``_low`` / ``_high`` ends of its capex, NPV and LCOE;
+    without, at the system's flat ``capex_eur_wp`` and ``opex_eur_kwp_year``.
     """
     system, crop = record.pop("_system"), record.pop("_crop")
 
     peak_kwp = record["peak_kwp"]
-    capex = peak_kwp * 1000.0 * system.capex_eur_wp + economics.fixed_project_cost_eur
-    opex = peak_kwp * system.opex_eur_kwp_year
+    if catalogue is not None and system.structure_cost_key is None:
+        catalogue = None  # a system of the caller's own, without catalogue keys
+    if catalogue is None:
+        capex = peak_kwp * 1000.0 * system.capex_eur_wp + economics.fixed_project_cost_eur
+        opex = peak_kwp * system.opex_eur_kwp_year
+        one_off, columns = {}, {}
+    else:
+        capex, opex, one_off, columns = _costs(system, record, catalogue, economics, "central")
 
     # The crop keeps the ground the layout does not take: the parcel outside
     # the buildable area, and the cropped share of the buildable area.
@@ -1931,7 +2043,23 @@ def _value(record, *, parcel_area_m2, baseline_margin, economics):
         opex_eur_year=opex,
         agri_delta_eur_year=agri_margin - baseline_margin,
         economics=economics,
+        one_off_eur=one_off,
     )
+
+    if catalogue is not None:
+        # The ends of each range: cheap costs give the low capex and LCOE
+        # and the high NPV, dear ones the other way round.
+        for case, npv_end in (("low", "high"), ("high", "low")):
+            v_capex, v_opex, v_one_off, _ = _costs(system, record, catalogue, economics, case)
+            v_flows = project_cashflows(
+                peak_kwp=peak_kwp, energy_mwh=record["energy_mwh"], capex_eur=v_capex,
+                opex_eur_year=v_opex, agri_delta_eur_year=agri_margin - baseline_margin,
+                economics=economics, one_off_eur=v_one_off)
+            columns[f"capex_eur_{case}"] = v_capex
+            columns[f"lcoe_eur_mwh_{case}"] = v_flows["lcoe_eur_mwh"]
+            columns[f"npv_eur_{npv_end}"] = v_flows["npv_eur"]
+        columns["capex_eur_wp"] = capex / (peak_kwp * 1000.0) if peak_kwp else np.nan
+        record.update(columns)
 
     record.update({
         "capex_eur": capex,
@@ -1986,11 +2114,13 @@ def plan_parcel_pv_scenarios(
     systems=DEFAULT_SYSTEMS,
     crops=DEFAULT_CROPS,
     economics=None,
+    cost_model="catalogue",
+    catalogue=None,
     baseline_margin_eur_ha=None,
     criterion="npv",
     parcel_id_column=None,
     module=DEFAULT_MODULES[0],
-    module_efficiency=0.21,
+    module_efficiency=None,
     performance_ratio=None,
     losses=None,
     weather_df=None,
@@ -2062,6 +2192,16 @@ def plan_parcel_pv_scenarios(
         that list a pitch for it.
     economics : Economics, optional
         Prices, discount rate and life. ``Economics()`` when omitted.
+    cost_model : {"catalogue", "flat"}, default="catalogue"
+        ``"catalogue"`` costs each plant item by item from the PV catalogue
+        (``catalogue``, a path or ``Catalogue``; the default one when None):
+        modules, inverters, structure, electrical BOS, site works, fence,
+        soft costs, agronomic monitoring, O&M, insurance and the inverters'
+        replacement, each in its low, central and high variant
+        (``capex_*_eur``, ``opex_*_eur_year``, ``capex_eur_low`` /
+        ``_high``, ``npv_eur_low`` / ``_high``, ``lcoe_eur_mwh_low`` /
+        ``_high``). ``"flat"`` uses each system's ``capex_eur_wp`` and
+        ``opex_eur_kwp_year``, as before the catalogue.
     baseline_margin_eur_ha : dict, optional
         Margin per hectare each ``uso_sigpac`` earns today, defaulting to
         ``SIGPAC_USE_MARGIN_EUR_HA``. Every scenario is valued as the change
@@ -2134,6 +2274,20 @@ def plan_parcel_pv_scenarios(
         raise ValueError("tables must be 'all', 'best_per_kind', 'best' or None")
 
     economics = economics or Economics()
+    if module_efficiency is None:
+        module_efficiency = default_module_efficiency()
+    if cost_model not in ("catalogue", "flat"):
+        raise ValueError("cost_model must be 'catalogue' or 'flat'")
+    if cost_model == "flat":
+        catalogue = None
+    elif catalogue is None or isinstance(catalogue, (str, os.PathLike)):
+        catalogue = load_catalogue(catalogue)
+    if catalogue is not None:
+        flat = sorted(system.key for system in systems if system.structure_cost_key is None)
+        if flat:
+            import warnings
+            warnings.warn(f"{', '.join(flat)} have no structure_cost_key: costed at their "
+                          f"flat capex_eur_wp and opex_eur_kwp_year")
     margins = (SIGPAC_USE_MARGIN_EUR_HA if baseline_margin_eur_ha is None
                else baseline_margin_eur_ha)
 
@@ -2270,7 +2424,8 @@ def plan_parcel_pv_scenarios(
 
             table = pd.DataFrame([
                 _value(record, parcel_area_m2=area,
-                       baseline_margin=baseline, economics=economics)
+                       baseline_margin=baseline, economics=economics,
+                       catalogue=catalogue)
                 for record in records
             ])
 
