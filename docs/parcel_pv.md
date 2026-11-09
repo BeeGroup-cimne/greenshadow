@@ -90,8 +90,13 @@ compares all parcels.
 
 Each table's annual POA is reconstructed from the basis under it, for its
 orientation; energy = POA × module area × `module_efficiency` (0.21) ×
-`performance_ratio` (0.80), × (1 + bifacial gain), × the layout's
-row-shading factor for trackers and fences. Albedo 0.2.
+the loss chain, × (1 + bifacial gain), × the layout's row-shading factor for
+trackers and fences. Albedo 0.2. The loss chain - soiling, incidence angle,
+temperature, LID, mismatch, cables, inverter, clipping, availability, and
+the transformer and medium-voltage line of a plant over 100 kW AC - is
+described in [pv_losses.md](pv_losses.md); every scenario reports its
+`p_ac_kw`, `pr_equivalent` and `loss_*`. The old single
+`performance_ratio` (0.80) is still accepted, deprecated.
 
 ## 4. What the farm keeps
 

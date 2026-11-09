@@ -59,7 +59,8 @@ box above is also a public function that can be called on its own.
 | [rooftop_pv.md](rooftop_pv.md) | Modules and strings on the roof planes, per-building scenarios | `dimensionate` |
 | [crop_rows.md](crop_rows.md) | Plantation rows and working axes of the rural parcels | `crop_rows` |
 | [parcel_pv.md](parcel_pv.md) | PV fields and agrivoltaics on the parcels, costed and ranked | `parcel_pv` |
-| [pv_systems_costs_agrivoltaics_plan.md](pv_systems_costs_agrivoltaics_plan.md) | Plan (in Spanish): PV system catalogue, losses, costs, grid connection, 40 % crop-loss rule; phase F0 done | `pv_catalogue` |
+| [pv_losses.md](pv_losses.md) | Loss chain from POA to grid: site factors with pvlib (IAM, temperature, clipping, cable I²R), cables, PR equivalent | `site_factors` |
+| [pv_systems_costs_agrivoltaics_plan.md](pv_systems_costs_agrivoltaics_plan.md) | Plan (in Spanish): PV system catalogue, losses, costs, grid connection, 40 % crop-loss rule; phases F0-F1 done | `pv_catalogue` |
 
 ## Conventions used throughout
 

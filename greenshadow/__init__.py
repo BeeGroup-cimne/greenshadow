@@ -31,6 +31,7 @@ from . import roof_obstacles_validation
 from . import crop_rows
 from . import parcel_pv
 from . import pv_catalogue
+from . import site_factors
 from . import pipelines
 
 # Import commonly used functions for convenience
@@ -97,6 +98,13 @@ from .pv_catalogue import (
     Range,
     ModuleTech,
     ModuleFormat
+)
+from .site_factors import (
+    LossModel,
+    compute_site_loss_factors,
+    loss_chain,
+    cable_loss,
+    size_cable
 )
 
 from .pipelines import (
@@ -317,6 +325,14 @@ __all__ = [
     'Range',
     'ModuleTech',
     'ModuleFormat',
+
+    # Losses
+    'site_factors',
+    'LossModel',
+    'compute_site_loss_factors',
+    'loss_chain',
+    'cable_loss',
+    'size_cable',
 
     # Pipelines
     'pipelines',

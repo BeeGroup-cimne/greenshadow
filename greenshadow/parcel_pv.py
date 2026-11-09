@@ -96,23 +96,27 @@ try:
         DEFAULT_MODULES,
         _pixel_centres,
         _polygon_pixel_mask,
+        _raster_longitude,
         _read_window,
         solar_min_altitude,
         write_scenario_layers,
     )
     from .rural_parcels import filter_agricultural_parcels, sigpac_parcel_id
     from .shader import reconstruct_poa_from_basis, read_sun_table
+    from .site_factors import LOSS_TERMS, LossModel, resolve_energy_factors, weighted_chain
 except ImportError:  # running from a checkout without the package installed
     from greenshadow.dimensionate import (
         DEFAULT_MODULES,
         _pixel_centres,
         _polygon_pixel_mask,
+        _raster_longitude,
         _read_window,
         solar_min_altitude,
         write_scenario_layers,
     )
     from greenshadow.rural_parcels import filter_agricultural_parcels, sigpac_parcel_id
     from greenshadow.shader import reconstruct_poa_from_basis, read_sun_table
+    from greenshadow.site_factors import LOSS_TERMS, LossModel, resolve_energy_factors, weighted_chain
 
 
 # ============================================================
@@ -863,6 +867,44 @@ def _module_poa(system, cross, means, factors, albedo):
             + means[t + 1] + albedo * means[t + 2]) / 1000.0
 
 
+def _chain(system, faces, tilt, config):
+    """
+    The loss chain of one table, up to the plant's AC output: a fixed table
+    with several faces - a tent - takes their mean, by the share of modules
+    on each.
+    """
+    factors = config["factors"]
+    bifacial = system.bifacial_gain > 0 or system.bifaciality > 0
+    tracker = system.mounting in ("single_axis", "dual_axis")
+    if system.mounting == "fixed":
+        return weighted_chain(
+            [factors.chain("fixed", tilt, azimuth, bifacial=bifacial) for azimuth, _ in faces],
+            [share for _, share in faces])
+    if system.mounting == "vertical":
+        mounting = "vertical_EW" if faces[0] in (90.0, 270.0) else "vertical_NS"
+        return factors.chain(mounting, bifacial=True)
+    return factors.chain(system.mounting, bifacial=bifacial, tracker=tracker)
+
+
+def _plant_losses(chains, energies, n_modules, module_kw, config):
+    """
+    The transformer and line of a plant of ``n_modules``, and its loss
+    breakdown: ``(grid_factor, columns)``, the columns being its AC power,
+    ``pr_equivalent`` and every ``loss_*`` weighted by the energy each
+    table's chain applies to.
+    """
+    factors = config["factors"]
+    p_ac_kw = factors.p_ac_kw(n_modules * module_kw)
+    grid, grid_terms = factors.grid(p_ac_kw)
+    breakdown = weighted_chain(chains, energies) or {}
+    breakdown.update(grid_terms)
+    columns = {"p_ac_kw": p_ac_kw,
+               "pr_equivalent": breakdown.get("plant_factor", np.nan) * grid}
+    columns.update({f"loss_{term}": breakdown.get(f"loss_{term}", np.nan)
+                    for term in LOSS_TERMS})
+    return grid, columns
+
+
 def _units(length, cross):
     """Modules a row of this length holds."""
     if length < cross["unit_length"]:
@@ -1296,6 +1338,7 @@ def _evaluate_parcel(geometry, *, basis_src, scenarios, module, config):
                         )
                     ]
 
+                chain = _chain(system, cross["faces"], tilt, config)
                 tables = []
                 for where, count, means in placed:
                     if count == 0 or not np.all(np.isfinite(means[:5])):
@@ -1305,15 +1348,22 @@ def _evaluate_parcel(geometry, *, basis_src, scenarios, module, config):
                         continue
                     energy = (count * module_area * poa
                               * config["module_efficiency"]
-                              * config["performance_ratio"]
+                              * chain["plant_factor"]
                               * (1.0 + system.bifacial_gain))
                     tables.append((where, count, poa, energy))
+
+                n_modules = sum(count for _, count, _, _ in tables)
+                grid, losses = _plant_losses(
+                    [chain], [1.0], n_modules, module_kw, config)
+                tables = [(where, count, poa, energy * grid)
+                          for where, count, poa, energy in tables]
 
                 layouts[key] = {
                     "tables": tables,
                     "factors": factors,
                     "cross": cross,
-                    "n_modules": sum(count for _, count, _, _ in tables),
+                    "losses": losses,
+                    "n_modules": n_modules,
                     "energy_kwh": sum(energy for _, _, _, energy in tables),
                     "row_length_m": 0.0 if direction == "points" else float(sum(
                         stop - start for (_, _, start, stop), _, _, _ in tables
@@ -1366,6 +1416,7 @@ def _evaluate_parcel(geometry, *, basis_src, scenarios, module, config):
                 "radiation_reduction": reduction,
                 "relative_crop_yield": relative,
                 "land_loss_frac": 1.0 - area if crop is not None else 1.0,
+                **layout["losses"],
                 "_system": system,
                 "_crop": crop,
             })
@@ -1670,7 +1721,7 @@ def _evaluate_existing_rows(geometry, parcel_rows, *, use, basis_src,
             continue
 
         for step in system.row_steps:
-            tables = []
+            tables, chains = [], []
             covers, weights, fitted = [], [], []
             laid = []
 
@@ -1769,10 +1820,12 @@ def _evaluate_existing_rows(geometry, parcel_rows, *, use, basis_src,
                             albedo=config["albedo"])
                         for azimuth, share in fit["faces"]
                     ) / 1000.0
+                    chain = _chain(system, fit["faces"], fit["tilt"], config)
                     energy = (count * module.area_m2 * poa
                               * config["module_efficiency"]
-                              * config["performance_ratio"]
+                              * chain["plant_factor"]
                               * (1.0 + system.bifacial_gain))
+                    chains.append(chain)
                     line = _trimmed(line, units * fit["step"] - _MODULE_GAP_M)
                     tables.append((line, count, poa, energy, plan, fit["tilt"],
                                    fit["faces"], fit["config"]))
@@ -1789,6 +1842,9 @@ def _evaluate_existing_rows(geometry, parcel_rows, *, use, basis_src,
             if n_modules == 0:
                 continue
 
+            grid, losses = _plant_losses(
+                chains, [table[3] for table in tables], n_modules, module_kw, config)
+            tables = [table[:3] + (table[3] * grid,) + table[4:] for table in tables]
             energy_kwh = sum(table[3] for table in tables)
             cover = float(np.average(covers, weights=weights))
 
@@ -1836,6 +1892,7 @@ def _evaluate_existing_rows(geometry, parcel_rows, *, use, basis_src,
                 "required_clearance_m": required,
                 "clearance_ok": (bool(system.clearance_m >= required)
                                  if np.isfinite(required) else None),
+                **losses,
                 "_system": system,
                 "_crop": existing,
             })
@@ -1934,7 +1991,13 @@ def plan_parcel_pv_scenarios(
     parcel_id_column=None,
     module=DEFAULT_MODULES[0],
     module_efficiency=0.21,
-    performance_ratio=0.80,
+    performance_ratio=None,
+    losses=None,
+    weather_df=None,
+    site_factors=None,
+    irradiance_decomposition="disc",
+    weather_years=None,
+    site_factors_path=None,
     albedo=0.2,
     latitude_deg=None,
     setback_m=5.0,
@@ -2005,6 +2068,20 @@ def plan_parcel_pv_scenarios(
         it makes: the electricity it sells, less what it costs, plus whatever
         the farm earns above that baseline - so building over an orchard pays
         for the orchard.
+    performance_ratio : float, optional
+        Deprecated: one factor for every loss, as before the loss chain (0.80
+        was the default). When given it replaces the chain, with a
+        ``DeprecationWarning``.
+    losses : LossModel, optional
+        The loss chain (``greenshadow.site_factors``), defaulting to
+        ``LossModel(agricultural=True)``: tillage dust on the modules, large
+        string inverters, and the transformer and medium-voltage line of
+        every plant over the low-voltage limit. Trackers take the tracker
+        availability and bifacial systems the extra mismatch of their rear.
+    weather_df, site_factors, irradiance_decomposition, weather_years, site_factors_path
+        Where the incidence-angle, temperature, clipping and cable factors of
+        the site come from, as in ``plan_pv_strings_in_buildings``; every
+        module is free-standing.
     criterion : {"npv", "irr", "roi", "lcoe", "payback", "energy", "ler"}
         What picks a parcel's best scenario. ``"lcoe"`` and ``"payback"`` are
         minimised, the rest maximised. ``"ler"`` is the land-equivalent ratio:
@@ -2123,11 +2200,24 @@ def plan_parcel_pv_scenarios(
             ).transform((bounds.left + bounds.right) / 2.0,
                         (bounds.bottom + bounds.top) / 2.0)
 
+        factors = resolve_energy_factors(
+            losses=losses or LossModel(agricultural=True),
+            performance_ratio=performance_ratio,
+            site_factors=site_factors,
+            weather_df=weather_df,
+            latitude_deg=latitude_deg,
+            longitude_deg=_raster_longitude(basis_src),
+            decomposition=irradiance_decomposition,
+            years=weather_years,
+            albedo=albedo,
+            cache_path=site_factors_path,
+        )
+
         config = {
             "setback_m": setback_m,
             "min_row_length_m": min_row_length_m,
             "module_efficiency": module_efficiency,
-            "performance_ratio": performance_ratio,
+            "factors": factors,
             "albedo": albedo,
             "latitude_deg": latitude_deg,
             "tractor_lane_m": tractor_lane_m,

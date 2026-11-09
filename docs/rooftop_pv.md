@@ -61,8 +61,13 @@ skipped; None keeps every orientation.
 ## 3. Valuing, filtering, wiring
 
 * Each module's annual POA is sampled under its footprint;
-  energy = POA × area × `module_efficiency` (0.21) × `performance_ratio`
-  (0.80); peak power from the spec or from area × efficiency at STC.
+  energy = POA × area × `module_efficiency` (0.21) × the loss chain of its
+  orientation ([pv_losses.md](pv_losses.md): coplanar modules
+  semi-integrated, racks free-standing, small string inverters; transformer
+  and line only on a building over 100 kW AC); peak power from the spec or
+  from area × efficiency at STC. The summary reports `p_ac_kw`,
+  `pr_equivalent` and every `loss_*`. The old single `performance_ratio`
+  (0.80) is still accepted, deprecated.
 * **Shade filter.** A module is dropped when its POA is below `min_poa_ratio`
   (0.7) of the best module **on the whole building**, not of its own plane:
   one threshold per building removes the skirt a chimney darkens and the
@@ -111,8 +116,8 @@ depend on it.
 ## 5. Limitations
 
 * Coplanar modules take the plane's irradiation as sampled from the `total`
-  raster; module temperature and row-to-row mismatch are inside the single
-  `performance_ratio`.
+  raster; temperature, incidence angle and clipping are those of an unshaded
+  module of the same orientation class, not of each module's own hours.
 * Racks face South only; East-West racks on flat roofs are not costed.
 * No economics: this is a capacity and yield estimate. Parcels get NPV and
   the rest ([parcel_pv.md](parcel_pv.md)).

@@ -7,7 +7,26 @@ detail.
 
 ## Unreleased
 
+### Changed
+- **Loss chain instead of a flat performance ratio** in both PV planners
+  (`greenshadow.site_factors`, [docs/pv_losses.md](docs/pv_losses.md)):
+  soiling, incidence angle, cell temperature, LID, mismatch, DC and AC
+  cables, inverter, clipping, availability, and the transformer and
+  medium-voltage line of a plant over 100 kW AC. The incidence-angle,
+  temperature, clipping and cable I²R factors are worked out per orientation
+  class from the run's hourly ERA5-Land weather with pvlib
+  (`compute_site_loss_factors`, 3-5 s a year); the constants come from the
+  catalogue. Roof summaries and parcel scenarios gain `p_ac_kw`,
+  `pr_equivalent` and `loss_*`; modules a `pr_equivalent`. Alpicat: roof PR
+  0.81-0.84 (median 0.82), parcel PR 0.82-0.84 by system; energy 2-5 %
+  above the old 0.80, best parcel scenario changed on 4.5 % of parcels.
+  `performance_ratio=` still works, deprecated: with 0.80 the results are
+  identical to before. The pipeline passes the weather and writes
+  `site_loss_factors_{roofs,parcels}.csv`.
+
 ### Added
+- `cable_loss`, `size_cable` (commercial sections in the catalogue) and
+  `annual_i2r_ratio`.
 - **PV catalogue as data** (`greenshadow.pv_catalogue`, `gs.load_catalogue`;
   `greenshadow/data/pv_catalogue_2026.yaml`): module technologies (TOPCon
   mono and bifacial, semi-transparent 20/30/40 %), the standard 1134 mm wide
@@ -17,7 +36,8 @@ detail.
   [docs/pv_systems_costs_agrivoltaics_plan.md](docs/pv_systems_costs_agrivoltaics_plan.md):
   the planners do not read it yet, so no result changes.
 - **Tests** (`tests/`, `pytest`): the catalogue loads, its ranges are
-  ordered and sourced, format powers agree with module efficiency.
+  ordered and sourced, format powers agree with module efficiency; the loss
+  chain, the cables and the site factors.
 - `PyYAML` is a dependency; `pvlib` joins the `solar` extra; new `grid`
   extra (`hypercadaster_ES`, `pyrosm`).
 

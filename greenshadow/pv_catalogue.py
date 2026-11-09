@@ -23,11 +23,6 @@ import pathlib
 from dataclasses import dataclass, field
 from functools import lru_cache
 
-try:
-    from .dimensionate import PVModuleSpec
-except ImportError:  # running from a checkout without the package installed
-    from greenshadow.dimensionate import PVModuleSpec
-
 
 DATA_DIR = pathlib.Path(__file__).parent / "data"
 DEFAULT_CATALOGUE_PATH = DATA_DIR / "pv_catalogue_2026.yaml"
@@ -122,6 +117,12 @@ class ModuleFormat:
 
     def module_spec(self, case="central"):
         """This format as a ``dimensionate.PVModuleSpec``, at the ``case`` power."""
+        # Imported here: dimensionate reads the loss chain, which reads this.
+        try:
+            from .dimensionate import PVModuleSpec
+        except ImportError:
+            from greenshadow.dimensionate import PVModuleSpec
+
         return PVModuleSpec(self.name, self.length_m, self.width_m,
                             peak_power_kw=self.power_wp.pick(case) / 1000.0)
 
@@ -153,6 +154,7 @@ class Catalogue:
     module_formats: dict
     losses: dict
     cable_resistivity: dict
+    cable_sections: tuple
     thermal_u: dict
     costs: dict
     scale: dict
@@ -300,6 +302,10 @@ def _parse(data, path=""):
         losses=_ranges(data.get("losses"), "losses", sources),
         cable_resistivity=_ranges(data.get("cable_resistivity_ohm_mm2_m"),
                                   "cable_resistivity_ohm_mm2_m", sources),
+        cable_sections=tuple(sorted(
+            ({str(k): float(v) for k, v in row.items()}
+             for row in (data.get("cable_sections") or [])),
+            key=lambda row: row["section_mm2"])),
         thermal_u={str(k): ThermalU(str(k), float(v["uc"]), float(v.get("uv", 0.0)),
                                     str(v.get("source", "")))
                    for k, v in (data.get("thermal_u") or {}).items()},

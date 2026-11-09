@@ -1,7 +1,7 @@
 # Plan: catálogo de sistemas FV, pérdidas, costes, conexión a red y selección agrivoltaica con límite de pérdida de cosecha
 
-**Estado:** revisión 4 (2026-11-09). **F0 hecha (2026-11-09)**; F1–F7
-pendientes. Actualizar el *Estado* al cerrar cada fase, como en
+**Estado:** revisión 4 (2026-11-09). **F0 y F1 hechas (2026-11-09)**;
+F2–F7 pendientes. F1 documentada en `docs/pv_losses.md`. Actualizar el *Estado* al cerrar cada fase, como en
 `docs/pv_tracking_irradiance_plan.md`.
 
 **Desviaciones respecto al plan (F0):**
@@ -16,6 +16,34 @@ pendientes. Actualizar el *Estado* al cerrar cada fase, como en
 * `PyYAML` pasa a dependencia obligatoria (el catálogo es núcleo); `pvlib`
   en el extra `solar`; nuevo extra `grid` (`hypercadaster_ES`, `pyrosm`).
 * Umbral `mv_max_kw` de España: 5–10 MW como rango (central 7.5 MW).
+
+**Desviaciones respecto al plan (F1):**
+
+* `t2m` y viento: ERA5-Land de hypercadaster_ES ya trae `airTemperature`
+  (°C) y `windSpeed`; `weather.py` no cambia.
+* Las longitudes de cable (§3.1, «Longitudes») no se trazan aún: la cadena
+  toma el cable dimensionado justo al objetivo (DC 1.5 %, AC 1 % a potencia
+  nominal) × el factor I²R anual del sitio. `cable_loss`/`size_cable` existen
+  y se usarán con el BOS en F2. Objetivo AC: 1 % (la tabla de §3), no el
+  1.5 % de caída máxima.
+* Transformador y línea MT: por planta (edificio o escenario de parcela)
+  cuando `p_ac = P_dc / (DC/AC)` supera `grid.ES.lv_max_kw` (100 kW); línea MT
+  con valor constante (0.3 %) hasta que F3b dé la distancia.
+* Clases de inversor: tejados `string_small` (0.975), parcelas
+  `string_large` (0.983).
+* Los factores de sitio se escriben uno por planificador
+  (`site_loss_factors_roofs.csv`, `site_loss_factors_parcels.csv`), porque el
+  recorte depende del `LossModel` de cada uno.
+* `performance_ratio` pasa a `None` por defecto (cadena de pérdidas); con un
+  número se usa como antes con `DeprecationWarning`.
+* La degradación de 0.4 %/año (TOPCon) queda para F2, cuando `Economics` lea
+  el catálogo.
+* Resultados en Alpicat (2023, DISC): PR equivalente de tejados 0.81–0.84
+  (mediana 0.82; coplanar residencial 0.829–0.830, en el borde alto del rango
+  0.75–0.83), de parcelas 0.82–0.84 según sistema (fijo Sur 30°: 0.832);
+  energía +2–5 % frente a 0.80; el mejor escenario por VAN cambia en el 4.5 %
+  de las parcelas. Con `performance_ratio=0.80`, tejados y parcelas idénticos
+  a la versión anterior (test 6).
 
 **Decisiones ya tomadas (rev. 2):**
 
@@ -762,6 +790,10 @@ energía de la tarifa (`retail_price_eur_mwh`).
 
 ### 8.2 Tejados (nuevo: hoy no hay economía)
 
+> **Decisión 2026-11-09:** en esta iteración, sin autoconsumo: solo capacidad,
+> capex desglosado y LCOE. Lo que sigue (perfiles, autoconsumo,
+> `size_to_load`, VAN) queda para después.
+
 `value_rooftop_scenarios(summary_df, buildings, economics, load_profiles)`:
 
 * Consumo anual por edificio desde uso y superficie catastral (hypercadaster)
@@ -934,12 +966,17 @@ Ninguna figura ni número del manual se hace a mano:
 Resueltas en rev. 2: tamaños de módulo (§2.2), fuentes de red (§6.2),
 cultivo declarado (§7.1, §7.7).
 
+Resueltas el 2026-11-09:
+
+1. **Alcance de la regla del 40 %:** sobre **toda la parcela** (`S_tot`, como
+   el criterio catalán), tal como define §7.1.
+2. **Economía de tejados:** **sin autoconsumo** en esta iteración. F2 da
+   capacidad, capex desglosado y LCOE por edificio y escenario; no hay
+   perfiles de consumo, ni `size_to_load`, ni VAN con autoconsumo (§8.2 queda
+   para una iteración posterior).
+
 Pendientes:
 
-1. **Alcance de la regla del 40 %.** ¿Sobre toda la parcela (como el criterio
-   catalán, propuesto) o solo sobre la superficie bajo el sistema?
-2. **Economía de tejados.** ¿Autoconsumo con perfiles por uso catastral, o
-   solo capacidad + LCOE (sin VAN) en esta iteración?
 3. **Precios de referencia.** ¿Precio de captura 40 €/MWh y tasa de
    descuento 6 % siguen valiendo, o hay valores acordados en POWERUP?
 4. **Accesos de datos a pedir a los socios:** red y capacidad en FVG

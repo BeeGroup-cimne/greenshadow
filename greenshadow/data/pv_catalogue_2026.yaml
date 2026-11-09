@@ -140,10 +140,13 @@ losses:
   soiling_agricultural: {low: 0.02, central: 0.03, high: 0.04, unit: "-", source: estimate, date: "2026-11"}
   iam_fallback: {central: 0.97, unit: "-", source: estimate, date: "2026-11"}
   temperature_fallback: {central: 0.95, unit: "-", source: estimate, date: "2026-11"}
+  clipping_fallback: {central: 0.005, unit: "-", source: estimate, date: "2026-11"}
+  dc_i2r_ratio_fallback: {central: 0.55, unit: "-", source: estimate, date: "2026-11"}
+  ac_i2r_ratio_fallback: {central: 0.60, unit: "-", source: estimate, date: "2026-11"}
   mismatch: {low: 0.005, central: 0.01, high: 0.02, unit: "-", source: estimate, date: "2026-11"}
   mismatch_bifacial_extra: {central: 0.005, unit: "-", source: estimate, date: "2026-11"}
   dc_cable_target_stc: {central: 0.015, unit: "-", source: rebt_itc_bt_40, date: "2026-11"}
-  ac_cable_target_stc: {central: 0.015, unit: "-", source: rebt_itc_bt_40, date: "2026-11"}
+  ac_cable_target_stc: {low: 0.005, central: 0.01, high: 0.015, unit: "-", source: rebt_itc_bt_40, date: "2026-11"}
   inverter_efficiency_hybrid_small: {central: 0.975, unit: "-", source: estimate, date: "2026-11"}
   inverter_efficiency_string_small: {central: 0.975, unit: "-", source: estimate, date: "2026-11"}
   inverter_efficiency_string_large: {central: 0.983, unit: "-", source: estimate, date: "2026-11"}
@@ -158,6 +161,26 @@ losses:
 cable_resistivity_ohm_mm2_m:
   copper: {central: 0.0225, unit: ohm mm2/m, source: rebt_itc_bt_40, date: "2026-11"}
   aluminium: {central: 0.036, unit: ohm mm2/m, source: rebt_itc_bt_40, date: "2026-11"}
+
+# Commercial cross-sections and their admissible current, A: copper solar
+# cable (H1Z2Z2-K) single in air, aluminium XZ1 three single cores buried.
+# Indicative; check the installation method's table before building.
+cable_sections:
+  - {section_mm2: 1.5, copper_a: 30}
+  - {section_mm2: 2.5, copper_a: 41}
+  - {section_mm2: 4, copper_a: 55}
+  - {section_mm2: 6, copper_a: 70}
+  - {section_mm2: 10, copper_a: 98}
+  - {section_mm2: 16, copper_a: 132, aluminium_a: 97}
+  - {section_mm2: 25, copper_a: 176, aluminium_a: 125}
+  - {section_mm2: 35, copper_a: 218, aluminium_a: 150}
+  - {section_mm2: 50, copper_a: 276, aluminium_a: 180}
+  - {section_mm2: 70, copper_a: 347, aluminium_a: 220}
+  - {section_mm2: 95, copper_a: 416, aluminium_a: 260}
+  - {section_mm2: 120, copper_a: 488, aluminium_a: 295}
+  - {section_mm2: 150, copper_a: 566, aluminium_a: 330}
+  - {section_mm2: 185, copper_a: 644, aluminium_a: 375}
+  - {section_mm2: 240, copper_a: 775, aluminium_a: 430}
 
 # Faiman / PVsyst (Uc, Uv) in W/m2K and W/m3sK, by how the back of the module
 # is ventilated.

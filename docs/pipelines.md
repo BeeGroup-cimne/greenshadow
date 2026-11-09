@@ -160,6 +160,7 @@ Under `{wd}/{name}/`:
 | `YYYY/annual_solar_exposure_no_vegetation_<mode>.tif` (+ `_sun.csv`) | Bases for the parcel PV |
 | `pv_modules.gpkg`, `pv_building_summary.csv` | Rooftop PV, one layer per scenario |
 | `parcel_pv.gpkg`, `parcel_pv_scenarios.csv` | Parcel PV and agrivoltaics, one layer per scenario |
+| `site_loss_factors_roofs.csv`, `site_loss_factors_parcels.csv` | Loss factors per orientation class from the year's weather ([pv_losses.md](pv_losses.md)) |
 
 `run()` returns a `PipelineResult` holding those paths and the frames
 (`parcels`, `crop_row_lines`, `roofs`, `canopy`, `roof_pv_summary`,

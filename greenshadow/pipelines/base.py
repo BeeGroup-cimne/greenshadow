@@ -920,6 +920,20 @@ class SolarPipeline:
 
         self._parcel_pv(aoi, result)
 
+    def _loss_options(self, kind, result: PipelineResult):
+        """
+        What the PV planners need for the loss chain: the year's hourly
+        weather, split as the solar tables split it, for the site factors -
+        written to ``site_loss_factors_<kind>.csv``.
+        """
+        cfg = self.config
+        return dict(
+            weather_df=self._weather_pandas(result.weather),
+            irradiance_decomposition=cfg.irradiance_decomposition,
+            weather_years=[cfg.year] if cfg.year is not None else None,
+            site_factors_path=self.path(f"site_loss_factors_{kind}.csv"),
+        )
+
     def _roof_pv(self, aoi, result: PipelineResult):
         cfg = self.config
         with indent("Planning the PV strings"):
@@ -937,6 +951,7 @@ class SolarPipeline:
                 output_path=self.path("pv_modules.gpkg"),
                 output_summary_path=self.path("pv_building_summary.csv"),
                 progress=True,
+                **self._loss_options("roofs", result),
             )
             if result.roofs.usable is not None:
                 # Setbacks and obstacles are already out of the usable area.
@@ -989,6 +1004,7 @@ class SolarPipeline:
                 output_path=self.path("parcel_pv.gpkg"),
                 output_summary_path=self.path("parcel_pv_scenarios.csv"),
                 progress=True,
+                **self._loss_options("parcels", result),
             )
             options.update(cfg.parcel_pv_options)
             scenarios, best, tables = plan_parcel_pv_scenarios(

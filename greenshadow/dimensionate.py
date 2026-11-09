@@ -58,9 +58,11 @@ except ImportError:
 try:
     from .buildings_infer import _plane_coefficients, _anchor_height, _WindowedBand
     from .shader import reconstruct_poa_from_basis
+    from .site_factors import LOSS_TERMS, ROOF_THERMAL, LossModel, resolve_energy_factors, weighted_chain
 except ImportError:
     from greenshadow.buildings_infer import _plane_coefficients, _anchor_height, _WindowedBand
     from greenshadow.shader import reconstruct_poa_from_basis
+    from greenshadow.site_factors import LOSS_TERMS, ROOF_THERMAL, LossModel, resolve_energy_factors, weighted_chain
 
 try:
     from shapely import contains_xy as _contains_xy
@@ -108,6 +110,17 @@ DEFAULT_MODULES = (
 # ============================================================
 # SOLAR GEOMETRY
 # ============================================================
+
+def _raster_longitude(src):
+    """Longitude of the centre of an open raster, degrees."""
+    import pyproj
+
+    bounds = src.bounds
+    longitude, _ = pyproj.Transformer.from_crs(
+        src.crs, "EPSG:4326", always_xy=True
+    ).transform((bounds.left + bounds.right) / 2.0, (bounds.bottom + bounds.top) / 2.0)
+    return longitude
+
 
 def solar_min_altitude(latitude_deg):
     """
@@ -675,11 +688,17 @@ def _plan_plane(plane, module, config):
         area_m2 = module.area_m2
         peak_kw = module.peak_kw(config["module_efficiency"])
 
+        # Losses up to the inverter's output and the AC cable, for this
+        # orientation; the transformer and the line, if any, are the whole
+        # building's (_plan_building).
+        plant_factor = config["factors"].plant(
+            "fixed", tilt_deg, azimuth_deg, ROOF_THERMAL[mount])
+
         energy = (
             poa_wh_m2
             * area_m2
             * config["module_efficiency"]
-            * config["performance_ratio"]
+            * plant_factor
             / 1000.0
         )
 
@@ -705,6 +724,7 @@ def _plan_plane(plane, module, config):
                 "poa_kwh_m2": float(poa_wh_m2[index]) / 1000.0,
                 "energy_kwh": float(energy[index]),
                 "peak_kw": peak_kw,
+                "pr_equivalent": plant_factor,
                 "geometry": cell,
             })
 
@@ -818,7 +838,13 @@ def plan_pv_strings_in_buildings(
     azimuth_column="azimuth_deg",
     modules=DEFAULT_MODULES,
     module_efficiency=0.21,
-    performance_ratio=0.80,
+    performance_ratio=None,
+    losses=None,
+    weather_df=None,
+    site_factors=None,
+    irradiance_decomposition="disc",
+    weather_years=None,
+    site_factors_path=None,
     flat_slope_threshold_deg=5.0,
     flat_tilts=(0, 5, 10, 15, 20, 25, 30, 35),
     flat_azimuth_deg=180.0,
@@ -888,9 +914,31 @@ def plan_pv_strings_in_buildings(
     module_efficiency : float, default=0.21
         Module efficiency at STC, used both for energy and - where a spec does
         not quote one - for peak power.
-    performance_ratio : float, default=0.80
-        System losses between the array and the meter: inverter, wiring,
-        soiling, temperature.
+    performance_ratio : float, optional
+        Deprecated: one factor for every loss between the array and the
+        meter, as before the loss chain (0.80 was the default). When given it
+        replaces the chain below, with a ``DeprecationWarning``.
+    losses : LossModel, optional
+        The loss chain (``greenshadow.site_factors``): soiling, incidence
+        angle, temperature, LID, mismatch, cables, inverter, clipping,
+        availability, and - on a building whose AC power is over the
+        low-voltage limit - the transformer and the medium-voltage line.
+        Defaults to ``LossModel(inverter_class="string_small")``.
+    weather_df : DataFrame, optional
+        Hourly weather of ``weather.load_ERA5Land*``, from which the
+        incidence-angle, temperature, clipping and cable factors of the site
+        are worked out per orientation class (``compute_site_loss_factors``,
+        coplanar modules as semi-integrated, racks as free-standing). Without
+        it, and without ``site_factors``, those are the catalogue's
+        constants.
+    site_factors : DataFrame, optional
+        A ``compute_site_loss_factors`` table to use instead of ``weather_df``.
+    irradiance_decomposition : str, default="disc"
+        How the weather's GHI is split, as in the solar tables.
+    weather_years : sequence of int, optional
+        Years of the weather to use; every complete one by default.
+    site_factors_path : str, optional
+        CSV the site factors used are written to.
     flat_slope_threshold_deg : float, default=5.0
         Below this tilt a plane counts as flat and gets racks. Above it the
         plane is steep enough that a rack would fight the roof.
@@ -1008,6 +1056,7 @@ def plan_pv_strings_in_buildings(
         "poa_kwh_m2",
         "energy_kwh",
         "peak_kw",
+        "pr_equivalent",
     ]
 
     summary_columns = [
@@ -1023,7 +1072,9 @@ def plan_pv_strings_in_buildings(
         "buildable_area_m2",
         "module_area_m2",
         "coverage_ratio",
-    ]
+        "p_ac_kw",
+        "pr_equivalent",
+    ] + [f"loss_{term}" for term in LOSS_TERMS]
 
     if planes.empty:
         empty = gpd.GeoDataFrame(
@@ -1085,9 +1136,22 @@ def plan_pv_strings_in_buildings(
     if row_shading_altitude_deg is None:
         row_shading_altitude_deg = solar_min_altitude(latitude_deg)
 
+    factors = resolve_energy_factors(
+        losses=losses or LossModel(inverter_class="string_small"),
+        performance_ratio=performance_ratio,
+        site_factors=site_factors,
+        weather_df=weather_df,
+        latitude_deg=latitude_deg,
+        longitude_deg=_raster_longitude(reference),
+        decomposition=irradiance_decomposition,
+        years=weather_years,
+        albedo=albedo,
+        cache_path=site_factors_path,
+    )
+
     config = {
         "module_efficiency": module_efficiency,
-        "performance_ratio": performance_ratio,
+        "factors": factors,
         "flat_tilts": tuple(flat_tilts),
         "flat_azimuth_deg": float(flat_azimuth_deg),
         "row_shading_altitude_deg": float(row_shading_altitude_deg),
@@ -1392,6 +1456,8 @@ def _plan_building(k):
         module_area = float(sum(record["area_m2"] for record in records))
         buildable_area = winner["buildable_area_m2"]
         peak_kw = winner["peak_kw"]
+        losses = _building_losses(records, peak_kw, config)
+        energy_kwh = losses.pop("_energy_kwh")
 
         building_summary.append({
             "scenario": scenario,
@@ -1400,9 +1466,9 @@ def _plan_building(k):
             "n_modules": len(records),
             "n_strings": len({record["string_id"] for record in records}),
             "peak_kw": peak_kw,
-            "energy_kwh": winner["energy_kwh"],
+            "energy_kwh": energy_kwh,
             "specific_yield_kwh_kwp": (
-                winner["energy_kwh"] / peak_kw if peak_kw else np.nan
+                energy_kwh / peak_kw if peak_kw else np.nan
             ),
             "roof_area_m2": winner["roof_area_m2"],
             "buildable_area_m2": buildable_area,
@@ -1410,9 +1476,46 @@ def _plan_building(k):
             "coverage_ratio": (
                 module_area / buildable_area if buildable_area else np.nan
             ),
+            **losses,
         })
 
     return building_records, building_summary
+
+
+def _building_losses(records, peak_kw, config):
+    """
+    Apply a building's transformer and line - only one connected above low
+    voltage has them - to its records and winner, and return its summary
+    columns: AC power, the performance ratio the loss chain is worth over the
+    whole roof and each loss weighted by the energy it applies to.
+
+    Updates ``energy_kwh`` and ``pr_equivalent`` of ``records`` in place; the
+    caller's totals are read again afterwards.
+    """
+    factors = config["factors"]
+    p_ac_kw = factors.p_ac_kw(peak_kw)
+    grid, grid_terms = factors.grid(p_ac_kw)
+
+    chains, weights = [], []
+    for record in records:
+        record["energy_kwh"] *= grid
+        record["pr_equivalent"] *= grid
+        chains.append(factors.chain("fixed", record["tilt_deg"], record["azimuth_deg"],
+                                    ROOF_THERMAL[record["mount"]]))
+        weights.append(record["energy_kwh"])
+
+    breakdown = weighted_chain(chains, weights)
+    breakdown.update(grid_terms)
+    reference = sum(record["poa_kwh_m2"] * record["area_m2"] for record in records)
+    energy = sum(weights)
+    out = {
+        "p_ac_kw": p_ac_kw,
+        "pr_equivalent": (energy / (reference * config["module_efficiency"])
+                          if reference else np.nan),
+    }
+    out.update({f"loss_{term}": breakdown.get(f"loss_{term}", np.nan) for term in LOSS_TERMS})
+    out["_energy_kwh"] = energy
+    return out
 
 
 # What the workers of plan_pv_strings_in_buildings read their inputs from:
