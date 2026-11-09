@@ -1,0 +1,254 @@
+# greenshadow PV catalogue: module technologies and formats, loss chain,
+# capital and running costs, and grid connection rules.
+#
+# Read by greenshadow.pv_catalogue.load_catalogue. Every uncertain number is
+# a range - low, central, high - with its unit, the key of its source in
+# `sources` and the date it was taken; a value with no low/high has none.
+# Values marked with an `estimate` source are starting points to calibrate
+# against installer quotes, distribution-company budgets and regional farm
+# accounts. Costs are Spanish, 2026, without VAT.
+#
+# Plan and status: docs/pv_systems_costs_agrivoltaics_plan.md
+
+version: "2026.11"
+date: "2026-11-09"
+currency: EUR
+region: ES
+
+sources:
+  estimate:
+    title: Starting estimate, to be calibrated with installer quotes
+  sunstore_2026_10:
+    title: sun.store PV Index, October 2026 (via PV Tech)
+    url: https://www.pv-tech.org/european-solar-module-and-inverter-prices-rose-in-october/
+  it_guidelines_2022:
+    title: MITE, CREA, GSE, ENEA, RSE - Linee Guida in materia di Impianti Agrivoltaici, June 2022 (section 4)
+  fraunhofer_2020:
+    title: Fraunhofer ISE - Agrivoltaics, opportunities for agriculture and the energy transition (2020)
+  module_format_2023:
+    title: Manufacturers' agreement on the 2382 x 1134 mm rectangular-wafer module format, July 2023
+    url: https://www.pv-tech.org/industry-updates/leading-manufacturers-reach-consensus-on-initiative-for-standardization-of-dimensions-for-rectangular-silicon-wafer-modules/
+  datasheets_2026:
+    title: TOPCon module datasheets, 2026 (indicative power per format)
+  pvsyst_defaults:
+    title: PVsyst default thermal loss factors (Uc, Uv)
+  rd_244_2019:
+    title: Spain RD 244/2019 (self-consumption; 15 kW and 100 kW thresholds) and RD 1183/2020 (access and connection)
+  rebt_itc_bt_40:
+    title: Spain REBT ITC-BT-40 (low-voltage generating installations; voltage drop)
+
+# ------------------------------------------------------------------
+# Module technologies (plan section 2.1)
+# ------------------------------------------------------------------
+# efficiency: at STC. bifaciality: rear/front. transmittance: light that goes
+# through the module to the crop (between cells). gamma_pmp: power
+# temperature coefficient, %/K. lid_loss: light- and elevated-temperature-
+# induced degradation in the first year. A technology with `base` takes
+# every field it does not set from that one. One with
+# `efficiency_from_transmittance` is the same silicon with fewer cells per
+# square metre: its efficiency is the opaque one it inherits times
+# (1 - transmittance).
+module_technologies:
+  topcon_mono:
+    label: n-type TOPCon, glass-backsheet, opaque
+    efficiency: {low: 0.225, central: 0.23, high: 0.235, unit: "-", source: datasheets_2026, date: "2026-10"}
+    bifaciality: {central: 0.0, unit: "-", source: datasheets_2026, date: "2026-10"}
+    transmittance: {central: 0.0, unit: "-", source: datasheets_2026, date: "2026-10"}
+    gamma_pmp: {central: -0.30, unit: "%/K", source: datasheets_2026, date: "2026-10"}
+    lid_loss: {low: 0.005, central: 0.01, high: 0.015, unit: "-", source: estimate, date: "2026-11"}
+    cost_key: module_topcon_mono
+    use: Roofs, fixed ground mounts
+  topcon_bifacial:
+    label: n-type TOPCon, glass-glass, bifacial
+    base: topcon_mono
+    bifaciality: {low: 0.75, central: 0.80, high: 0.85, unit: "-", source: datasheets_2026, date: "2026-10"}
+    transmittance: {central: 0.02, unit: "-", source: estimate, date: "2026-11"}
+    cost_key: module_topcon_bifacial
+    use: Ground, trackers, overhead, vertical fences
+  semi_transparent_20:
+    label: Glass-glass with spaced cells, 20 % transmittance
+    base: topcon_bifacial
+    efficiency_from_transmittance: true
+    transmittance: {central: 0.20, unit: "-", source: estimate, date: "2026-11"}
+    bifaciality: {low: 0.6, central: 0.7, high: 0.8, unit: "-", source: estimate, date: "2026-11"}
+    cost_key: module_semi_transparent
+    use: Overhead agrivoltaics over light-demanding crops
+  semi_transparent_30:
+    label: Glass-glass with spaced cells, 30 % transmittance
+    base: semi_transparent_20
+    transmittance: {central: 0.30, unit: "-", source: estimate, date: "2026-11"}
+  semi_transparent_40:
+    label: Glass-glass with spaced cells, 40 % transmittance
+    base: semi_transparent_20
+    transmittance: {central: 0.40, unit: "-", source: estimate, date: "2026-11"}
+
+# ------------------------------------------------------------------
+# Module formats (plan section 2.2)
+# ------------------------------------------------------------------
+# All share the 1134 mm width. `replaces` names the PVModuleSpec of
+# dimensionate.DEFAULT_MODULES each one is to replace; `enabled: false`
+# formats are in the catalogue but not offered by default.
+module_formats:
+  1762x1134:
+    length_mm: 1762
+    width_mm: 1134
+    cells: 48 x 210R (or 54 x 182)
+    power_wp: {low: 450, central: 462, high: 475, unit: Wp, source: datasheets_2026, date: "2026-10"}
+    segment: residential
+    replaces: 1.78x1.14
+    enabled: true
+  2278x1134:
+    length_mm: 2278
+    width_mm: 1134
+    cells: 72 x 182
+    power_wp: {low: 580, central: 590, high: 600, unit: Wp, source: datasheets_2026, date: "2026-10"}
+    segment: commercial and ground
+    replaces: 2.20x1.14
+    enabled: true
+  2382x1134:
+    length_mm: 2382
+    width_mm: 1134
+    cells: 66 x 210R
+    power_wp: {low: 620, central: 632, high: 645, unit: Wp, source: module_format_2023, date: "2026-10"}
+    segment: ground and agrivoltaics (2023 standard format)
+    replaces: 2.30x1.14
+    enabled: true
+  1722x1134:
+    length_mm: 1722
+    width_mm: 1134
+    cells: 54 x 182
+    power_wp: {low: 430, central: 437, high: 445, unit: Wp, source: datasheets_2026, date: "2026-10"}
+    segment: residential (older)
+    enabled: false
+  2384x1303:
+    length_mm: 2384
+    width_mm: 1303
+    cells: 66 x 210
+    power_wp: {low: 690, central: 700, high: 715, unit: Wp, source: datasheets_2026, date: "2026-10"}
+    segment: utility (heavy for roofs and overhead structures)
+    enabled: false
+
+# ------------------------------------------------------------------
+# Loss chain (plan section 3)
+# ------------------------------------------------------------------
+# Losses are fractions of energy; `*_efficiency` and `availability` are the
+# fraction kept. f_IAM, f_temp and clipping are computed per site with pvlib
+# (phase F1); the `*_fallback` values are used when the weather lacks what
+# that needs.
+losses:
+  soiling: {low: 0.015, central: 0.02, high: 0.03, unit: "-", source: estimate, date: "2026-11"}
+  soiling_agricultural: {low: 0.02, central: 0.03, high: 0.04, unit: "-", source: estimate, date: "2026-11"}
+  iam_fallback: {central: 0.97, unit: "-", source: estimate, date: "2026-11"}
+  temperature_fallback: {central: 0.95, unit: "-", source: estimate, date: "2026-11"}
+  mismatch: {low: 0.005, central: 0.01, high: 0.02, unit: "-", source: estimate, date: "2026-11"}
+  mismatch_bifacial_extra: {central: 0.005, unit: "-", source: estimate, date: "2026-11"}
+  dc_cable_target_stc: {central: 0.015, unit: "-", source: rebt_itc_bt_40, date: "2026-11"}
+  ac_cable_target_stc: {central: 0.015, unit: "-", source: rebt_itc_bt_40, date: "2026-11"}
+  inverter_efficiency_hybrid_small: {central: 0.975, unit: "-", source: estimate, date: "2026-11"}
+  inverter_efficiency_string_small: {central: 0.975, unit: "-", source: estimate, date: "2026-11"}
+  inverter_efficiency_string_large: {central: 0.983, unit: "-", source: estimate, date: "2026-11"}
+  inverter_efficiency_central: {central: 0.985, unit: "-", source: estimate, date: "2026-11"}
+  transformer: {low: 0.01, central: 0.0125, high: 0.015, unit: "-", source: estimate, date: "2026-11"}
+  mv_line: {low: 0.001, central: 0.003, high: 0.005, unit: "-", source: estimate, date: "2026-11"}
+  availability_fixed: {central: 0.99, unit: "-", source: estimate, date: "2026-11"}
+  availability_tracker: {central: 0.985, unit: "-", source: estimate, date: "2026-11"}
+  degradation_per_year: {low: 0.003, central: 0.004, high: 0.005, unit: 1/year, source: estimate, date: "2026-11"}
+
+# Conductor resistivity at 70-90 C operating temperature.
+cable_resistivity_ohm_mm2_m:
+  copper: {central: 0.0225, unit: ohm mm2/m, source: rebt_itc_bt_40, date: "2026-11"}
+  aluminium: {central: 0.036, unit: ohm mm2/m, source: rebt_itc_bt_40, date: "2026-11"}
+
+# Faiman / PVsyst (Uc, Uv) in W/m2K and W/m3sK, by how the back of the module
+# is ventilated.
+thermal_u:
+  free_standing: {uc: 29.0, uv: 0.0, source: pvsyst_defaults}
+  semi_integrated: {uc: 20.0, uv: 0.0, source: pvsyst_defaults}
+  integrated: {uc: 15.0, uv: 0.0, source: pvsyst_defaults}
+
+# ------------------------------------------------------------------
+# Costs (plan section 5.2)
+# ------------------------------------------------------------------
+costs:
+  # Modules, wholesale
+  module_topcon_bifacial: {low: 0.11, central: 0.12, high: 0.14, unit: EUR/Wp, source: sunstore_2026_10, date: "2026-10"}
+  module_topcon_mono: {low: 0.12, central: 0.13, high: 0.15, unit: EUR/Wp, source: sunstore_2026_10, date: "2026-10"}
+  module_full_black: {low: 0.13, central: 0.145, high: 0.17, unit: EUR/Wp, source: sunstore_2026_10, date: "2026-10"}
+  module_semi_transparent: {low: 0.25, central: 0.35, high: 0.50, unit: EUR/Wp, source: estimate, date: "2026-11"}
+  module_margin: {low: 0.10, central: 0.20, high: 0.35, unit: fraction, source: estimate, date: "2026-11"}
+  # Inverters
+  inverter_hybrid_small: {low: 0.09, central: 0.10, high: 0.13, unit: EUR/Wac, source: sunstore_2026_10, date: "2026-10"}
+  inverter_string_small: {low: 0.05, central: 0.055, high: 0.07, unit: EUR/Wac, source: sunstore_2026_10, date: "2026-10"}
+  inverter_string_large: {low: 0.022, central: 0.025, high: 0.04, unit: EUR/Wac, source: sunstore_2026_10, date: "2026-10"}
+  # Structures
+  structure_roof_coplanar_tile: {low: 0.05, central: 0.07, high: 0.10, unit: EUR/Wp, source: estimate, date: "2026-11"}
+  structure_roof_coplanar_sheet: {low: 0.03, central: 0.04, high: 0.06, unit: EUR/Wp, source: estimate, date: "2026-11"}
+  structure_roof_flat_south: {low: 0.06, central: 0.08, high: 0.11, unit: EUR/Wp, source: estimate, date: "2026-11"}
+  structure_roof_flat_ew: {low: 0.05, central: 0.06, high: 0.08, unit: EUR/Wp, source: estimate, date: "2026-11"}
+  structure_ground_fixed: {low: 0.05, central: 0.065, high: 0.08, unit: EUR/Wp, source: it_guidelines_2022, date: "2022-06"}
+  structure_single_axis: {low: 0.09, central: 0.11, high: 0.14, unit: EUR/Wp, source: estimate, date: "2026-11"}
+  structure_dual_axis: {low: 0.20, central: 0.25, high: 0.32, unit: EUR/Wp, source: estimate, date: "2026-11"}
+  structure_grazing: {low: 0.07, central: 0.08, high: 0.10, unit: EUR/Wp, source: estimate, date: "2026-11"}
+  structure_overhead_low: {low: 0.13, central: 0.175, high: 0.22, unit: EUR/Wp, source: it_guidelines_2022, date: "2022-06"}
+  structure_overhead_high: {low: 0.32, central: 0.45, high: 0.60, unit: EUR/Wp, source: it_guidelines_2022, date: "2022-06"}
+  structure_overhead_tracking: {low: 0.40, central: 0.55, high: 0.75, unit: EUR/Wp, source: estimate, date: "2026-11"}
+  structure_vertical_bifacial: {low: 0.10, central: 0.13, high: 0.16, unit: EUR/Wp, source: estimate, date: "2026-11"}
+  # Electrical balance of system (replaced by the cable sizing of section
+  # 3.1 where the cable lengths are known)
+  bos_roof: {low: 0.06, central: 0.08, high: 0.12, unit: EUR/Wp, source: estimate, date: "2026-11"}
+  bos_ground: {low: 0.03, central: 0.04, high: 0.06, unit: EUR/Wp, source: estimate, date: "2026-11"}
+  # Site works and installation
+  civil_ground: {low: 0.10, central: 0.15, high: 0.18, unit: EUR/Wp, source: it_guidelines_2022, date: "2022-06"}
+  civil_overhead: {low: 0.20, central: 0.30, high: 0.35, unit: EUR/Wp, source: it_guidelines_2022, date: "2022-06"}
+  labour_roof_residential: {low: 0.15, central: 0.22, high: 0.30, unit: EUR/Wp, source: estimate, date: "2026-11"}
+  labour_roof_commercial: {low: 0.07, central: 0.10, high: 0.15, unit: EUR/Wp, source: estimate, date: "2026-11"}
+  fence: {low: 12.0, central: 18.0, high: 25.0, unit: EUR/m, source: estimate, date: "2026-11"}
+  # Engineering, permitting and site management: a fixed part plus a share
+  # of everything else
+  soft_fixed: {low: 800.0, central: 1500.0, high: 3000.0, unit: EUR, source: estimate, date: "2026-11"}
+  soft_share: {low: 0.03, central: 0.05, high: 0.08, unit: fraction, source: estimate, date: "2026-11"}
+  # Access guarantee: a financial cost, returned once connected; check the
+  # exemptions (up to 100 kW)
+  access_guarantee: {central: 40.0, unit: EUR/kW, source: rd_244_2019, date: "2026-11"}
+  # Agronomic monitoring of agrivoltaics
+  monitoring_report: {low: 100.0, central: 200.0, high: 300.0, unit: EUR/report, source: it_guidelines_2022, date: "2022-06"}
+  monitoring_report_area: {low: 20.0, central: 35.0, high: 50.0, unit: EUR/ha, source: it_guidelines_2022, date: "2022-06"}
+  microclimate_station: {central: 7000.0, unit: EUR, source: it_guidelines_2022, date: "2022-06"}
+  # Operation and maintenance
+  om_roof: {low: 10.0, central: 15.0, high: 20.0, unit: EUR/kWp/year, source: estimate, date: "2026-11"}
+  om_ground: {low: 8.0, central: 11.0, high: 14.0, unit: EUR/kWp/year, source: estimate, date: "2026-11"}
+  om_tracker: {low: 12.0, central: 14.0, high: 18.0, unit: EUR/kWp/year, source: estimate, date: "2026-11"}
+  om_agrivoltaic_factor: {central: 0.87, unit: fraction, source: it_guidelines_2022, date: "2022-06"}
+  inverter_replacement: {low: 0.50, central: 0.70, high: 1.00, unit: fraction, source: estimate, date: "2026-11"}
+  insurance: {low: 0.0025, central: 0.0035, high: 0.005, unit: 1/year, source: estimate, date: "2026-11"}
+
+# Economies of scale on soft costs and labour (plan section 5.3): the cost
+# per Wp is multiplied by (P / reference_kwp)^(-exponent), clipped to
+# [factor_min, factor_max].
+scale:
+  exponent: {low: 0.10, central: 0.125, high: 0.15, unit: "-", source: estimate, date: "2026-11"}
+  reference_kwp: {central: 100.0, unit: kWp, source: estimate, date: "2026-11"}
+  factor_min: {central: 0.5, unit: "-", source: estimate, date: "2026-11"}
+  factor_max: {central: 2.0, unit: "-", source: estimate, date: "2026-11"}
+
+# ------------------------------------------------------------------
+# Grid connection, by country (plan section 6.1)
+# ------------------------------------------------------------------
+# Countries left null take the Spanish rules, flagged grid_rules_assumed,
+# until checked with the pilot partners.
+grid:
+  ES:
+    self_consumption_exempt_kw: {central: 15.0, unit: kW, source: rd_244_2019, date: "2026-11"}
+    lv_max_kw: {central: 100.0, unit: kW, source: rd_244_2019, date: "2026-11"}
+    mv_max_kw: {low: 5000.0, central: 7500.0, high: 10000.0, unit: kW, source: estimate, date: "2026-11"}
+    mv_voltage_kv: {central: 25.0, unit: kV, source: estimate, date: "2026-11"}
+    lv_cable_trench: {low: 40.0, central: 60.0, high: 90.0, unit: EUR/m, source: estimate, date: "2026-11"}
+    lv_connection_fixed: {low: 1000.0, central: 2500.0, high: 5000.0, unit: EUR, source: estimate, date: "2026-11"}
+    step_up_substation: {low: 50000.0, central: 70000.0, high: 100000.0, unit: EUR, source: estimate, date: "2026-11"}
+    step_up_substation_extra_mva: {low: 20000.0, central: 30000.0, high: 45000.0, unit: EUR/MVA, source: estimate, date: "2026-11"}
+    mv_line_overhead: {low: 35000.0, central: 50000.0, high: 70000.0, unit: EUR/km, source: estimate, date: "2026-11"}
+    mv_line_underground: {low: 80000.0, central: 110000.0, high: 150000.0, unit: EUR/km, source: estimate, date: "2026-11"}
+    mv_connection_point: {low: 20000.0, central: 40000.0, high: 60000.0, unit: EUR, source: estimate, date: "2026-11"}
+  IT: null
+  PT: null
+  GR: null

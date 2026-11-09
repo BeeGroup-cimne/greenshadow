@@ -5,6 +5,22 @@ What changed in greenshadow, newest first. Dates are those of the commits;
 documents in [docs/](docs/README.md) describe the current behaviour in
 detail.
 
+## Unreleased
+
+### Added
+- **PV catalogue as data** (`greenshadow.pv_catalogue`, `gs.load_catalogue`;
+  `greenshadow/data/pv_catalogue_2026.yaml`): module technologies (TOPCon
+  mono and bifacial, semi-transparent 20/30/40 %), the standard 1134 mm wide
+  module formats (1762, 2278, 2382 mm), the loss chain, capital and running
+  costs and the Spanish grid connection rules, each value a low/central/high
+  `Range` with unit, source and date. Phase F0 of
+  [docs/pv_systems_costs_agrivoltaics_plan.md](docs/pv_systems_costs_agrivoltaics_plan.md):
+  the planners do not read it yet, so no result changes.
+- **Tests** (`tests/`, `pytest`): the catalogue loads, its ranges are
+  ordered and sourced, format powers agree with module efficiency.
+- `PyYAML` is a dependency; `pvlib` joins the `solar` extra; new `grid`
+  extra (`hypercadaster_ES`, `pyrosm`).
+
 ## 1.1.0 - 2026-11-09 - Roof imagery: orthophoto, SAM 3, shadows and terraces
 
 ### Changed

@@ -30,6 +30,7 @@ from . import orthophoto
 from . import roof_obstacles_validation
 from . import crop_rows
 from . import parcel_pv
+from . import pv_catalogue
 from . import pipelines
 
 # Import commonly used functions for convenience
@@ -89,6 +90,13 @@ from .parcel_pv import (
     DEFAULT_CROPS,
     SIGPAC_USE_MARGIN_EUR_HA,
     SIGPAC_USE_SHADE_RESPONSE
+)
+from .pv_catalogue import (
+    load_catalogue,
+    Catalogue,
+    Range,
+    ModuleTech,
+    ModuleFormat
 )
 
 from .pipelines import (
@@ -301,6 +309,14 @@ __all__ = [
     'PVModuleSpec',
     'DEFAULT_MODULES',
     'solar_min_altitude',
+
+    # PV catalogue
+    'pv_catalogue',
+    'load_catalogue',
+    'Catalogue',
+    'Range',
+    'ModuleTech',
+    'ModuleFormat',
 
     # Pipelines
     'pipelines',

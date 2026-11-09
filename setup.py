@@ -32,13 +32,16 @@ INSTALL_REQUIRES = [
     "shapely>=1.8.0",
     "tqdm>=4.64.0",
     "GDAL>=3.4.0",
+    "PyYAML>=5.4",  # greenshadow/data/*.yaml catalogues
 ]
 
 OPTIONAL_REQUIRES = {
-    'solar': ['pysolar>=0.10', 'sunpy>=4.0.0'],
+    'solar': ['pysolar>=0.10', 'sunpy>=4.0.0', 'pvlib>=0.10'],
     'pdal': ['pdal>=3.0.0'],
     # zarr/fsspec/aiohttp: hypercadaster's ERA5-Land ARCO Zarr path (else CDS-queue fallback)
     'weather': ['hypercadaster_ES>=1.2.3', 'zarr>=2.18', 'fsspec>=2023.1.0', 'aiohttp>=3.8'],
+    # grid topology from Geofabrik OSM extracts, read with pyrosm as hypercadaster_ES does
+    'grid': ['hypercadaster_ES>=1.2.3', 'pyrosm>=0.6'],
     'cuda': ['numba-cuda[cu13]'],  # pip CUDA toolkit (libNVVM) for numba
     'dev': ['pytest>=7.0.0', 'black>=22.0.0', 'flake8>=4.0.0'],
     'viz3d': ['plotly>=5.0.0'],
@@ -56,7 +59,8 @@ setup(
     install_requires=INSTALL_REQUIRES,
     extras_require=OPTIONAL_REQUIRES,
     license=LICENSE,
-    packages=find_packages(),
+    packages=find_packages(exclude=['tests', 'tests.*']),
+    package_data={'greenshadow': ['data/*.yaml', 'data/crop_mappings/*.csv']},
     include_package_data=True,
     python_requires='>=3.8',
     classifiers=[

@@ -25,7 +25,7 @@
   flight date to the simulated year. Pass canopy=None for the old opaque model.
 - [done] Calibrate crown_ratio and the D = a*H^b allometry against Catalan urban species;
   the current defaults are literature values, not fitted.
-- Create the unary tests.
+- [started] Create the unary tests (tests/, pytest; catalogue first).
 - Roof obstacles (greenshadow.roof_obstacles; docs/roof_obstacles.md). Done: LiDAR residual detector,
   plane QC, SVF source, fusion, setbacks, usable area into the PV planner; orthophoto (ICGC tiles,
   any local raster) and per-roof co-registration (coreg_log); SAM 3 detector (transformers port, own

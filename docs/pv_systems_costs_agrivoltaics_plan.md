@@ -1,0 +1,992 @@
+# Plan: catálogo de sistemas FV, pérdidas, costes, conexión a red y selección agrivoltaica con límite de pérdida de cosecha
+
+**Estado:** revisión 4 (2026-11-09). **F0 hecha (2026-11-09)**; F1–F7
+pendientes. Actualizar el *Estado* al cerrar cada fase, como en
+`docs/pv_tracking_irradiance_plan.md`.
+
+**Desviaciones respecto al plan (F0):**
+
+* Eficiencia STC de `topcon_mono`/`topcon_bifacial`: 0.225–0.235 (central
+  0.23), no 0.215–0.225. Las potencias de §2.2 la implican: 632 Wp sobre
+  2.701 m² es 23.4 %, 462 Wp sobre 1762 × 1134 mm es 23.1 %. Un test
+  comprueba que potencia de formato y eficiencia concuerdan (±5 %).
+* El semitransparente lleva `efficiency_from_transmittance: true` en el YAML:
+  solo él deriva `η_opaco × (1 − τ)`; el bifacial (τ = 0.02 entre células)
+  conserva la eficiencia de ficha.
+* `PyYAML` pasa a dependencia obligatoria (el catálogo es núcleo); `pvlib`
+  en el extra `solar`; nuevo extra `grid` (`hypercadaster_ES`, `pyrosm`).
+* Umbral `mv_max_kw` de España: 5–10 MW como rango (central 7.5 MW).
+
+**Decisiones ya tomadas (rev. 2):**
+
+1. Módulos: las medidas estandarizadas de la industria (§2.2), no 2.0 m.
+2. Red: obtener la topología de OpenStreetMap (extracto de Geofabrik leído
+   con pyrosm, como los puntos de interés de hypercadaster_ES) y la capacidad de los ficheros
+   de las distribuidoras y de la CNMC, con adaptadores por país para los otros
+   tres pilotos; vincular cada edificio y parcela a un nudo por coste mínimo
+   factible, con Voronoi como alternativa (§6).
+3. Cultivo: se mantiene siempre el declarado (SIGPAC en Cataluña); el modelo
+   de cultivos se independiza de SIGPAC para poder usar las fuentes de
+   Friuli-Venezia Giulia, Alto Alentejo y Creta (§7.7).
+
+**Idioma del código:** docstrings, comentarios y docs nuevos en inglés, como el
+resto del repositorio. Este plan está en castellano.
+
+---
+
+## 0. Punto de partida (lo que ya existe y no hay que rehacer)
+
+| Pieza | Dónde | Qué hace hoy | Hueco que cubre este plan |
+|---|---|---|---|
+| Módulos | `dimensionate.PVModuleSpec`, `DEFAULT_MODULES` (2.30, 2.20, 1.78 × 1.14 m) | Tamaño y potencia; potencia = área × eficiencia si no se da | No hay tecnología (opaco / bifacial / semitransparente), ni coste, ni coef. de temperatura. Los tamaños no coinciden con los formatos estándar actuales (§2.2) |
+| Tejados | `dimensionate.plan_pv_strings_in_buildings`, escenarios `coplanar`, `south_00..35`, `best` | Capacidad y producción | Sin economía, sin pérdidas desglosadas, sin racks Este-Oeste, sin conexión |
+| Parcelas | `parcel_pv.plan_parcel_pv_scenarios`, `MountingSystem`, `CropProfile`, `Economics`, `project_cashflows`, `_crop_effect`, `_value`, `_rank` | 10 sistemas, 6 cultivos, VAN/TIR/LCOE/LER, mejor escenario por criterio | Capex plano €/Wp por sistema; sin coste de conexión (`fixed_project_cost_eur=0`); luz al cultivo por fracción de cubierta (no trazada); **ninguna restricción de pérdida de cosecha**; sin módulos semitransparentes |
+| Pérdidas | `performance_ratio=0.80` en ambos planificadores | Un único factor | Sustituir por una cadena de pérdidas explícita, con temperatura y recorte calculados por sitio |
+| Clima | `weather.load_ERA5Land_with_direct_radiation`, tabla solar (`shader.read_sun_table`) | GHI/DNI/DHI horario y posiciones solares | Falta temperatura del aire y viento para el modelo térmico (ERA5-Land `t2m`, `u10`, `v10`) |
+| pvlib | Importado dentro de funciones en `shader.py`, `parcel_pv.py` | Separación DNI/DHI, seguidores | No está en `INSTALL_REQUIRES`: añadirlo al extra `solar` o como dependencia. Igual con `pyrosm` (la usa hypercadaster_ES para OSM): nuevo extra `grid` con `hypercadaster_ES` y `pyrosm` |
+| Tests | `docs/parcel_pv.md` cita `test_parcel_pv.py`, pero no hay carpeta `tests/` en el repo | — | Crear `tests/` (TODO.txt: «Create the unary tests») |
+
+**Regla de oro:** no romper la API. Todo parámetro nuevo tiene un valor por
+defecto que reproduce el comportamiento actual o lo mejora de forma
+documentada. `performance_ratio` sigue aceptándose: si se pasa, sustituye a la
+cadena de pérdidas y se emite un `DeprecationWarning` suave.
+
+---
+
+## 1. Principios de diseño
+
+1. **Catálogo como datos, no como código.** Costes, pérdidas, cultivos y
+   umbrales normativos viven en ficheros versionados
+   (`greenshadow/data/pv_catalogue_2026.yaml`, `crops.yaml`, `grid_sources.yaml`) cargados en
+   dataclasses congeladas. Cada valor lleva `low`, `central`, `high`, `unit`,
+   `source`, `date`. Los dataclasses actuales siguen funcionando como
+   alternativa en Python.
+2. **Rangos, no números.** Toda magnitud incierta se propaga como
+   (bajo, central, alto). Los resultados por escenario salen con las tres
+   variantes para VAN, LCOE y rendimiento relativo del cultivo; la restricción
+   agronómica (§7) se evalúa en el caso **pesimista**.
+3. **Pérdidas por sitio, una sola vez.** Los factores que dependen del tiempo
+   horario (temperatura, recorte del inversor, IAM, pérdidas I²R ponderadas)
+   se calculan con pvlib una vez por ejecución y por tipo de montaje sobre un
+   píxel de referencia sin sombra, y se aplican como factores al valor anual
+   por píxel que ya da la base. No se hace simulación horaria por módulo.
+4. **Trazabilidad.** Cada escenario de salida incluye `catalogue_version` y el
+   desglose de capex, pérdidas y conexión, para poder auditar cualquier número.
+5. **Todo lo económico y agronómico es provisional** hasta calibrarlo con
+   datos regionales (RECAN/ECREA, resultados económicos de explotaciones del
+   DARPA, precios de instaladores). Se documenta como tal.
+
+---
+
+## 2. Catálogo de tipos de sistema
+
+### 2.1 Tecnologías de módulo (`ModuleTech`, nuevo, en `pv_catalogue.py`)
+
+| Clave | Descripción | Eficiencia STC | Bifacialidad | Transmitancia τ (a la luz) | γ_Pmp (%/K) | Uso |
+|---|---|---|---|---|---|---|
+| `topcon_mono` | Silicio n-type TOPCon, vidrio-backsheet, opaco | 0.215–0.225 | 0 | 0 | −0.30 | Tejados, campo fijo |
+| `topcon_bifacial` | Silicio TOPCon vidrio-vidrio, opaco | 0.215–0.225 | 0.75–0.85 | ~0.02 (entre células) | −0.30 | Campo, seguidores, elevado, vertical |
+| `semi_transparent_20/30/40` | Vidrio-vidrio con células espaciadas | `eff_opaque × (1 − τ)` | 0.6–0.8 | 0.20 / 0.30 / 0.40 | −0.30 | Agrivoltaica elevada sobre cultivos exigentes en luz |
+
+* El semitransparente no es otro silicio: es el mismo con menos células por
+  m². Su potencia por módulo baja en proporción `(1 − τ)` y su coste por Wp
+  sube (menos Wp por el mismo vidrio, marco y estructura). Coste por Wp
+  modelado como `cost_glass_frame_m2 / (eff × 1000) + cost_cells_wp`.
+* La transmitancia afecta a la luz del cultivo (§7.2), no a la del módulo.
+
+### 2.2 Tamaños (`PVModuleSpec`)
+
+Ampliar `PVModuleSpec` con `tech: str`, `cell_format` y `peak_power_kw` por
+defecto según tecnología.
+
+Formatos estándar. En julio de 2023 nueve fabricantes (Canadian Solar, Risen,
+JA, Jinko, LONGi, TW Solar, Trina, Astronergy, DAS) acordaron el formato
+2382 × 1134 mm para módulos de oblea rectangular, con taladros de montaje
+normalizados, y remitieron los formatos 182 y 210 a la especificación
+T/CPIA 0003-2022. El ancho de 1134 mm es común a todos ellos. Catálogo por
+defecto (sustituye a `DEFAULT_MODULES`, uno a uno):
+
+| Nombre nuevo | Sustituye a | L × A (mm) | Células | Potencia orientativa TOPCon 2026 | Segmento |
+|---|---|---|---|---|---|
+| `1762x1134` | `1.78x1.14` | 1762 × 1134 | 48 × 210R (o 54 × 182) | ~450–475 Wp | Residencial |
+| `2278x1134` | `2.20x1.14` | 2278 × 1134 | 72 × 182 | ~580–600 Wp | C&I, suelo |
+| `2382x1134` | `2.30x1.14` | 2382 × 1134 | 66 × 210R | ~620–645 Wp | Estándar acordado 2023; suelo y agrivoltaica |
+
+Opcionales en el catálogo, desactivados por defecto: `1722x1134` (54 × 182,
+residencial antiguo, ~430–445 Wp) y `2384x1303` (66 × 210, utility,
+~700 Wp; pesado para tejado y para estructuras elevadas).
+
+* Tejados: los tres primeros, con la regla actual de un solo tamaño por
+  edificio. El de 2382 mm rara vez se monta en vivienda; se mantiene porque en
+  naves agrícolas e industriales sí.
+* Parcelas: `2382x1134` por defecto (`module=` ya es parámetro).
+* Potencias: valores de referencia en el YAML con fecha; en código se sigue
+  derivando `área × eficiencia` si no se da la potencia, como hoy.
+* Test de regresión: los conteos de módulos de Alpicat cambian; documentar el
+  cambio en CHANGELOG con la comparación antes/después (MWp por tamaño).
+
+### 2.3 Sistemas en edificios (`RooftopSystem`, nuevo)
+
+| Clave | Cubierta | Montaje | Inclinación | Separación de filas | Notas |
+|---|---|---|---|---|---|
+| `roof_coplanar_tile` | Inclinada, teja | Ganchos + perfil | La del faldón | Ninguna | Ventilación pobre (U térmica baja) |
+| `roof_coplanar_sheet` | Inclinada, chapa/sándwich | Grapas directas | La del faldón | Ninguna | Industrial/agropecuario; más barato |
+| `roof_flat_south` | Plana | Rack lastrado al Sur | 5–35° (ya existe) | Sin sombra en solsticio | Carga de lastre: comprobar kg/m² |
+| `roof_flat_ew` | Plana | Rack lastrado Este-Oeste ("tienda") | 10–15° | Pasillo de mantenimiento cada N filas | **Nuevo:** la doc actual dice que no se costea |
+
+`plan_pv_strings_in_buildings` ya genera los escenarios `coplanar`, `south_xx`
+y `best`. Se añade `ew_10` / `ew_15` y se asocia cada escenario a un
+`RooftopSystem` para costes y pérdidas. El tipo de cubierta (teja vs. chapa)
+se toma del uso catastral si está (residencial → teja; industrial/agrario →
+chapa); si no, `roof_coplanar_tile` por defecto.
+
+### 2.4 Sistemas en parcelas (`MountingSystem`, ampliado)
+
+Los 10 de `DEFAULT_SYSTEMS` se mantienen. Se añaden:
+
+| Clave nueva | Tipo | Montaje | Altura libre | Por qué |
+|---|---|---|---|---|
+| `apv_overhead_st` | agrivoltaico | Elevado fijo como `apv_overhead`, módulo semitransparente | 4.5 m | Frutales y bayas: sustituye malla antigranizo, más luz que opaco |
+| `apv_overhead_tracking` | agrivoltaico | Elevado con eje horizontal N-S, estrategia de prioridad agrícola (ver §7.4) | 4.5–5.5 m | Tipo del piloto IRTA en Mollerussa (paneles móviles sobre manzano) |
+| `apv_overhead_low` | agrivoltaico | Elevado 2.5–3 m para cultivos permanentes bajos | 2.5–3 m | Categoría "colture permanenti" de las guías italianas (estructura 130–220 €/kW frente a 320–600 €/kW de la alta) |
+
+Campos nuevos en `MountingSystem` (todos con defecto):
+
+```python
+module_tech: str = "topcon_mono"          # o "topcon_bifacial", "semi_transparent_30"
+structure_cost_key: str = None            # clave en el catálogo de costes (§5)
+thermal_u: tuple = (29.0, 0.0)            # (Uc, Uv) del modelo de Faiman/PVsyst
+dc_ac_ratio: float = 1.25
+inverter_class: str = "string_large"      # "string_small", "string_large", "central"
+agri_priority_tracking: bool = False      # solo apv_overhead_tracking
+```
+
+### 2.5 Tabla de referencia que debe generarse automáticamente
+
+Nueva función `describe_catalogue(catalogue) -> pandas.DataFrame` que produce
+la "lista de tipos de fotovoltaica" con, por fila: ámbito (tejado / suelo /
+agrivoltaica), sistema, tecnología de módulo, altura libre, GCR típico,
+capex desglosado (bajo/central/alto), opex, pérdidas por defecto, cultivos
+compatibles y marcos normativos que puede cumplir. Se escribe en
+`docs/pv_catalogue_table.md` con un script de `helpers/`.
+
+---
+
+## 3. Modelo de pérdidas (`LossModel`, nuevo)
+
+Sustituye `performance_ratio`. Energía AC en el punto de conexión:
+
+```
+E_ac = H_poa,eff · A_mod · η_STC
+       · (1 − l_soiling) · f_IAM · f_temp · (1 − l_LID) · (1 − l_mismatch)
+       · (1 − l_dc_cable) · η_inv · (1 − l_clip)
+       · (1 − l_ac_cable) · (1 − l_trafo) · (1 − l_mv_line)
+       · availability
+```
+
+`H_poa,eff` es el POA anual que ya da la base (incluye ganancia bifacial y
+factores de sombra entre filas cuando procede).
+
+| Pérdida | Tipo | Defecto central (rango) | Cómo se obtiene |
+|---|---|---|---|
+| Suciedad `l_soiling` | constante | 2 % (1.5–3 %) | Parámetro; algo más alto en parcela agrícola con polvo de laboreo (3 %) |
+| IAM `f_IAM` | por sitio y montaje | ~0.97 | pvlib `iam.physical` sobre la serie horaria del píxel de referencia |
+| Temperatura `f_temp` | por sitio y montaje | ~0.93–0.96 en Lleida | pvlib `temperature.faiman`/`pvsyst_cell` con `t2m`, viento ERA5-Land, U por montaje; `f_temp = Σ G_t·(1+γ(Tc−25)) / Σ G_t` |
+| LID/LeTID `l_LID` | constante | 1 % (0.5–1.5 %) | Por tecnología |
+| Dispersión `l_mismatch` | constante | 1 % (0.5–2 %) | +0.5 % en bifacial por irradiancia trasera no uniforme |
+| Cable DC `l_dc_cable` | calculado | objetivo ≤1.5 % a STC | §3.1 |
+| Inversor `η_inv` | por clase | 0.975 pequeño, 0.983 string grande, 0.985 central | Eficiencia europea; parámetro |
+| Recorte `l_clip` | por sitio y montaje | 0–2 % con DC/AC 1.25 | pvlib: `Σ max(0, P_dc,t − P_ac,nom) / Σ P_dc,t` en el píxel de referencia |
+| Cable AC BT `l_ac_cable` | calculado | ≤1 % | §3.1 |
+| Transformador `l_trafo` | solo conexión en MT | 1–1.5 % | Pérdidas en carga + vacío (vacío 24 h/día, aunque no haya sol) |
+| Línea MT `l_mv_line` | calculado | 0.1–0.5 % | §3.1, depende de la distancia (§6) |
+| Disponibilidad | constante | 99 % fijo, 98.5 % seguidores | Parámetro |
+| Degradación anual | ya existe | 0.4 %/año TOPCon (0.5 % hoy) | En `Economics` |
+
+Aceptación: con los defectos, el PR equivalente de un campo fijo Sur 30° en
+Alpicat debe salir entre 0.78 y 0.85 (hoy se supone 0.80) y el de cubierta
+coplanar residencial entre 0.75 y 0.83.
+
+### 3.1 Cables y pérdidas I²R
+
+`cable_loss(power_w, length_m, voltage_v, section_mm2, material, phases)`:
+
+* Resistencia `R = ρ(T) · L / S`, con ρ_Cu = 0.0225 Ω·mm²/m y
+  ρ_Al = 0.036 Ω·mm²/m a 70–90 °C.
+* DC: ida y vuelta, `ΔP/P = 2·R·I / V`; corriente de string del módulo (Imp).
+* AC trifásico: `ΔP/P = R·P / (V² · cos²φ)`.
+* **Pérdida anual ≠ pérdida a STC.** Como I²R crece con el cuadrado de la
+  potencia, la pérdida energética anual es `l_STC · Σ P_t² / (P_STC · Σ P_t)`,
+  que en la península sale ~0.5–0.6 × la de STC. Calcular ese factor con la
+  misma serie horaria del píxel de referencia.
+* Dimensionado: elegir la sección comercial mínima que cumple a la vez la
+  caída de tensión objetivo (DC 1.5 %, AC BT 1.5 % hasta CGP, ITC-BT-40 para
+  generación) y la intensidad admisible; devolver sección, coste y pérdida.
+
+Longitudes:
+
+* **Tejado:** DC = recorrido serpentina de cada string (ya está ordenado en
+  serpentina) + bajante hasta el inversor, que se sitúa por defecto en el
+  centroide del edificio a nivel de suelo (`inverter_location` parametrizable).
+  AC = 10 m por defecto hasta el cuadro general.
+* **Parcela:** inversores string distribuidos cada `inverter_block_kw`
+  (p. ej. 250 kW); DC = media de distancia mesa → inversor; AC BT =
+  distancia de cada inversor al centro de transformación (CT) de planta,
+  ubicado en el punto del perímetro más cercano al punto de conexión (§6).
+
+---
+
+## 4. Cálculo por sitio con pvlib (`site_factors.py`, nuevo)
+
+```python
+factors = gs.compute_site_loss_factors(
+    weather_df,               # ERA5-Land horario: ghi, dni, dhi, t2m, u10, v10
+    latitude_deg, longitude_deg,
+    systems=...,              # cada montaje/orientación de referencia
+    modules=..., losses=LossModel())
+# -> DataFrame por (system_key, orientation): f_IAM, f_temp, l_clip,
+#    dc_i2r_ratio, ac_i2r_ratio, cell_temp_p95
+```
+
+* Orientaciones de referencia: las que aparecen en los escenarios (coplanar
+  agrupado por clases de 10° de inclinación y 45° de azimut; racks;
+  seguidores; vertical E/O y N/S).
+* Añadir `t2m`, `u10`, `v10` a la descarga de ERA5-Land (`weather.py`); si no
+  están, caer a un `f_temp` constante de 0.95 con aviso.
+* Cachear en `<output_dir>/site_loss_factors.csv`.
+
+---
+
+## 5. Modelo de costes (`CostCatalogue`, nuevo)
+
+### 5.1 Partidas
+
+Capex = módulos + inversores + estructura + BOS eléctrico DC/AC + obra civil e
+instalación + vallado + ingeniería, permisos y gestión + monitorización
+agronómica (solo agrivoltaica) + conexión a red (§6).
+
+Cada partida se expresa en su unidad natural (€/Wp, €/W_ac, €/m, €/m²,
+€/ud, € fijo, % del resto) y se agrega por escenario. Se guarda el desglose en
+columnas `capex_modules_eur`, `capex_inverter_eur`, `capex_structure_eur`,
+`capex_bos_eur`, `capex_civil_eur`, `capex_fence_eur`, `capex_soft_eur`,
+`capex_monitoring_eur`, `capex_grid_eur`.
+
+### 5.2 Valores iniciales (España, 2026, sin IVA)
+
+**Fuentes verificadas** marcadas con [f]; el resto son **estimaciones de
+partida** para calibrar con presupuestos reales.
+
+| Partida | Unidad | Bajo | Central | Alto | Nota |
+|---|---|---|---|---|---|
+| Módulo TOPCon bifacial (mayorista) | €/Wp | 0.11 | 0.12 | 0.14 | [f] sun.store oct-2026: 0.116 |
+| Módulo TOPCon monofacial | €/Wp | 0.12 | 0.13 | 0.15 | [f] 0.131 |
+| Módulo full black (residencial) | €/Wp | 0.13 | 0.145 | 0.17 | [f] 0.144 |
+| Módulo semitransparente agrivoltaico | €/Wp | 0.25 | 0.35 | 0.50 | Estimación; producto de nicho |
+| Margen distribución/instalador sobre módulo | % | 10 | 20 | 35 | Más alto cuanto más pequeña la instalación |
+| Inversor híbrido pequeño | €/W_ac | 0.09 | 0.10 | 0.13 | [f] 103 €/kW |
+| Inversor string pequeño | €/W_ac | 0.05 | 0.055 | 0.07 | [f] 54 €/kW |
+| Inversor string grande | €/W_ac | 0.022 | 0.025 | 0.04 | [f] 24 €/kW mayorista |
+| Estructura coplanar teja / chapa | €/Wp | 0.05 / 0.03 | 0.07 / 0.04 | 0.10 / 0.06 | Estimación |
+| Rack lastrado plano Sur / Este-Oeste | €/Wp | 0.06 / 0.05 | 0.08 / 0.06 | 0.11 / 0.08 | Estimación; + lastre |
+| Estructura suelo fija | €/Wp | 0.05 | 0.065 | 0.08 | [f] guías IT: 65 €/kW |
+| Seguidor 1 eje | €/Wp | 0.09 | 0.11 | 0.14 | Estimación (~+12 % capex total, coherente con `DEFAULT_SYSTEMS`) |
+| Seguidor 2 ejes | €/Wp | 0.20 | 0.25 | 0.32 | Estimación |
+| Pastoreo (fija elevada 1.2 m) | €/Wp | 0.07 | 0.08 | 0.10 | Estimación |
+| Elevada baja 2.5–3 m (permanentes) | €/Wp | 0.13 | 0.175 | 0.22 | [f] guías IT/Fraunhofer: 130–220 €/kW |
+| Elevada alta 4–6 m (herbáceos) | €/Wp | 0.32 | 0.45 | 0.60 | [f] guías IT/Fraunhofer: 320–600 €/kW |
+| Elevada con seguimiento | €/Wp | 0.40 | 0.55 | 0.75 | Estimación |
+| Vertical bifacial | €/Wp | 0.10 | 0.13 | 0.16 | Estimación |
+| BOS eléctrico (cable, cajas, protecciones) tejado / suelo | €/Wp | 0.06 / 0.03 | 0.08 / 0.04 | 0.12 / 0.06 | Estimación; se sustituye por el cálculo de §3.1 cuando haya longitudes |
+| Preparación e instalación suelo / elevada | €/Wp | 0.10 / 0.20 | 0.15 / 0.30 | 0.18 / 0.35 | [f] guías IT: 150 vs 300 €/kW |
+| Mano de obra tejado residencial / C&I | €/Wp | 0.15 / 0.07 | 0.22 / 0.10 | 0.30 / 0.15 | Estimación |
+| Vallado perimetral | €/m | 12 | 18 | 25 | Estimación |
+| Ingeniería, legalización, dirección de obra | € fijo + % | 800 € + 3 % | 1,500 € + 5 % | 3,000 € + 8 % | Estimación; en suelo >1 MW añadir tramitación ambiental fija |
+| Garantía de acceso | €/kW | — | 40 | — | Coste financiero, se devuelve; verificar exenciones (≤100 kW) |
+| Monitorización agronómica: informe asseverado | €/informe + €/ha | 100 + 20 | 200 + 35 | 300 + 50 | [f] guías IT §4.2.2 (periodicidad anual o trienal, parámetro) |
+| Estación microclima (T, HR, viento, radiación) | € | — | 7,000 | — | [f] guías IT §4.2.3 (2.5 + 2.5 + 2 k€) |
+| O&M tejado / suelo / seguidor / agrivoltaica | €/kWp·año | 10 / 8 / 12 / — | 15 / 11 / 14 / suelo × 0.87 | 20 / 14 / 18 / — | [f] guías IT: O&M agrivoltaica −13 % vs suelo (sin desbroce) |
+| Reposición de inversor (año 12–15) | % coste inicial | 50 | 70 | 100 | Estimación |
+| Seguro | % capex/año | 0.25 | 0.35 | 0.5 | Estimación |
+
+Pruebas de cordura de capex total (sin conexión), a cumplir con los valores
+centrales, como tests:
+
+| Caso | Rango esperado (€/Wp) |
+|---|---|
+| Residencial coplanar 5 kWp | 0.9–1.5 |
+| C&I cubierta chapa 100 kWp | 0.50–0.80 |
+| Suelo fijo 5 MWp | 0.38–0.55 |
+| Agrivoltaica elevada herbáceos 1 MWp | 0.85–1.30 |
+| Agrivoltaica elevada permanentes 1 MWp | 0.65–1.0 |
+
+La razón entre elevada herbáceos, elevada permanentes y suelo fijo debe
+parecerse a la de las guías italianas (≈ 1.6 : 1.25 : 1 sobre suelo fijo).
+
+### 5.3 Economías de escala
+
+`soft_costs` y `labour` llevan un factor `(P / P_ref)^(−b)` con `b` ≈ 0.1–0.15
+y suelo/techo, para que una instalación de 3 kWp no salga al precio por Wp de
+una de 1 MWp. Parámetros en el catálogo.
+
+---
+
+## 6. Conexión a red (`grid_connection.py`, nuevo)
+
+### 6.1 Árbol de decisión por potencia AC
+
+| Rango (AC) | Nivel | Qué se costea | Valor de la energía |
+|---|---|---|---|
+| ≤ 15 kW, autoconsumo en suelo urbanizado | BT interior | Nada adicional (exento de permisos de acceso y conexión) | Autoconsumida a precio de término de energía; excedente con compensación simplificada |
+| ≤ 100 kW | BT | Acometida BT: zanja + cable desde la parcela/edificio hasta la red BT o el CT de distribución más cercano, CGP, contador | Autoconsumo + compensación simplificada (≤100 kW); o venta si es solo generación |
+| 100 kW – `mv_max_kw` (~5–10 MW según línea) | MT (25 kV típico en Lleida) | CT elevador de planta + línea MT hasta el punto de conexión + celdas/maniobra/telemando en el punto | Venta a mercado (precio de captura) o PPA |
+| > `mv_max_kw` | AT | No se modela: marcar `grid_level="HV_out_of_scope"` y no seleccionar salvo que se pase un coste a medida | — |
+
+Valores (parámetros del catálogo; estimaciones a calibrar con presupuestos de
+la distribuidora):
+
+| Elemento | Unidad | Bajo | Central | Alto |
+|---|---|---|---|---|
+| Cable BT Al 3×240+150 en zanja | €/m | 40 | 60 | 90 |
+| Acometida BT fija (CGP, contador, derechos) | € | 1,000 | 2,500 | 5,000 |
+| CT elevador prefabricado 630–1,000 kVA | € | 50,000 | 70,000 | 100,000 |
+| CT por cada MVA adicional | €/MVA | 20,000 | 30,000 | 45,000 |
+| Línea MT aérea 25 kV | €/km | 35,000 | 50,000 | 70,000 |
+| Línea MT subterránea 25 kV | €/km | 80,000 | 110,000 | 150,000 |
+| Punto de conexión MT (celdas, telemando, supervisión) | € | 20,000 | 40,000 | 60,000 |
+
+Los umbrales del árbol (15 kW, 100 kW, `mv_max_kw`) y los costes son
+**por país** en el YAML (`grid.ES`, `grid.IT`, `grid.PT`, `grid.GR`). Los de
+Italia, Portugal y Grecia se dejan vacíos hasta verificarlos con los socios
+del piloto; mientras falten, el árbol usa los españoles y marca
+`grid_rules_assumed=True`.
+
+### 6.2 Datos de red: módulo `grid_data.py` (nuevo)
+
+Objetivo: una capa unificada `grid_nodes` (puntos) y `grid_lines` (líneas) por
+región, con este esquema mínimo, sea cual sea la fuente:
+
+| Campo | Tipo | Nota |
+|---|---|---|
+| `node_id` | str | Estable: id de la distribuidora si existe; si no, `osm:<tipo>/<id>` |
+| `kind` | str | `transmission_substation`, `primary_substation` (AT/MT), `secondary_substation` (CT MT/BT), `mv_line_tap` |
+| `voltage_kv` | float | Un registro por nivel de tensión (una subestación 66/25 kV da dos filas) |
+| `available_mw`, `occupied_mw`, `admitted_pending_mw` | float | Vacío si no se conoce |
+| `free_positions` | int | Posiciones libres en la subestación |
+| `zero_node` | bool | Nudo sin capacidad ("nudo 0") |
+| `capacity_source`, `capacity_date` | str, date | Trazabilidad; las capacidades caducan cada mes o trimestre |
+| `osm_id`, `dso_id`, `match_distance_m`, `match_score` | — | Resultado del cruce OSM ↔ distribuidora |
+| `geometry` | Point / LineString | CRS de la región |
+
+#### 6.2.1 Topología: OpenStreetMap
+
+**Método: el mismo que usa hypercadaster_ES para los puntos de interés**
+(`hypercadaster_ES/downloaders.py::download_osm_pbf` y
+`hypercadaster_ES/utils.py::load_subregion_pois`): extracto `.osm.pbf` de
+Geofabrik por región, descargado una vez y leído en local con pyrosm, no
+consultas a Overpass. Allí se cambió por eso mismo: una provincia disparaba
+miles de peticiones a Overpass y tardaba horas.
+
+`load_subregion_power(subregion_slug, pbf_path, cache_dir, crs_out)`:
+
+1. **Descarga.** Reutilizar `hypercadaster_ES.downloaders.download_osm_pbf`
+   (caché en `<osm_dir>/pbf/`, reintentos, fichero `.part`) y, en España,
+   `hypercadaster_ES.utils.cadaster_code_to_geofabrik_subregion` para elegir
+   el extracto de la comunidad autónoma (Cataluña: `europe/spain/cataluna`).
+   greenshadow ya importa de hypercadaster_ES el tiempo (`weather.py`), así que
+   se sigue el mismo patrón: import perezoso y `ImportError` con instrucciones
+   si falta. No copiar el código.
+2. **Fuera de España**, hypercadaster no tiene tabla: añadir en greenshadow
+   `GEOFABRIK_SUBREGIONS = {"FVG": "europe/italy/nord-est", "ALT":
+   "europe/portugal", "CRE": "europe/greece"}` (Creta no tiene extracto propio;
+   se recorta el de Grecia). Comprobar cada slug antes de fijarlo, como se hizo
+   con los españoles: deben devolver `application/octet-stream`, no una página
+   404 en HTML.
+3. **Lectura de una pasada** con pyrosm:
+   `OSM(pbf_path).get_data_by_custom_criteria(custom_filter={"power": [...]},
+   osm_keys_to_keep="power", filter_type="keep", keep_nodes=True,
+   keep_ways=True, keep_relations=True)`. `get_pois` (lo que usa
+   hypercadaster) sirve para puntos y polígonos, pero las líneas son vías
+   abiertas y hay que pedirlas con el filtro genérico.
+4. **Etiquetas.** Como en hypercadaster, expandir del JSON `tags` las columnas
+   que pyrosm no saca: `voltage`, `substation`, `transformer`, `operator`,
+   `ref`, `name`, `cables`, `frequency`, `location`, `line`,
+   `plant:source`, `generator:source`, `plant:output:electricity`.
+5. **Caché** del resultado en GeoParquet por región
+   (`<osm_dir>/pbf_power/<subregion>.parquet`) y en memoria, y recorte al
+   municipio con su extensión más un margen (`buffer_m`, 2 km por defecto: una
+   parcela puede conectarse a una subestación del municipio vecino).
+6. **Comprobar en un test** que las subestaciones mapeadas como vías cerradas
+   salen como polígono (si pyrosm las devuelve como línea, cerrarlas) y que las
+   líneas salen como `LineString`.
+
+Elementos a leer:
+
+* `power=substation` (con `substation=transmission|distribution|minor_distribution`),
+  `power=line`, `power=cable`, `power=minor_line`, `power=transformer`,
+  `power=pole` con `transformer=*`, y `power=plant|generator` con
+  `plant:source=solar` (instalaciones existentes, para excluir parcelas y
+  tejados ya ocupados y para el contexto de saturación).
+* Tensión: `voltage` puede ser múltiple (`"220000;66000"`); partir y
+  clasificar AT (> 36 kV), MT (1–36 kV), BT. Las líneas sin `voltage` se
+  clasifican por `power=minor_line` (MT/BT) o se dejan `unknown`.
+* Las subestaciones vienen como polígono: usar el centroide como nudo y
+  guardar el polígono.
+* **Calidad.** OSM es casi completo en AT y subestaciones, y muy irregular en
+  MT y en CT. El módulo calcula y guarda indicadores por municipio: km de
+  línea MT por km², proporción de líneas con `voltage`, nº de CT. Si la
+  cobertura MT de un municipio está por debajo de un umbral, la conexión en MT
+  se calcula contra la subestación (no contra la línea) y se marca
+  `mv_topology_incomplete=True`.
+* Licencia ODbL: atribución en las salidas.
+* Además de la caché por región, la capa recortada se escribe en `<output_dir>/grid/osm_power.gpkg` con la fecha del extracto de Geofabrik.
+
+#### 6.2.2 Capacidad: España
+
+* **Ficheros de las distribuidoras (fuente oficial).** Desde la resolución de
+  la CNMC de 30-04-2025 (BOE 19-05-2025) todas las distribuidoras publican la
+  capacidad de acceso en XLS y CSV con nombres de fichero y columnas
+  normalizados. Basta **un único lector** para todas.
+  * e-distribución (código R1-299; Cataluña es suya en su mayor parte)
+    publica mensualmente en su página de capacidad de generación; ficheros
+    `AAAA_MM_DD_R1299_generación.csv`.
+  * Formato observado (noviembre 2026): separador `;`, decimales con coma,
+    21 columnas: *Gestor de red, Provincia, Municipio, Coordenada UTM X,
+    Coordenada UTM Y, Subestación, Nivel de Tensión (kV), Capacidad disponible
+    (MW), Capacidad comprometida por cuestiones regulatorias, Capacidad ocupada
+    (MW), Capacidad admitida y no resuelta (MW), Posiciones ocupadas,
+    Posiciones libres, Nudo Afección RdT, Nudo limitado por Scc, Nudo 0\*,
+    Comentarios, Comunidad Autónoma, Nombre Subestación*, y de nuevo
+    *Provincia* y *Municipio* (columnas duplicadas: leer por posición, no por
+    nombre).
+  * **Huso UTM no declarado.** El fichero da X/Y sin huso ni datum. Inferirlo
+    por fila: probar ETRS89 husos 28–31 y quedarse con el que cae dentro del
+    municipio declarado (límites municipales de hypercadaster/INE); si ninguno
+    cae, marcar `coord_suspect=True`.
+  * Una fila por subestación y nivel de tensión: son nudos de más de 1 kV
+    (barras de subestaciones AT/AT y AT/MT), **no** CT de MT/BT.
+  * Lista de distribuidoras y URLs en el YAML; para Cataluña, además de
+    e-distribución, las pequeñas distribuidoras locales que publiquen en el
+    mismo formato.
+  * La descarga desde el servidor puede requerir navegador (el entorno de
+    desarrollo de Claude no pudo descargarla directamente): soportar
+    `local_file=` además de URL.
+* **Mapa de la CNMC (ArcGIS Experience `0dac803d644f41519fdd11da11ef10ae`).**
+  Es una vista nacional (transporte y distribución, generación y demanda,
+  actualización mensual) construida con los mismos datos, y la CNMC advierte
+  que no es vinculante. Uso propuesto: comprobación cruzada y distribuidoras
+  cuyo CSV no se lee. Extracción:
+  1. `https://www.arcgis.com/sharing/rest/content/items/<id>/data?f=json`
+     devuelve la configuración de la aplicación con sus `dataSources`
+     (ids de mapas web o URLs de `FeatureServer`/`MapServer`).
+  2. Para cada mapa web, `.../items/<webmap_id>/data?f=json` →
+     `operationalLayers[].url`.
+  3. Para cada capa, `<url>/query?where=1=1&outFields=*&f=geojson` paginando
+     con `resultOffset`/`resultRecordCount` hasta agotar
+     (`exceededTransferLimit=false`).
+  4. Si alguna capa no es pública, la API devuelve error de token: entonces no
+     se puede extraer sin permiso y se queda en los CSV.
+  Antes de programarlo, comprobarlo a mano en el navegador (pestaña Red de las
+  herramientas de desarrollo: aparecen las llamadas a `FeatureServer`) y
+  revisar las condiciones de uso. No se pudo verificar desde aquí si las capas
+  son públicas.
+* Mapas de demanda: mismo lector, columna de capacidad de demanda; útil para
+  autoconsumo con carga (bombeo, cámaras).
+
+#### 6.2.3 Capacidad: los otros pilotos
+
+| Piloto | Topología | Capacidad | Estado y acción |
+|---|---|---|---|
+| **Alto Alentejo (PT)** | OSM + E-REDES | Portal de datos abiertos de E-REDES, dataset `capacidade-rececao-rnd`: subestaciones AT/MT, **área de influencia de las líneas de MT** y capacidad de recepción con previsión; JSON/CSV, trimestral, CC BY 4.0 | El mejor caso: API Opendatasoft (`/api/explore/v2.1/catalog/datasets/capacidade-rececao-rnd/exports/geojson`). Las áreas de influencia permiten asignar parcelas a subestación sin Voronoi |
+| **Friuli-Venezia Giulia (IT)** | OSM + Terna (D3.2 cita Terna/EagleFVG para topología y congestión) | No hay un formato nacional por nudo equivalente al español. Candidatos: el mapa del GSE de áreas de **cabine primarie** (publicado para comunidades energéticas: da polígonos de servicio de cada subestación AT/MT), el visor Econnextion de Terna (solicitudes de conexión, saturación) y la información de e-distribuzione | Pedir a APEFVG la vía de acceso. Usar los polígonos de cabine primarie como zonas de asignación; capacidad desconocida hasta tenerla (`available_mw=NaN`) |
+| **Creta (GR)** | OSM | HEDNO solo publica PDFs por región continental con datos antiguos; para Creta e islas solo avisos de red saturada, no capacidad por subestación | Capacidad no disponible en abierto: pedir a HMU/HEDNO. Mientras, topología OSM y bandera `grid_capacity_unknown=True`; el escenario se valora sin límite de capacidad pero se avisa |
+| **Cataluña (ES)** | OSM | CSV normalizados (§6.2.2) + CNMC | Implementar primero |
+
+Cada piloto tiene un `GridDataAdapter` en `pipelines/` (como ya se hace con
+catastro y parcelas), que devuelve `grid_nodes` y `grid_lines` con el esquema
+común.
+
+#### 6.2.4 Cruce OSM ↔ distribuidora
+
+`match_capacity_to_osm(capacity_nodes, osm_substations)`: candidatos a menos
+de 1 km (parámetro), puntuación combinada de distancia, similitud del nombre
+(normalizado, sin "SET", "ST", "SE") y compatibilidad de tensiones;
+asignación uno a uno por algoritmo húngaro. Sin pareja: el nudo de la
+distribuidora se conserva con sus coordenadas. Informe de cruce en
+`grid/capacity_match_report.csv`.
+
+### 6.3 Vincular edificios y parcelas a un nudo
+
+`assign_connection_nodes(sites, grid_nodes, grid_lines, method=...)`, donde
+`sites` son edificios o parcelas con su potencia AC por escenario.
+
+| Método | Qué hace | Cuándo |
+|---|---|---|
+| `"nearest"` | Nudo más cercano del nivel de tensión que toca (BT → CT; MT → línea MT o subestación AT/MT) | Rápido, para exploración |
+| `"voronoi"` | Celdas de Voronoi de los nudos AT/MT, recortadas a la región; cada sitio hereda la subestación de su celda | Visualización y respaldo cuando no hay topología MT |
+| `"service_area"` | Polígonos oficiales de servicio (áreas de influencia de E-REDES, cabine primarie del GSE) | Donde existan: sustituyen al Voronoi |
+| `"feeder"` | Punto más cercano de la línea MT de OSM y se sigue el grafo de líneas hasta su subestación | Donde la MT de OSM es suficientemente completa |
+| `"least_cost"` (**por defecto**) | Para cada sitio y escenario, candidatos dentro de un radio por nivel (BT 500 m, MT 15 km); coste = conexión (§6.1, con la longitud real o euclídea × `routing_factor`) + penalización si la capacidad no alcanza; elige el mínimo factible | Cálculo de VAN |
+
+Por qué no basta el más cercano ni el Voronoi: ignoran la capacidad y la
+topología de los alimentadores, y un nudo cercano saturado ("nudo 0") no sirve
+aunque esté al lado.
+
+**Capacidad compartida.** Las distribuidoras advierten que la capacidad
+publicada no es acumulable ni simultánea, y que conectar un generador reduce la
+de los nudos vecinos. Para no asignar diez parcelas de 4 MW a un nudo de 5 MW:
+
+1. Ordenar los sitios por el criterio de selección (VAN descendente).
+2. Asignar de uno en uno descontando su potencia del nudo; si no cabe, pasar
+   al siguiente nudo factible más barato o marcar `grid_capacity_exceeded`.
+3. Guardar dos resultados: `capacity_mode="independent"` (cada sitio ve la
+   capacidad completa, como hoy cualquier mapa) y `"sequential"` (lo anterior).
+   El segundo es el que responde a "¿cuánto cabe de verdad en este municipio?".
+
+Las capacidades se tratan como orientativas: nunca se presenta un sitio como
+"conectable", solo como "con capacidad publicada a fecha X".
+
+### 6.4 Agregación de parcelas (fase opcional)
+
+Varias parcelas contiguas del mismo titular o polígono comparten CT y línea.
+`cluster_parcels_for_connection(parcels, max_gap_m, max_kw)` y reparto del
+coste de conexión por potencia. Sin esto, las parcelas pequeñas en MT nunca
+salen rentables, lo cual es cierto aislado pero no agregado.
+
+---
+
+## 7. Modelo agronómico y regla del 40 %
+
+### 7.1 Definición precisa de la restricción
+
+Rendimiento agrícola relativo de la parcela (toda `S_tot`, no solo la zona con
+paneles):
+
+```
+R = Producción_con_FV / Producción_base
+  = [ (S_tot − S_build) · y_open + S_build · f_crop · y_rel ] / (S_tot · y_open)
+```
+
+* `y_rel` = rendimiento relativo bajo el sistema (respuesta a la sombra, §7.3).
+* `f_crop` = fracción cultivable del área construida (postes, pasillos,
+  búferes de maquinaria).
+* **Restricción del usuario:** `R_pesimista ≥ 0.60` (pérdida máxima 40 %).
+  Coincide con el criterio catalán (rendimiento total ≥ 60 % del original).
+* **El cultivo es siempre el declarado** (decisión rev. 2). En las parcelas
+  sin filas detectadas, el escenario agrivoltaico se evalúa con el
+  `CropProfile` que corresponde al cultivo declarado, no con todos los del
+  catálogo como hoy (hoy `_scenarios` cruza cada sistema con cada cultivo). Es
+  un cambio de comportamiento: se controla con `crop_assignment="declared"`
+  (defecto nuevo) frente a `"catalogue"` (comportamiento actual, para
+  exploración).
+* Queda previsto, sin implementar, `allow_crop_change=True`: entonces `R` se
+  mediría en valor (€/ha de producción estándar) y se exigiría mantener o
+  mejorar la orientación productiva (guías IT, requisito B.1.b).
+* Uso declarado sin `CropProfile` (o sin dato de cultivo): se evalúa con
+  `DEFAULT_SHADE_RESPONSE` en su variante pesimista y se marca
+  `crop_profile_fallback=True`.
+
+Columnas nuevas: `relative_agri_production` (central),
+`relative_agri_production_low` (pesimista), `agri_loss_limit_ok`.
+
+### 7.2 Luz que llega al cultivo (sustituye `_crop_effect`)
+
+Hoy: reducción = cobertura (elevado) o 0.5 × cobertura (entre filas). Es
+grosero y no distingue estación ni transmitancia. Propuesta:
+`ground_light_profile(cross, pitch, direction, sun_table, diffuse_share, tau,
+calendar)` con un **trazado 2D en la sección transversal** (las filas son
+periódicas y largas):
+
+1. Para cada posición solar *t* de la tabla solar (ya existe), proyectar la
+   sección del panel (o del seguidor en su ángulo a esa hora, o del panel
+   vertical) sobre el suelo y obtener la fracción sombreada de cada franja de
+   suelo (discretizar el pitch en ~50 franjas). Sombra parcial = `1 − τ`.
+2. Difusa: factor de visión de cielo de cada franja en la geometría 2D
+   periódica (cuerdas cruzadas de Hottel), con la misma `τ`.
+3. Ponderar por el **calendario de cultivo**: solo cuentan las horas del
+   periodo vegetativo (cereal de invierno nov–jun, maíz may–sep, alfalfa
+   mar–oct, frutales abr–oct, viña abr–sep, olivo todo el año). Con el sol bajo
+   del invierno, el cereal pierde más luz de la que da la cobertura media.
+4. Salida: reducción media de PAR en la franja cultivada, percentil 10 de la
+   franja peor (para homogeneidad) y área cultivable.
+
+Validación: comparar con la fórmula actual en el límite (sin `τ`, todo el
+año) y con el modelo de suelo de `pvlib.bifacial` (`infinite_sheds` y sus utilidades de fracción de suelo sombreado).
+Para pastoreo y elevado, la media sobre el pitch debe tender a la cobertura;
+para filas bajas, a ~0.5 × cobertura en verano.
+
+### 7.3 Respuesta del cultivo a la sombra
+
+Se mantiene la forma lineal a trozos (Laub et al. 2022): sin pérdida hasta el
+umbral, pendiente después. Catálogo `crops.yaml` (no ligado a Lleida ni a
+SIGPAC: ver §7.7), cada cultivo con `(umbral, pendiente)` en **tres
+variantes** (optimista, central, pesimista), calendario por región, margen
+bruto €/ha por región, anchos de maquinaria y códigos HCAT asociados. Primera
+tanda, cultivos de Lleida:
+
+| Cultivo | Uso SIGPAC | Grupo de tolerancia | Umbral / pendiente central | Pitch por maquinaria |
+|---|---|---|---|---|
+| Trigo/cebada secano | TA | Poco tolerante | 0.10 / 0.9 | 10–12 m (cosechadora) |
+| Maíz regadío | TA | No apto (C4, mucha luz) | 0.05 / 1.0 | 10–12 m |
+| Alfalfa | TA | Tolerancia media | 0.15 / 0.6 | 8–10 m |
+| Hortícolas de hoja | TH | Tolerante | 0.25 / 0.5 | 6–8 m |
+| Manzano/peral | FY | Tolerante, elevado | 0.30 / 0.4 | Sobre fila (rows_overhead) |
+| Melocotonero/nectarina | FY | Tolerancia media (calibre y color) | 0.20 / 0.5 | Sobre fila |
+| Almendro | FS | Poco tolerante | 0.15 / 0.6 | Calles 6–7 m |
+| Olivo | OV | Media | 0.20 / 0.5 | Calles |
+| Viña | VI | Tolerante | 0.25 / 0.4 | 7.5–9 m |
+| Bayas | — | Muy tolerante | 0.30 / 0.4 | Elevado 5–7 m |
+| Pastos/ovino | PS, PR, PA | Tolerante | 0.30 / 0.3 | Bajo campo |
+
+Segunda tanda, cultivos dominantes de los otros pilotos (según D3.2):
+
+| Cultivo | Piloto | Nota |
+|---|---|---|
+| Soja | FVG | Leguminosa C3; tolerancia media, umbral / pendiente de partida 0.15 / 0.6 |
+| Maíz, cereal de invierno, viña | FVG | Reutilizan los perfiles de Lleida con calendario propio |
+| Olivo | Creta, Alto Alentejo | En Creta es casi todo el cultivo leñoso (~143.000 de ~147.000 ha en 2016) |
+| Hortícola en invernadero | Creta | No es "sombra sobre cultivo al aire libre": FV en la cubierta del invernadero, con transmitancia de la cubierta; perfil y sistema propios (fase posterior) |
+| Pasto y dehesa/montado con ganado | Creta, Alto Alentejo | Perfil de pastoreo; en montado, el arbolado ya sombrea (usar la base con vegetación) |
+
+Estos números son puntos de partida; las variantes optimista/pesimista son
+±0.05 en umbral y ±30 % en pendiente hasta calibrar. Cualquier cultivo sin
+dato propio usa `DEFAULT_SHADE_RESPONSE` en su variante pesimista.
+
+Mejora opcional de calidad (fase posterior): penalización de calidad
+comercial en fruta (color, calibre) como factor de precio, no de toneladas.
+
+### 7.4 Seguimiento con prioridad agrícola
+
+Para `apv_overhead_tracking`: en las horas del calendario en que el cultivo
+está por debajo de su umbral de saturación lumínica, el seguidor sigue al sol
+(prioridad energía); por encima del umbral de reducción admisible, gira para
+dejar pasar luz (paneles de canto al sol). Implementar como una política que,
+dada la tabla solar, decide el ángulo por hora con un objetivo: maximizar
+energía sujeto a `reducción_PAR_estacional ≤ r_obj`, donde `r_obj` se elige
+para que `R_pesimista ≥ 0.60`. Resolver por bisección sobre la fracción de
+horas en modo "agrícola".
+
+### 7.5 Marcos normativos como banderas de cumplimiento
+
+Función `compliance_flags(record, frameworks=("user_40", "cat_2024",
+"it_2022", "din_91434"))`, cada uno con sus umbrales en el YAML:
+
+| Marco | Condiciones (a codificar; verificar textos vigentes) |
+|---|---|
+| `user_40` | `R_pesimista ≥ 0.60` |
+| `cat_2024` (instrucción técnica catalana) | Rendimiento total ≥ 60 %; tierra perdida por estructuras, viales y franjas ≤ 15 % o 20 % según soporte alto o bajo; sin hormigonado salvo CT |
+| `it_2022` (guías MITE/GSE/ENEA/CREA/RSE) | `S_agri ≥ 0.7·S_tot`; `LAOR ≤ 40 %`; `FV_agri ≥ 0.6·FV_standard` (FV_standard: fijo Sur, latitud − 10°, η = 20 %); altura ≥ 2.1 m (cultivo) o ≥ 1.3 m (ganadería) para "avanzado" (requisito C) |
+| `din_91434` (Alemania) | Pérdida de superficie ≤ 10 % (cat. I) / ≤ 15 % (cat. II); rendimiento ≥ 66 % |
+
+`LAOR = S_pv / S_tot` y `FV_standard` se calculan siempre y se guardan, porque
+son los indicadores comparables entre marcos. La elegibilidad PAC en España
+(modificación del RD 1048/2022, BOE 15-10-2025) considera elegible toda la
+superficie de cultivo con agrivoltaica, con requisitos pendientes de
+desarrollo: guardar un campo `cap_eligible` que hoy sea igual a
+`agri_loss_limit_ok` y se pueda redefinir.
+
+### 7.6 Selección del escenario por parcela
+
+```
+feasible = {s : agri_loss_limit_ok(s) and land_loss_ok(s) and grid_ok(s)}
+best_agrivoltaic = argmax_criterion(feasible)          # npv por defecto
+best_pv_only     = argmax_criterion(pv_field scenarios) # referencia, no cumple
+pareto           = frente no dominado (energía, R, VAN)
+```
+
+* Siempre se informa también del mejor campo FV puro, para que la decisión
+  muestre cuánto VAN se sacrifica por mantener la actividad agrícola.
+* `best_viable` se mantiene: VAN > 0 frente a dejar la parcela como está.
+* Robustez: un escenario solo se declara ganador si lo es con los costes
+  centrales **y** sigue siendo factible con la respuesta pesimista del cultivo.
+  Se añade `win_rate` = fracción de 200 muestras Monte Carlo (costes, precio,
+  respuesta) en que gana.
+* Matriz que pide el usuario: `crop_system_matrix(scenarios_df)` →
+  cultivo × sistema con `R` (pesimista), factible sí/no, VAN mediano y kWh/kWp.
+  Se escribe en `parcel_pv_crop_system_matrix.csv` y como tabla en el informe.
+  Como el cultivo es el declarado, la matriz es **informativa** (qué pasaría
+  con cada cultivo en cada sistema en esta parcela tipo) y no entra en la
+  selección.
+
+### 7.7 Independizar el modelo de cultivos de SIGPAC
+
+Hoy `plan_parcel_pv_scenarios`, `detect_crop_rows` y
+`filter_agricultural_parcels` dependen de `uso_sigpac` y del identificador de
+7 campos de SIGPAC (TODO.txt ya lo señala). Para los otros pilotos:
+
+1. **Esquema interno de parcela** (alineado con fiboa): `parcel_id`,
+   `geometry`, `year`, `hcat_code` (HCAT de EuroCrops), `crop_group`
+   (grupo interno de `crops.yaml`), `land_use_code` y `land_use_source`
+   (código original y su sistema), `is_agricultural`, `is_permanent_crop`,
+   `irrigated` (si se conoce).
+2. **`CropSourceAdapter` por región** que lee la fuente y rellena ese
+   esquema. Las tablas de correspondencia (código regional → HCAT → grupo
+   interno) son CSV versionados en `greenshadow/data/crop_mappings/`.
+   `SIGPAC_USE_MARGIN_EUR_HA`, `SIGPAC_USE_SHADE_RESPONSE` y
+   `SIGPAC_SPACING_PRIORS` pasan a estar indexados por `crop_group`, con la
+   tabla SIGPAC como una correspondencia más (compatibilidad hacia atrás).
+3. **Fuentes por piloto:**
+
+| Piloto | Fuente prevista (D3.2) | Alternativa abierta | Estado |
+|---|---|---|---|
+| Cataluña | SIGPAC / DUN | — | Ya implementado |
+| Alto Alentejo | Parcelario IFAP | Parcelas de Portugal en formato fiboa con códigos HCAT (ediciones 2017–2025, GeoParquet en source.coop, accesible con DuckDB sin credenciales); EuroCrops v2 | Viable ya. Ojo: en ediciones antiguas falta el cultivo en el 19–33 % de las parcelas (solo cubierta del suelo); usar la edición más reciente. En el D3.2 el cultivo no es relevante para el caso de cubiertas (UC-ALT-02) |
+| FVG | AGEA/SIAN | EuroCrops v2 en Italia parece cubrir solo la región ITI1 (Toscana), no FVG; mapa de cultivos de la UE del JRC (EUCROPMAP, 10 m) como último recurso | Pedir a APEFVG acceso a las declaraciones (AGEA/SIAN o servicio regional); verificar la cobertura de EuroCrops |
+| Creta | OPEKEPE / ELSTAT | Grecia no está en EuroCrops; EUCROPMAP + detección de invernaderos por ortofoto/Sentinel-2 | Pedir a HMU el acceso a OPEKEPE; sin él, la parcela es catastral (Ktimatologio) y el cultivo es una clasificación, con su incertidumbre como bandera |
+
+4. Cuando el cultivo venga de una clasificación (mapa raster) y no de una
+   declaración, se asigna por mayoría de píxeles en la parcela y se guarda la
+   pureza (`crop_purity`); por debajo de 0.6 se usa el perfil pesimista.
+5. **Márgenes comparables entre regiones.** Calibrar `gross_margin` y el
+   margen de base con la red contable agraria europea (FADN/RICA, que en
+   España es la RECAN), por región NUTS2 y orientación técnico-económica,
+   que es la misma fuente para los cuatro pilotos. Las guías italianas usan
+   precisamente RICA para su análisis de productividad.
+
+---
+
+## 8. Economía
+
+### 8.1 Parcelas
+
+`Economics` gana: `inverter_replacement_year`, `insurance_frac`,
+`decommissioning_eur_kwp` (año final, neto de reciclaje), `land_lease_eur_ha`
+(escenario alternativo: el agricultor arrienda a un promotor, para comparar
+con agrivoltaica propia), `price_profile` (`"capture"` o `"ppa"`), y
+`grid_level`-dependiente: ≤100 kW puede ser autoconsumo de la explotación
+(bombeo de riego, cámaras frigoríficas) si se aporta un perfil de consumo.
+
+Autoconsumo agrícola opcional: `farm_load_profile` horario (p. ej. bombeo de
+riego en verano) → fracción autoconsumida con la producción horaria del píxel
+de referencia escalada; la energía autoconsumida se valora al término de
+energía de la tarifa (`retail_price_eur_mwh`).
+
+### 8.2 Tejados (nuevo: hoy no hay economía)
+
+`value_rooftop_scenarios(summary_df, buildings, economics, load_profiles)`:
+
+* Consumo anual por edificio desde uso y superficie catastral (hypercadaster)
+  con perfiles horarios por uso (residencial, comercial, industrial; perfiles
+  de consumo estándar o propios).
+* Autoconsumo horario = min(producción, consumo); excedente compensado (≤100
+  kW) o vendido.
+* Escenario de dimensionado: además de "máxima capacidad" (lo que hay hoy),
+  `size_to_load` (potencia que maximiza VAN dado el consumo), porque en tejado
+  la mejor instalación casi nunca es llenar la cubierta.
+* Salida por edificio y escenario: capex desglosado, autoconsumo %, VAN, TIR,
+  retorno, LCOE.
+
+Precios por defecto (placeholders): término de energía 120–180 €/MWh,
+excedente 40–60 €/MWh, captura en mercado 40 €/MWh (ya en `Economics`).
+
+---
+
+## 9. Salidas
+
+Columnas nuevas en `parcel_pv_scenarios.csv` y en el resumen de tejados:
+
+* Técnica: `module_tech`, `dc_ac_ratio`, `inverter_class`, `p_ac_kw`,
+  `pr_equivalent`, todas las pérdidas `loss_*`, `dc_cable_section_mm2`,
+  `ac_cable_length_m`.
+* Conexión: `grid_level`, `connection_node_id`, `connection_distance_m`, `assignment_method`, `node_available_mw`, `capacity_date`,
+  `line_type`, `grid_capacity_exceeded`, `grid_capacity_unknown`, `mv_topology_incomplete`, `grid_rules_assumed`.
+* Costes: `capex_*_eur` (§5.1), `capex_eur_wp`, versiones `_low/_high` de
+  `capex_eur`, `npv_eur`, `lcoe_eur_mwh`.
+* Agronomía: `par_reduction_mean`, `par_reduction_p10`,
+  `relative_agri_production`, `relative_agri_production_low`, `laor`,
+  `fv_standard_mwh`, `fv_ratio`, `land_loss_frac`, banderas `compliant_*`,
+  `cap_eligible`, `win_rate`.
+
+Capas GPKG nuevas: `ppv_best_compliant` (mejor que cumple la regla del 40 %),
+`connection_lines` (trazado recto de conexión), y en tejados `pv_best_economic`.
+
+---
+
+## 10. Pruebas y validación
+
+Crear `tests/` con pytest (extra `dev` ya lo declara):
+
+1. **Pérdidas:** cable DC con caso de libro (I, L, S → ΔV); factor I²R anual
+   en (0.4, 0.7); `f_temp` en Lleida en (0.92, 0.97) para rack ventilado;
+   PR equivalente dentro de los rangos de §3.
+2. **Costes:** los cinco casos de cordura de §5.2; razón elevada/suelo
+   parecida a las guías IT; monotonía (más metros → más coste).
+3. **Conexión:** árbol de decisión en los bordes (15, 100, `mv_max_kw` kW);
+   capacidad insuficiente limita la potencia; las pérdidas de línea crecen con
+   la distancia.
+4. **Luz al cultivo:** el trazado 2D coincide con la fórmula de cobertura en
+   los límites; coincide con la fracción de suelo sombreado de `pvlib.bifacial`
+   dentro del 5 %; τ = 1 da reducción 0.
+5. **Regla del 40 %:** un caso sintético donde el mejor por VAN viola la regla
+   y el seleccionado es otro; `allow_crop_change=False` no cambia cultivo.
+6. **Regresión:** con `performance_ratio=0.80` y costes planos, los
+   resultados de Alpicat no cambian respecto a la versión actual.
+7. **Cordura externa:** LCOE de suelo fijo y agrivoltaica frente a la figura
+   14 de las guías IT (55–69 y 73–93 €/MWh en 2022) después de reescalar
+   módulos a precios 2026: el orden y las diferencias relativas (~+35 %
+   herbáceos, ~+10 % permanentes) deben mantenerse. El piloto IRTA de
+   Mollerussa (165 kW, 2,880 m², 813 k€ ≈ 4.9 €/Wp) es investigación con
+   monitorización intensiva: sirve como cota superior, no como referencia.
+
+---
+
+## 11. Fases (una PR por fase)
+
+| Fase | Contenido | Ficheros | Criterio de cierre |
+|---|---|---|---|
+| F0 | Infraestructura: `pv_catalogue.py` (dataclasses + carga YAML), `greenshadow/data/`, `tests/`, pvlib en extras | nuevos + `setup.py` | Carga el catálogo; tests vacíos pasan; nada cambia en resultados |
+| F1 | Cadena de pérdidas + factores de sitio (temperatura, IAM, recorte, I²R) + `t2m`/viento en ERA5-Land | `site_factors.py`, `weather.py`, `dimensionate.py`, `parcel_pv.py` | Tests 1 y 6; PR equivalente en rango |
+| F2 | Costes desglosados en parcelas + economía de tejados + racks Este-Oeste + formatos estándar 1762/2278/2382 × 1134 | `pv_catalogue.py`, `parcel_pv.py`, `dimensionate.py`, nuevo `rooftop_economics.py` | Test 2; tabla `describe_catalogue` generada; comparación antes/después de Alpicat en CHANGELOG |
+| F3a | Datos de red: OSM (extracto Geofabrik + pyrosm, reutilizando hypercadaster_ES), lector CSV normalizado de distribuidoras españolas con inferencia de huso, cruce OSM ↔ distribuidora, indicadores de calidad OSM; extracción del mapa CNMC solo si sus capas resultan públicas | `grid_data.py`, `pipelines/catalonia.py` | Capas `grid/grid_nodes.gpkg`, `grid/grid_lines.gpkg` de Alpicat; informe de cruce; test con un CSV de muestra |
+| F3b | Conexión a red: árbol por país, asignación (`least_cost`, `nearest`, `voronoi`, `service_area`, `feeder`), capacidad independiente y secuencial, pérdidas de línea | `grid_connection.py`, `parcel_pv._value`, `rooftop_economics.py`, pipeline | Test 3; capa `connection_lines`; la suma secuencial por nudo nunca supera su capacidad |
+| F4 | Luz al cultivo trazada, cultivo declarado (`crop_assignment="declared"`), catálogo `crops.yaml`, regla del 40 %, banderas normativas, selección robusta y matriz informativa cultivo × sistema | `crop_light.py`, `parcel_pv.py`, `crops.yaml` | Tests 4 y 5; capa `ppv_best_compliant`; matriz CSV |
+| F4b | Esquema de parcela tipo fiboa, `CropSourceAdapter`, tablas de correspondencia SIGPAC/HCAT; adaptador de Portugal (fiboa/IFAP) y de red de Portugal (E-REDES `capacidade-rececao-rnd`) | `rural_parcels.py`, `pipelines/`, `data/crop_mappings/` | Alpicat sin cambios; un municipio de Alto Alentejo ejecuta parcelas y red de punta a punta |
+| F5 | Módulos semitransparentes, `apv_overhead_st`, `apv_overhead_low`, `apv_overhead_tracking` con política agrícola | `parcel_pv.py`, `crop_light.py` | Escenarios nuevos en la salida de Alpicat |
+| F6 | Monte Carlo y `win_rate`, agregación de parcelas para conexión (opcional), docs (`parcel_pv.md`, `rooftop_pv.md`, `docs/pv_catalogue_table.md`), CHANGELOG | varios | Ejecución completa de Alpicat; docs al día |
+| F7 | Manual con figuras en `docs/manual/` (§13), generado y comprobado por `helpers/build_manual.py` | `docs/manual/`, `docs/images/manual/`, `helpers/build_manual.py`, `docs/README.md` | `build_manual.py --check` pasa; una ficha por sistema del catálogo; ejemplos coinciden con Alpicat |
+
+En el pipeline (`pipelines/base.py`), las opciones nuevas entran por
+`PipelineConfig.parcel_pv_options` y `roof_pv_options`; añadir a
+`PipelineConfig`: `catalogue_path`, `grid_sources` (lista de fuentes de
+capacidad: URL o fichero local por distribuidora), `grid_assignment`
+(método de §6.3), `grid_capacity_mode` y `crop_source`.
+
+Orden recomendado: F0 → F1 → F2 → F3a → F3b → F4 → F4b → F5 → F6 → F7. F3a y
+F4b no dependen del resto y pueden ir en paralelo si hay dos sesiones. F7 (el
+manual, §13) va al final, cuando todo lo anterior está integrado y validado.
+
+---
+
+## 13. F7: Manual con figuras en `docs/`
+
+Se escribe cuando F0–F6 están integradas, para documentar lo que el código
+hace de verdad, no lo que este plan proponía. Donde el código se haya
+apartado del plan, manda el código, y el manual lo dice.
+
+### 13.1 Ubicación, idioma y convenciones
+
+* Carpeta `docs/manual/`, un fichero por capítulo, más `docs/manual/README.md`
+  con el índice. Figuras en `docs/images/manual/`, con el sufijo
+  `_alpicat` cuando salen de datos reales, como el resto de imágenes del
+  repositorio.
+* En inglés, como el resto de `docs/`. Opcional después: versión en castellano
+  en `docs/manual/es/`.
+* Añadir el manual a la tabla de `docs/README.md` y ampliar el diagrama
+  mermaid de la cadena con las cajas nuevas: datos de red, conexión, modelo de
+  cultivo, pérdidas y costes, economía, selección.
+* Cada fórmula del manual enlaza a la función que la implementa
+  (`greenshadow/parcel_pv.py::project_cashflows`, etc.).
+
+### 13.2 Figuras y tablas reproducibles
+
+Ninguna figura ni número del manual se hace a mano:
+
+* `helpers/build_manual.py` genera todas las figuras y todas las tablas
+  numéricas. Lee el catálogo YAML, llama a las funciones de la librería
+  (geometría de las secciones, luz al cultivo, pérdidas, costes, conexión) y,
+  para las figuras de mapa, las salidas de la ejecución de Alpicat.
+* Sin salidas de Alpicat, usa los casos sintéticos de los tests, para que el
+  script corra en integración continua.
+* Las tablas se insertan en los capítulos entre marcas
+  `<!-- BEGIN GENERATED: nombre -->` y `<!-- END GENERATED: nombre -->`, que el
+  script reescribe. El texto de alrededor es manual.
+* `python helpers/build_manual.py --check` falla si alguna figura enlazada no
+  existe o alguna tabla generada no coincide con el catálogo y el código
+  actuales. Se añade como test.
+* Estilo común: un color fijo por tipo de sistema (tejado, campo FV,
+  agrivoltaica) en todas las figuras, paleta apta para daltonismo, unidades
+  en los ejes, 150–200 ppp en PNG y SVG para los esquemas. Cada figura lleva
+  pie con lo que muestra y de dónde salen los datos.
+
+### 13.3 Contenido por capítulo
+
+| Capítulo | Contenido | Figuras |
+|---|---|---|
+| `01_overview.md` | Qué calcula la librería en FV y agrivoltaica, la cadena completa, cómo se nombran los escenarios, cómo leer las salidas | Diagrama de la cadena ampliado; esquema de las salidas (capas GPKG y CSV) |
+| `02_modules.md` | Tecnologías (opaco, bifacial, semitransparente) y formatos estándar | Los formatos 1762/2278/2382 × 1134 dibujados a escala; potencia por formato y tecnología; esquema de célula espaciada y transmitancia |
+| `03_rooftop_systems.md` | Una ficha por sistema de cubierta (coplanar teja y chapa, rack Sur, rack Este-Oeste) | Por ficha: sección a escala con inclinación y separación de filas; planta sobre un tejado real de Alpicat; tabla de parámetros; desglose de capex |
+| `04_parcel_systems.md` | Una ficha por sistema de parcela (campo fijo, seguidores 1 y 2 ejes, pastoreo, entre filas, elevado alto y bajo, elevado semitransparente, elevado con seguimiento, vertical bifacial, sobre filas y en calles de plantación existente) | Por ficha: sección a escala con altura libre, pitch, franja cultivada, envolvente del tractor y sombra a mediodía en los solsticios; planta del escenario sobre una parcela real (capas `ppv_*`); kWh/kWp en Alpicat; capex desglosado |
+| `05_irradiance.md` | Resumen de las bases de irradiancia y de la sombra entre filas, remitiendo a los documentos existentes | Una figura de cada base, reutilizando las existentes cuando sirvan |
+| `06_losses.md` | Cadena de pérdidas: temperatura, IAM, recorte, cables, inversor, transformador, línea | Cascada de energía desde el POA hasta la energía en el punto de conexión, por montaje; histograma de temperatura de célula; curva de potencia DC ordenada con el límite del inversor (recorte); pérdida en cable frente a longitud y sección |
+| `07_costs.md` | Partidas de capex y opex, rangos, escala, fuentes y fechas | Barras apiladas de capex por sistema con bigotes bajo/alto; razones frente a las guías italianas; curva €/Wp frente a tamaño de instalación |
+| `08_grid_connection.md` | Fuentes de red por país, cruce OSM ↔ distribuidora, árbol de decisión, métodos de asignación, capacidad secuencial | Árbol de decisión; mapa de Alpicat con subestaciones, líneas y capacidad; el mismo mapa con asignación Voronoi y con mínimo coste, lado a lado; ejemplo de reparto secuencial de capacidad en un nudo; mapa de calidad de OSM por municipio |
+| `09_crop_light_and_yield.md` | Luz al cultivo trazada en 2D, calendario de cultivo, respuesta a la sombra, definición de `R` y regla del 40 % | Rayos solares y sombra sobre la sección de cada tipo de sistema a varias horas; perfil de reducción de luz a lo ancho del pitch; reducción por mes según el calendario; curvas de respuesta por cultivo con sus tres variantes y la línea del 60 %; ejemplo numérico de `R` paso a paso |
+| `10_compliance_and_selection.md` | Marcos normativos, selección por parcela, robustez | Tabla de marcos con sus umbrales; frente de Pareto energía frente a `R` coloreado por VAN para una parcela real; matriz cultivo × sistema en mapa de calor; histograma de `win_rate` |
+| `11_economics.md` | Flujos de caja, VAN, TIR, LCOE, LER; tejado con autoconsumo | Flujos de caja anuales de un escenario; LCOE por sistema frente a la figura 14 de las guías italianas; autoconsumo frente a potencia en un edificio |
+| `12_worked_examples.md` | Un edificio y una parcela de Alpicat de principio a fin, con todos los números intermedios | Las figuras de los capítulos anteriores aplicadas a esos dos casos |
+| `13_regions_and_data.md` | Fuentes de parcelas, cultivos y red de los cuatro pilotos y su estado | Mapa de cobertura de datos por piloto |
+| `14_limitations.md` | Qué no hace, qué es provisional, qué falta calibrar | — |
+| `appendix_parameters.md` | Todas las tablas del catálogo YAML con valores, rangos, fuentes y fechas | Tablas generadas |
+
+### 13.4 Criterio de cierre
+
+* `build_manual.py` regenera todo desde cero y `--check` pasa.
+* Cada sistema del catálogo tiene su ficha con sección a escala y planta real;
+  ningún sistema queda sin documentar (el script lo comprueba contra el
+  catálogo).
+* Los ejemplos del capítulo 12 coinciden con las salidas de la ejecución de
+  Alpicat.
+* `docs/README.md` enlaza el manual y el diagrama de la cadena está al día.
+
+---
+
+## 12. Preguntas abiertas
+
+Resueltas en rev. 2: tamaños de módulo (§2.2), fuentes de red (§6.2),
+cultivo declarado (§7.1, §7.7).
+
+Pendientes:
+
+1. **Alcance de la regla del 40 %.** ¿Sobre toda la parcela (como el criterio
+   catalán, propuesto) o solo sobre la superficie bajo el sistema?
+2. **Economía de tejados.** ¿Autoconsumo con perfiles por uso catastral, o
+   solo capacidad + LCOE (sin VAN) en esta iteración?
+3. **Precios de referencia.** ¿Precio de captura 40 €/MWh y tasa de
+   descuento 6 % siguen valiendo, o hay valores acordados en POWERUP?
+4. **Accesos de datos a pedir a los socios:** red y capacidad en FVG
+   (APEFVG: Terna/e-distribuzione, polígonos de cabine primarie) y en Creta
+   (HMU: HEDNO); declaraciones de cultivo AGEA/SIAN (FVG) y OPEKEPE (Creta);
+   reglas de conexión BT/MT de Italia, Portugal y Grecia para `grid.<país>`.
+5. **Mapa de la CNMC.** Comprobar en el navegador si sus capas son públicas y
+   si las condiciones de uso permiten la extracción automática.
+
+---
+
+## Fuentes
+
+* Ministero della Transizione Ecologica, CREA, GSE, ENEA, RSE, *Linee Guida in
+  materia di Impianti Agrivoltaici*, junio 2022 (requisitos A–E, LAOR,
+  costes §4).
+* sun.store PV Index, octubre 2026, vía PV Tech:
+  https://www.pv-tech.org/european-solar-module-and-inverter-prices-rose-in-october/
+* Instrucción técnica catalana de agrivoltaica y piloto IRTA Mollerussa:
+  https://www.energy-box.com/post/catalonia-introduces-spain-s-first-agrovoltaics-technical-guidelines-launches-pilot-projects
+* Agrivoltaica elegible para la PAC en España (modificación RD 1048/2022):
+  https://www.pv-tech.org/agripv-projects-in-spain-now-eligible-for-farming-subsidies/
+* Schindele et al. (2020), *Applied Energy*; Fraunhofer ISE, *Agrivoltaics:
+  opportunities for agriculture and the energy transition* (2020).
+* Laub et al. (2022), respuesta de cultivos a la sombra (ya citado en
+  `parcel_pv.py`).
+* Marco español de autoconsumo y conexión: RD 244/2019 (autoconsumo, umbrales
+  15 kW y 100 kW), RD 1183/2020 (acceso y conexión), RD 1699/2011 (conexión en
+  BT ≤100 kW). Verificar redacción vigente antes de codificar umbrales.
+* Formato estándar de módulo 2382 × 1134 mm (acuerdo de julio 2023):
+  https://www.pv-tech.org/industry-updates/leading-manufacturers-reach-consensus-on-initiative-for-standardization-of-dimensions-for-rectangular-silicon-wafer-modules/
+* Capacidad de acceso de e-distribución (CSV/XLSX mensuales):
+  https://www.edistribucion.com/es/red-electrica/nodos-capacidad-red/capacidad-generacion.html
+* CNMC, mapas de capacidad de las redes (abril 2026):
+  https://www.cnmc.es/prensa/mapas-capacidad-redes-electricas-20260415
+* Normalización del formato de publicación de capacidades (resolución CNMC
+  30-04-2025):
+  https://www.osborneclarke.com/es/insights/la-cnmc-estandariza-la-informacion-sobre-capacidades-de-acceso-que-deben-publicar-los
+* E-REDES, capacidad de recepción de la red de distribución (Portugal):
+  https://e-redes.pt/en/news/2024/01/10/launch-map-reception-capacity-national-distribution-network
+  y https://opennetzero.org/ep-electricidade-de-portugal-e-redes/reception-capacity-in-the-national-distribution-network-rnd
+* HEDNO, conexiones de renovables (Grecia):
+  https://www.deddie.gr/en/services/renewable-energy-sources/connections-of-the-renewable-energy-resources-res-plants/
+* GSE, mapa de cabine primarie para comunidades energéticas:
+  https://ediltecnico.it/comunita-energetiche-rinnovabili-cer-online-mappa-gse-interattiva-cabine-primarie/
+* EuroCrops v2 (Claverie et al., ESSD 2026):
+  https://essd.copernicus.org/articles/18/4075/2026/essd-18-4075-2026.html
+* Parcelas de Portugal en formato fiboa:
+  https://data.source.coop/ftw/harmonized-field-data/pt/AGENTS.md
+* POWERUP D3.2, tablas 7-3 a 7-6 (fuentes de datos por piloto).
