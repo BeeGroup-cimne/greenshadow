@@ -611,8 +611,13 @@ def main(argv=None, prog=None):
                         choices=("least_cost", "nearest", "voronoi", "feeder"),
                         help="how each roof and parcel picks its connection point")
     parser.add_argument("--grid-capacity-mode", default="sequential",
-                        choices=("sequential", "independent"),
-                        help="whether the parcels' best also claim capacity in turn")
+                        choices=("sequential", "independent", "unconstrained"),
+                        help="whether the parcels' best claim capacity in turn, each see "
+                             "all of it, or ignore it (demand per node)")
+    parser.add_argument("--grid-sizing", default="best",
+                        choices=("best", "max_production", "export_cap"),
+                        help="above a level's limit: connect at full power, cap the "
+                             "export at the level below, or the better of the two")
     parser.add_argument("--no-weather", action="store_true")
     parser.add_argument("--no-videos", action="store_true")
     parser.add_argument("--opaque-vegetation", action="store_true")
@@ -651,6 +656,7 @@ def main(argv=None, prog=None):
         grid_sources=args.grid_source,
         grid_assignment=args.grid_assignment,
         grid_capacity_mode=args.grid_capacity_mode,
+        grid_sizing=args.grid_sizing,
         include_weather=not args.no_weather,
         daily_videos=not args.no_videos,
         semitransparent_vegetation=not args.opaque_vegetation,

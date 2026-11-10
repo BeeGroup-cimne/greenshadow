@@ -157,10 +157,16 @@ class PipelineConfig:
     grid_buffer_m: float = 15_000.0
     grid_data_dir: Optional[str] = None         # default: {wd}/grid_capacity
     # How the roofs and parcels connect to that grid (greenshadow.
-    # grid_connection): the method that picks each one's connection point,
-    # and whether the parcels' best also claim capacity one after another.
+    # grid_connection): the method that picks each one's connection point;
+    # whether the parcels' best also claim capacity one after another
+    # ("sequential"), each sees all of it ("independent"), or capacity limits
+    # nothing ("unconstrained": the demand on each node, where new capacity
+    # would be taken up); and whether a plant above a level's limit connects
+    # at full power, caps its export at the level below, or ("best") which
+    # of the two is better.
     grid_assignment: str = "least_cost"
     grid_capacity_mode: str = "sequential"
+    grid_sizing: str = "best"
 
     # Caching: every product on disk is reused unless one of these says not to.
     recalculate_digital_models: bool = False
@@ -1041,7 +1047,7 @@ class SolarPipeline:
                 modules, pv_summary,
                 building_uses=self.building_uses(result.roofs.planes),
                 economics=cfg.economics, grid=result.grid,
-                grid_assignment=cfg.grid_assignment)
+                grid_assignment=cfg.grid_assignment, grid_sizing=cfg.grid_sizing)
             if summary_path is not None:
                 pv_summary.to_csv(summary_path, index=False)
             result.roof_pv_modules, result.roof_pv_summary = modules, pv_summary
@@ -1082,6 +1088,7 @@ class SolarPipeline:
                 grid=result.grid,
                 grid_assignment=cfg.grid_assignment,
                 grid_capacity_mode=cfg.grid_capacity_mode,
+                grid_sizing=cfg.grid_sizing,
                 latitude_deg=aoi.centroid.y,
                 output_path=self.path("parcel_pv.gpkg"),
                 output_summary_path=self.path("parcel_pv_scenarios.csv"),
@@ -1110,6 +1117,11 @@ class SolarPipeline:
                          f"{best.best_peak_kwp.sum() / 1000:.1f} MWp on their own, "
                          f"{best.seq_peak_kwp.sum() / 1000:.1f} MWp claiming capacity "
                          f"in turn")
+                demand = best.attrs.get("connection_demand")
+                if demand is not None and len(demand) and demand.unmet_mw.sum() > 0:
+                    top = demand.iloc[0]
+                    info(f"  grid: {demand.unmet_mw.sum():.1f} MW asked beyond the "
+                         f"published room, most at {top['name']} ({top.unmet_mw:.1f} MW)")
             else:
                 warning("No parcel could be laid out")
 

@@ -66,6 +66,14 @@ LOSS_TERMS = ("soiling", "iam", "temperature", "lid", "mismatch", "dc_cable",
 #: The terms that only apply to a plant connected above low voltage.
 GRID_TERMS = ("transformer", "mv_line")
 
+#: Export limits, as a share of the plant's AC rating, at which
+#: ``compute_site_loss_factors`` measures how much of the AC energy is kept
+#: (``export_kept_<percent>`` columns; ``export_kept`` interpolates).
+EXPORT_CAPS = (0.02, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)
+
+#: The same without weather: fixed South 30 degrees at Lleida, ERA5 2023.
+EXPORT_KEPT_FALLBACK = (0.040, 0.095, 0.181, 0.338, 0.478, 0.602, 0.709, 0.803, 0.879, 0.939, 0.980)
+
 
 # ============================================================
 # LOSS MODEL
@@ -508,6 +516,7 @@ def compute_site_loss_factors(weather_df, latitude_deg, longitude_deg, *, losses
             "ac_i2r_ratio": annual_i2r_ratio(ac_pu),
             "cell_temp_p95": p95,
             "poa_kwh_m2": float(total_global / 1000.0 / n_years),
+            **_export_curve(ac_pu),
         })
 
     table = pd.DataFrame(rows)
@@ -516,6 +525,38 @@ def compute_site_loss_factors(weather_df, latitude_deg, longitude_deg, *, losses
     if cache_path is not None:
         table.to_csv(cache_path, index=False)
     return table
+
+
+def _export_column(cap):
+    return f"export_kept_{int(round(cap * 100)):02d}"
+
+
+def _export_curve(ac_pu):
+    """``{export_kept_<percent>: kept}`` for an hourly AC power in units of the rating."""
+    ac_pu = np.asarray(ac_pu, dtype=float)
+    total = ac_pu.sum()
+    return {_export_column(cap): float(np.minimum(ac_pu, cap).sum() / total) if total > 0
+            else 1.0 for cap in EXPORT_CAPS}
+
+
+def export_kept(factors, cap_pu):
+    """
+    The share of a plant's AC energy delivered when its export is limited to
+    ``cap_pu`` times its AC rating: from a row of ``compute_site_loss_factors``
+    (its ``export_kept_*`` columns), or ``EXPORT_KEPT_FALLBACK`` without them;
+    linear between the measured limits, 0 at 0 and 1 from the rating up.
+    """
+    if not cap_pu < 1.0:
+        return 1.0
+    if not cap_pu > 0.0:
+        return 0.0
+    columns = [_export_column(cap) for cap in EXPORT_CAPS]
+    if factors is not None and all(c in factors for c in columns) and \
+            np.isfinite([float(factors[c]) for c in columns]).all():
+        kept = [float(factors[c]) for c in columns]
+    else:
+        kept = list(EXPORT_KEPT_FALLBACK)
+    return float(np.interp(cap_pu, (0.0,) + EXPORT_CAPS + (1.0,), [0.0] + kept + [1.0]))
 
 
 def fallback_site_factors(losses=None):
@@ -627,6 +668,21 @@ class EnergyFactors:
 
     def p_ac_kw(self, peak_kw):
         return peak_kw / self.losses.dc_ac_ratio
+
+    def export_kept(self, cap_pu):
+        """
+        Share of the AC energy kept under an export limit of ``cap_pu`` of
+        the rating, on the site's fixed South 30-degree profile (the
+        peakiest of the common ones, so on the safe side for the rest).
+        """
+        table = self.table
+        row = None
+        if "mounting" in table and (table["mounting"] == "fixed").any():
+            try:
+                row = site_factors_for(table, "fixed", 30.0, 180.0)
+            except KeyError:
+                row = None
+        return export_kept(row, cap_pu)
 
 
 def weighted_chain(chains, weights):

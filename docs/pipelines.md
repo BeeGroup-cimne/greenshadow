@@ -132,7 +132,7 @@ A terrain without a separate surface without vegetation (a bare DEM in both
 | `economics`, `criterion` | `Economics()`, `"npv"` | Parcel scenario valuation and ranking |
 | `roof_pv_options`, `parcel_pv_options` | `{}` | Passed to the planners over the pipeline's defaults |
 | `grid`, `grid_sources`, `grid_buffer_m`, `grid_data_dir` | True, None, 15000, `{wd}/grid_capacity` | Grid data around the area ([grid_data.md](grid_data.md)); the capacity sources (None: the region's defaults) and their download cache |
-| `grid_assignment`, `grid_capacity_mode` | `"least_cost"`, `"sequential"` | How roofs and parcels pick their connection point, and whether the parcels' best also claim capacity in turn ([grid_connection.md](grid_connection.md)) |
+| `grid_assignment`, `grid_capacity_mode`, `grid_sizing` | `"least_cost"`, `"sequential"`, `"best"` | How roofs and parcels pick their connection point; whether the parcels' best claim capacity in turn, each see all of it, or ignore it (`"unconstrained"`: the demand per node); and whether a plant above a level's limit connects at full power, caps its export at the level below, or the better of the two ([grid_connection.md](grid_connection.md)) |
 | `roof_obstacles` | `ObstacleConfig()` | Roof obstacles, setbacks and usable area ([roof_obstacles.md](roof_obstacles.md)); None skips them and the PV planner uses its own setback |
 | `recalculate_digital_models` | False | Rebuild DSMs, DEM, SVF, crop rows and roofs |
 | `recalculate_solar_exposure` | False | Rebuild the irradiation rasters from the existing hillshades |
@@ -172,7 +172,7 @@ Under `{wd}/{name}/`:
 | `grid/grid_nodes.gpkg`, `grid/grid_lines.gpkg` | Grid nodes with their capacity, and lines ([grid_data.md](grid_data.md)) |
 | `grid/osm_power.gpkg`, `grid/capacity_match_report.csv`, `grid/osm_quality.csv`, `grid/SOURCES.txt` | OSM layers with the extract's date, the capacity ↔ OSM matches, OSM's coverage per municipality, sources and attribution |
 | `grid/voronoi_cells.gpkg` | The medium-voltage substations' Voronoi cells, with their published room ([grid_connection.md](grid_connection.md)) |
-| `parcel_pv.gpkg` layer `connection_lines` | Each parcel's best to its connection point, independent and sequential |
+| `parcel_pv.gpkg` layers `connection_lines`, `connection_demand` | Each parcel's best to its connection point, independent and sequential; what the parcels ask of each node against what it publishes |
 | `site_loss_factors_roofs.csv`, `site_loss_factors_parcels.csv` | Loss factors per orientation class from the year's weather ([pv_losses.md](pv_losses.md)) |
 
 `run()` returns a `PipelineResult` holding those paths and the frames

@@ -59,7 +59,10 @@ class, from the same hourly weather and the same GHI split
   0.75).
 
 Isotropic sky, as the bases. Each class gives `f_iam`, `f_temp`, `l_clip`,
-`dc_i2r_ratio`, `ac_i2r_ratio`, `cell_temp_p95` and `poa_kwh_m2`; the
+`dc_i2r_ratio`, `ac_i2r_ratio`, `cell_temp_p95`, `poa_kwh_m2` and the
+`export_kept_<percent>` curve - the share of the AC energy delivered under an
+export limit of that percentage of the rating, which the grid connection's
+export cap uses ([grid_connection.md](grid_connection.md) §5); the
 planners take the class nearest to each module's orientation and write the
 table they used (`site_loss_factors_roofs.csv`, `site_loss_factors_parcels.csv`
 in the pipeline). It takes 3–5 s for a year.

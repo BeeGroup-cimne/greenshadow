@@ -152,6 +152,16 @@ F3b hecha (2026-11-10)**; F4–F7 pendientes. F1 documentada en
   acceso (40 €/kW) es un depósito devuelto: no se costea.
 * `Economics.fixed_project_cost_eur` se suma a la conexión calculada (por
   defecto 0).
+* Añadido tras la revisión (2026-11-10): **dimensionado a la red**
+  (`grid_sizing`): potencia máxima (`max_production`) o límite de vertido al
+  nivel inferior (`export_cap`: 100 kW, o `mv_max_kw` por encima),
+  conservando los módulos y perdiendo la energía por encima del límite
+  (curva horaria `export_kept_*` de los factores de sitio); `best` valora las
+  dos y se queda con la mejor. Y un modo **`unconstrained`** (la capacidad no
+  limita) con la **demanda por nudo** (`connection_demand`): dónde haría
+  falta capacidad nueva. Alpicat: 291 → 424 parcelas viables con `best`; sin
+  restricción, 491, pidiendo 199 MW a Segrià, 82 a Raimat y 27 a Lleida (los
+  tres publican 0).
 
 * Resultados en Alpicat (parcelas 2023, cadena de pérdidas, `least_cost`):
   los 30,338 escenarios MT conectan a Lleida Est 25 kV (16.44 MW) a

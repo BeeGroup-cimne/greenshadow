@@ -58,6 +58,20 @@ detail.
   `site_loss_factors_{roofs,parcels}.csv`.
 
 ### Added
+- **Grid sizing and unconstrained capacity** ([docs/grid_connection.md](docs/grid_connection.md) §4-5):
+  a plant above a level's limit connects at full power (`max_production`)
+  or caps its inverters and export at the level below's limit
+  (`export_cap`: 100 kW, or `mv_max_kw` above it), losing the energy above
+  the cap (`export_kept`, from the site's hourly AC profile: new
+  `export_kept_*` columns of the site factors); `grid_sizing="best"` (the
+  default) keeps the better. `grid_capacity_mode="unconstrained"` lets
+  capacity limit nothing, and `connection_demand` (layer of
+  `parcel_pv.gpkg`) totals each node's demand against its published room:
+  where new capacity would be taken up. `--grid-sizing`, and
+  `--grid-capacity-mode unconstrained`. Alpicat: parcels whose best has NPV
+  > 0, 291 (161 MWp) at full power -> 424 (207 MWp) with `best`; 491
+  (412 MWp) unconstrained, asking Segrià 199 MW, Raimat 82 MW and Lleida
+  27 MW, all publishing 0.
 - **Grid connection** (`greenshadow.grid_connection`,
   [docs/grid_connection.md](docs/grid_connection.md)): each rooftop and
   parcel scenario gets a level by AC power (`grid_level`: inside the

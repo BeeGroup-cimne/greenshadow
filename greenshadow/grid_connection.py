@@ -36,7 +36,16 @@ the part of it the node takes, zero at a node without capacity ("nudo 0").
 Published capacity is neither additive nor simultaneous, so a site is never
 "connectable", only "within the capacity published on" ``capacity_date``.
 ``allocate_sequential`` connects a set of sites one after another, taking
-each one's power off its node, which answers how much fits in an area.
+each one's power off its node, which answers how much fits in an area. With
+``respect_capacity=False`` the capacity limits nothing - the grid as it
+would have to be - and ``connection_demand`` totals, per node, what the
+sites ask of it against what it publishes: where new capacity would pay.
+
+A plant above a level's limit can connect at full power (``grid_sizing``
+``"max_production"``) or keep its modules and cap its inverters and export
+at the limit of the level below (``"export_cap"``: 100 kW for a
+medium-voltage plant, ``mv_max_kw`` for a high-voltage one), connecting
+there and losing the energy above the cap (``export_kept``).
 
 The connection line's Joule loss (``line_loss``) grows with its length and
 replaces the catalogue's constant medium-voltage line loss.
@@ -52,15 +61,16 @@ from shapely.geometry import LineString
 
 try:
     from .pv_catalogue import CASES, load_catalogue
-    from .site_factors import cable_loss
+    from .site_factors import cable_loss, export_kept
 except ImportError:  # running from a checkout without the package installed
     from greenshadow.pv_catalogue import CASES, load_catalogue
-    from greenshadow.site_factors import cable_loss
+    from greenshadow.site_factors import cable_loss, export_kept
 
 
 LEVELS = ("LV_internal", "LV", "MV", "HV_out_of_scope")
 METHODS = ("least_cost", "nearest", "voronoi", "service_area", "feeder")
-CAPACITY_MODES = ("independent", "sequential")
+CAPACITY_MODES = ("independent", "sequential", "unconstrained")
+GRID_SIZINGS = ("best", "max_production", "export_cap")
 SITE_KINDS = ("building", "parcel")
 
 #: What ``GridConnector.connect`` adds to a scenario.
@@ -70,6 +80,7 @@ CONNECTION_COLUMNS = (
     "node_available_mw", "capacity_date", "line_type", "connected_share",
     "grid_capacity_exceeded", "grid_capacity_unknown", "mv_topology_incomplete",
     "grid_rules_assumed", "connection_eur", "loss_grid_line",
+    "grid_sizing", "grid_requested_kw", "export_cap_kw", "export_kept",
 )
 
 #: Line type of a medium-voltage connection by site: buried in town, on
@@ -223,12 +234,20 @@ class GridConnector:
         close to its point.
     crs : optional
         The sites' CRS (metric), the grid's own by default.
+    respect_capacity : bool, default True
+        False: the published capacity limits nothing (every plant connects
+        whole to its cheapest candidate), but is still reported - the
+        grid as the sites would need it.
+    export_curve : callable, optional
+        ``cap_pu -> share of the AC energy kept`` under an export limit of
+        ``cap_pu`` of the plant's rating (``EnergyFactors.export_kept``);
+        the fallback curve of ``site_factors.export_kept`` by default.
     """
 
     def __init__(self, grid, *, method="least_cost", catalogue=None, country="ES",
                  service_areas=None, hv_connection_eur=None, i2r_ratio=None,
                  unpublished_nodes=None, min_mv_km_per_km2=0.5, quality_radius_m=5000.0,
-                 feeder_snap_m=200.0, crs=None):
+                 feeder_snap_m=200.0, crs=None, respect_capacity=True, export_curve=None):
         if method not in METHODS:
             raise ValueError(f"method must be one of {METHODS}, not {method!r}")
         if method == "service_area" and service_areas is None:
@@ -244,6 +263,8 @@ class GridConnector:
                           else float(i2r_ratio))
         self.min_mv_km_per_km2 = min_mv_km_per_km2
         self.quality_radius_m = quality_radius_m
+        self.respect_capacity = respect_capacity
+        self.export_curve = export_curve or (lambda cap_pu: export_kept(None, cap_pu))
 
         nodes = getattr(grid, "nodes", grid)
         lines = getattr(grid, "lines", None)
@@ -393,9 +414,23 @@ class GridConnector:
     # ------------------------------------------------------------ choice
 
     def _room(self, candidate, remaining):
+        if not self.respect_capacity:
+            return np.nan
         if remaining is not None and candidate.node in remaining:
             return remaining[candidate.node]
         return self.available_kw[candidate.node]
+
+    def export_cap_kw(self, p_ac_kw, site="parcel"):
+        """
+        The export limit of the ``"export_cap"`` sizing - the limit of the
+        level below the plant's - or None where it connects at low voltage.
+        """
+        level = grid_level(p_ac_kw, self.rules, internal=site == "building")
+        if level == "MV":
+            return self.rules["lv_max_kw"].central
+        if level == "HV_out_of_scope":
+            return self.rules["mv_max_kw"].central
+        return None
 
     def _choose(self, found, geometry, level, p_ac_kw, remaining, line_type, key):
         """``(candidate, method actually used)``."""
@@ -445,21 +480,35 @@ class GridConnector:
         return value
 
     def connect(self, geometry, p_ac_kw, *, site="parcel", key=None, remaining=None,
-                line_type=None):
+                line_type=None, export_cap=False):
         """
         Connect one plant of ``p_ac_kw`` on ``geometry`` (a building or
         parcel ``site``). ``key`` caches the site's candidates and OSM
         quality across its scenarios; ``remaining`` (``{node row: kW}``, from
         ``initial_capacity``) is the room left at each node, for the
-        sequential mode.
+        sequential mode. ``export_cap`` caps a plant above low voltage at the
+        limit of the level below (``export_cap_kw``) and connects it there;
+        ``export_kept`` is then the share of its energy delivered.
 
         Returns ``CONNECTION_COLUMNS`` plus ``connection_eur_low`` /
         ``_high`` and, privately, ``_node`` (the node row or None),
         ``_geometry`` (the straight connection line or None) and
-        ``_connected_kw``.
+        ``_connected_kw``, the AC power connected.
         """
         if site not in SITE_KINDS:
             raise ValueError(f"site must be one of {SITE_KINDS}")
+        cap = self.export_cap_kw(p_ac_kw, site) if export_cap else None
+        sizing = {"grid_sizing": "max_production", "grid_requested_kw": p_ac_kw,
+                  "export_cap_kw": np.nan, "export_kept": 1.0}
+        if cap is not None:
+            sizing = {"grid_sizing": "export_cap", "grid_requested_kw": cap,
+                      "export_cap_kw": cap, "export_kept": self.export_curve(cap / p_ac_kw)}
+            p_ac_kw = cap
+        out = self._connect(geometry, p_ac_kw, site, key, remaining, line_type)
+        out.update(sizing)
+        return out
+
+    def _connect(self, geometry, p_ac_kw, site, key, remaining, line_type):
         level = grid_level(p_ac_kw, self.rules, internal=site == "building")
         line_type = line_type or DEFAULT_LINE_TYPES[site]
         out = dict.fromkeys(CONNECTION_COLUMNS)
@@ -510,6 +559,7 @@ class GridConnector:
         room = self._room(chosen, remaining)
         known = np.isfinite(room)
         share = 1.0 if not known or p_ac_kw <= 0 else float(np.clip(room / p_ac_kw, 0.0, 1.0))
+        published = self.available_kw[node]
         if level == "LV":
             line_type = "underground"
         start = shapely.shortest_line(geometry, chosen.point).coords[0] \
@@ -524,8 +574,11 @@ class GridConnector:
             capacity_date=self.capacity_date[node],
             line_type=line_type,
             connected_share=share,
-            grid_capacity_exceeded=bool(known and share < 1.0),
-            grid_capacity_unknown=not known,
+            # Unconstrained, it still says whether the node publishes enough.
+            grid_capacity_exceeded=bool(known and share < 1.0) or bool(
+                not self.respect_capacity and np.isfinite(published)
+                and published < p_ac_kw),
+            grid_capacity_unknown=not np.isfinite(published),
             loss_grid_line=line_loss(level if level != "HV_out_of_scope" else "HV",
                                      connected, length, self.rules, line_type=line_type,
                                      i2r_ratio=self.i2r_ratio, catalogue=self.catalogue),
@@ -553,7 +606,7 @@ class GridConnector:
 # ============================================================
 
 def allocate_sequential(sites, connector, *, p_ac_column="p_ac_kw", site="parcel",
-                        key_column=None):
+                        key_column=None, export_cap_column=None):
     """
     Connect ``sites`` (a GeoDataFrame, in the order they claim capacity -
     best first) one after another, each taking its connected power off its
@@ -563,6 +616,9 @@ def allocate_sequential(sites, connector, *, p_ac_column="p_ac_kw", site="parcel
     next cheapest with room; with the other methods it keeps its node and
     is cut to what is left there (``grid_capacity_exceeded``).
 
+    ``export_cap_column`` says which sites take the ``"export_cap"``
+    sizing.
+
     Returns ``(connections, remaining)``: one row per site with
     ``CONNECTION_COLUMNS`` (index as ``sites``), and the room left
     (``{node_id: kW}``).
@@ -571,8 +627,9 @@ def allocate_sequential(sites, connector, *, p_ac_column="p_ac_kw", site="parcel
     rows = []
     for index, row in sites.iterrows():
         key = row[key_column] if key_column else None
+        capped = bool(row[export_cap_column]) if export_cap_column else False
         choice = connector.connect(row.geometry, float(row[p_ac_column]), site=site, key=key,
-                                   remaining=remaining)
+                                   remaining=remaining, export_cap=capped)
         node = choice["_node"]
         if node is not None and node in remaining:
             remaining[node] = max(0.0, remaining[node] - choice["_connected_kw"])
@@ -580,6 +637,39 @@ def allocate_sequential(sites, connector, *, p_ac_column="p_ac_kw", site="parcel
     connections = pd.DataFrame(rows, index=sites.index)
     left = {connector.nodes["node_id"].iat[node]: kw for node, kw in remaining.items()}
     return connections, left
+
+
+def connection_demand(table, connector, *, requested="grid_requested_kw",
+                      connected="connected_kw"):
+    """
+    Per node: what the sites of ``table`` (one row each, with
+    ``connection_node_id``, ``requested`` and ``connected`` kW) ask of it
+    against what it publishes - ``n_sites``, ``requested_mw``,
+    ``connected_mw``, ``available_mw`` and ``unmet_mw`` (requested beyond
+    the published room; all of it at an unpublished node is not counted).
+    Run unconstrained, it maps where new capacity would be taken up.
+    """
+    rows = table[table["connection_node_id"].notna()]
+    if not len(rows):
+        return gpd.GeoDataFrame({"node_id": []}, geometry=[], crs=connector.crs)
+    grouped = rows.groupby("connection_node_id").agg(
+        n_sites=(requested, "size"), requested_kw=(requested, "sum"),
+        connected_kw=(connected, "sum"))
+    nodes = connector.nodes.set_index("node_id")
+    available = connector.available_kw[
+        [connector.nodes.index[connector.nodes["node_id"] == n][0] for n in grouped.index]]
+    out = pd.DataFrame({
+        "node_id": grouped.index,
+        "name": nodes.loc[grouped.index, "name"].values,
+        "voltage_kv": nodes.loc[grouped.index, "voltage_kv"].values,
+        "n_sites": grouped["n_sites"].values,
+        "requested_mw": grouped["requested_kw"].values / 1000.0,
+        "connected_mw": grouped["connected_kw"].values / 1000.0,
+        "available_mw": available / 1000.0,
+    })
+    out["unmet_mw"] = np.clip(out["requested_mw"] - out["available_mw"], 0.0, None)
+    return gpd.GeoDataFrame(out, geometry=nodes.loc[grouped.index].geometry.values,
+                            crs=connector.crs).sort_values("unmet_mw", ascending=False)
 
 
 # ============================================================

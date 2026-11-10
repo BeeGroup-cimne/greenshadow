@@ -130,6 +130,60 @@ def _building_costs(peak_kw, p_ac_kw, structure_shares, use, catalogue, economic
     return capex, opex, {year: cost}, cost
 
 
+def _building_values(peak_kw, p_ac_kw, energy_kwh, structure, klass, catalogue, economics,
+                     choice=None, loss_mv_line=np.nan, loss_transformer=np.nan):
+    """
+    Costs and LCOE of one building scenario, connected by ``choice``
+    (``GridConnector.connect``) when given: cut to the share its node takes,
+    under its export cap, with its line's loss in place of the constant one.
+    """
+    values = {}
+    connection_eur = {}
+    if choice is not None:
+        connection = {key: value for key, value in choice.items() if not key.startswith("_")}
+        share = choice["connected_share"]
+        factor = 1.0
+        if np.isfinite(loss_mv_line) and np.isfinite(choice["loss_grid_line"]):
+            factor = (1.0 - choice["loss_grid_line"]) / (1.0 - loss_mv_line)
+            connection["loss_mv_line"] = (choice["loss_grid_line"]
+                                          if choice["grid_level"] == "MV" else 0.0)
+        if choice["grid_level"] != "MV" and np.isfinite(loss_transformer) \
+                and loss_transformer > 0:
+            factor /= 1.0 - loss_transformer
+            connection["loss_transformer"] = 0.0
+        layout_peak, layout_energy = peak_kw, energy_kwh
+        peak_kw = peak_kw * share
+        energy_kwh = energy_kwh * share * factor * choice["export_kept"]
+        p_ac_kw = (choice["export_cap_kw"] if choice["grid_sizing"] == "export_cap"
+                   else p_ac_kw) * share
+        connection.update(layout_peak_kw=layout_peak, layout_energy_kwh=layout_energy,
+                          peak_kw=peak_kw, p_ac_kw=p_ac_kw, energy_kwh=energy_kwh,
+                          grid_connectable=share > 0)
+        values.update(connection)
+        connection_eur = {case: choice[f"connection_eur{'' if case == 'central' else '_' + case}"]
+                          for case in CASES}
+    for case in CASES:
+        if not structure or not peak_kw > 0:
+            continue
+        capex, opex, one_off, replacement = _building_costs(
+            peak_kw, p_ac_kw, structure, klass, catalogue, economics, case,
+            connection_eur.get(case, 0.0))
+        flows = project_cashflows(
+            peak_kwp=peak_kw, energy_mwh=energy_kwh / 1000.0,
+            capex_eur=capex["capex_eur"], opex_eur_year=opex["opex_eur_year"],
+            agri_delta_eur_year=0.0, economics=economics, one_off_eur=one_off)
+        if case == "central":
+            values.update(capex)
+            values.update(opex)
+            values["capex_eur_wp"] = capex["capex_eur"] / (peak_kw * 1000.0)
+            values["inverter_replacement_eur"] = replacement
+            values["lcoe_eur_mwh"] = flows["lcoe_eur_mwh"]
+        else:
+            values[f"capex_eur_{case}"] = capex["capex_eur"]
+            values[f"lcoe_eur_mwh_{case}"] = flows["lcoe_eur_mwh"]
+    return values
+
+
 def _building_sites(modules, building_id_column):
     """Each building's site for the grid: the convex hull of its modules."""
     frame = modules[[building_id_column, "geometry"]]
@@ -139,8 +193,8 @@ def _building_sites(modules, building_id_column):
 
 def value_rooftop_scenarios(modules, summary, *, building_id_column="part_id",
                             building_uses=None, economics=None, catalogue=None, grid=None,
-                            grid_assignment="least_cost", grid_options=None,
-                            building_geometries=None):
+                            grid_assignment="least_cost", grid_sizing="best",
+                            grid_options=None, building_geometries=None):
     """
     Capital cost by item, running cost and LCOE of every building scenario.
 
@@ -160,7 +214,12 @@ def value_rooftop_scenarios(modules, summary, *, building_id_column="part_id",
     (``grid_connection.CONNECTION_COLUMNS``) are added; ``peak_kw`` and
     ``energy_kwh`` become what is connected, ``layout_peak_kw`` and
     ``layout_energy_kwh`` what the roof holds. Without it the grid item is
-    ``economics.fixed_project_cost_eur``, as before.
+    ``economics.fixed_project_cost_eur``, as before. ``grid_sizing``: a
+    roof above 100 kW AC connects at full power at medium voltage
+    (``"max_production"``), or caps its inverters and export at 100 kW and
+    stays at low voltage (``"export_cap"``); ``"best"`` keeps the lower
+    LCOE, with both in ``lcoe_eur_mwh_max_production`` /
+    ``lcoe_eur_mwh_export_cap``.
 
     Returns ``summary`` with, per row: ``use_class``, ``roof_cover``, the
     rooftop systems the scenario uses (``rooftop_systems``), ``capex_*_eur``
@@ -207,45 +266,33 @@ def value_rooftop_scenarios(modules, summary, *, building_id_column="part_id",
         values = {"use_class": klass, "roof_cover": cover,
                   "rooftop_systems": "+".join(sorted(s.key for s in systems))}
         energy_kwh = float(row["energy_kwh"])
-        connection = {}
-        if connector is not None and building in sites and peak_kw > 0:
-            choice = connector.connect(sites[building], p_ac_kw, site="building", key=building)
-            connection = {key: value for key, value in choice.items()
-                          if not key.startswith("_")}
-            share = choice["connected_share"]
-            constant = float(row.get("loss_mv_line", np.nan))
-            factor = 1.0
-            if np.isfinite(constant) and np.isfinite(choice["loss_grid_line"]):
-                factor = (1.0 - choice["loss_grid_line"]) / (1.0 - constant)
-                connection["loss_mv_line"] = (choice["loss_grid_line"]
-                                              if choice["grid_level"] == "MV" else 0.0)
-            connection.update(layout_peak_kw=peak_kw, layout_energy_kwh=energy_kwh,
-                              peak_kw=peak_kw * share, p_ac_kw=p_ac_kw * share,
-                              energy_kwh=energy_kwh * share * factor,
-                              grid_connectable=share > 0)
-            peak_kw, p_ac_kw = peak_kw * share, p_ac_kw * share
-            energy_kwh = energy_kwh * share * factor
-        values.update(connection)
-        for case in CASES:
-            if not structure or not peak_kw > 0:
-                continue
-            suffix = "" if case == "central" else f"_{case}"
-            capex, opex, one_off, replacement = _building_costs(
-                peak_kw, p_ac_kw, structure, klass, catalogue, economics, case,
-                connection.get(f"connection_eur{suffix}", 0.0))
-            flows = project_cashflows(
-                peak_kwp=peak_kw, energy_mwh=energy_kwh / 1000.0,
-                capex_eur=capex["capex_eur"], opex_eur_year=opex["opex_eur_year"],
-                agri_delta_eur_year=0.0, economics=economics, one_off_eur=one_off)
-            if case == "central":
-                values.update(capex)
-                values.update(opex)
-                values["capex_eur_wp"] = capex["capex_eur"] / (peak_kw * 1000.0)
-                values["inverter_replacement_eur"] = replacement
-                values["lcoe_eur_mwh"] = flows["lcoe_eur_mwh"]
-            else:
-                values[f"capex_eur_{case}"] = capex["capex_eur"]
-                values[f"lcoe_eur_mwh_{case}"] = flows["lcoe_eur_mwh"]
+        if connector is None or building not in sites or not peak_kw > 0:
+            values.update(_building_values(peak_kw, p_ac_kw, energy_kwh, structure, klass,
+                                           catalogue, economics))
+            rows.append(values)
+            continue
+        # Connected at full power and, above low voltage, capped at the
+        # level below: the cheaper energy is kept.
+        options = []
+        capped = connector.export_cap_kw(p_ac_kw, site="building") is not None
+        if grid_sizing in ("best", "max_production") or not capped:
+            options.append(connector.connect(sites[building], p_ac_kw, site="building",
+                                             key=building))
+        if grid_sizing in ("best", "export_cap") and capped:
+            options.append(connector.connect(sites[building], p_ac_kw, site="building",
+                                             key=building, export_cap=True))
+        results = [_building_values(peak_kw, p_ac_kw, energy_kwh, structure, klass, catalogue,
+                                    economics, choice=choice,
+                                    loss_mv_line=float(row.get("loss_mv_line", np.nan)),
+                                    loss_transformer=float(row.get("loss_transformer", np.nan)))
+                   for choice in options]
+        lcoes = [r.get("lcoe_eur_mwh", np.nan) for r in results]
+        chosen = int(np.argmin([v if np.isfinite(v) else np.inf for v in lcoes]))
+        values.update(results[chosen])
+        if len(results) > 1:
+            for result, choice in zip(results, options):
+                values[f"lcoe_eur_mwh_{choice['grid_sizing']}"] = result.get("lcoe_eur_mwh",
+                                                                              np.nan)
         rows.append(values)
 
     values = pd.DataFrame(rows)

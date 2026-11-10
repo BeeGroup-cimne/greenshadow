@@ -61,9 +61,23 @@ The distance is from the site (a parcel's outline, a building's modules) to the 
 - `independent`: every scenario sees each node's whole published room, as a capacity map does. This is what the scenario table holds.
 - `sequential` (the pipeline's default, `grid_capacity_mode`): the parcels' best scenarios claim capacity in order of the ranking criterion (best NPV first). Each one takes its connected power off its node (`allocate_sequential`). With `least_cost`, a site whose cheapest node is full moves to the next cheapest with room; with the other methods it keeps its node and is cut to what is left. Each is then valued again: the `seq_*` columns of `parcel_pv_best`. No node ever takes more than it publishes. This answers "how much really fits here?".
 
+- `unconstrained`: capacity limits nothing; every plant connects whole to its cheapest candidate, still flagged `grid_capacity_exceeded` where its node publishes less. The parcels' best then show what the area would take if the grid had room.
+
+**Demand per node.** `connection_demand` totals, for each node, what the parcels' best ask of it (`requested_mw`) against what it publishes (`available_mw`): `unmet_mw` is the gap. Run unconstrained, it points at the substations where new capacity would be taken up. It is written as the `connection_demand` layer of `parcel_pv.gpkg` (`parcels_gdf.attrs["connection_demand"]`).
+
 Neither mode makes a site "connectable". The capacity is that published on `capacity_date`, it is indicative, and the CNMC says its map is not binding.
 
-## 5. Line loss
+## 5. Grid sizing: export cap or maximum production
+
+A plant above a level's limit has two ways to connect (`grid_sizing`):
+
+- `max_production`: at full power, at its own level: a 150 kW AC roof builds a step-up substation and a medium-voltage line.
+- `export_cap`: it keeps its modules but caps its inverters and export at the limit of the level below (100 kW for a medium-voltage plant, `mv_max_kw` for a high-voltage one) and connects there. The energy above the cap is lost: `export_kept` is the share delivered, read off the site's hourly AC profile (`export_kept_<percent>` columns of the site factors, on the fixed South 30° class; a Lleida 2023 curve without weather). A plant at 1.5 times the cap keeps about 85 % of its energy, at twice the cap about 71 %.
+- `best` (the default): the planners value both and keep the better one - parcels by the ranking criterion, roofs by LCOE - reporting both (`npv_eur_max_production`, `npv_eur_export_cap`; `lcoe_eur_mwh_max_production`, `lcoe_eur_mwh_export_cap`).
+
+The cap is a real limit today. Maximum production is what the site would deliver if the grid had room for it, which is the question the `unconstrained` mode asks (§4).
+
+## 6. Line loss
 
 `line_loss(level, p_ac_kw, length_m, rules)` is the Joule loss of the connection line ([pv_losses.md](pv_losses.md) §3), on a three-phase aluminium conductor:
 
@@ -78,7 +92,7 @@ Neither mode makes a site "connectable". The capacity is that published on `capa
 - With the loss chain on, it replaces the catalogue's constant medium-voltage line loss (0.3 %) and adds one to low-voltage plants: `loss_grid_line`, and `loss_mv_line` for medium voltage.
 - With the deprecated `performance_ratio` the energy is not touched.
 
-## 6. Roofs and parcels
+## 7. Roofs and parcels
 
 **Parcels.** `plan_parcel_pv_scenarios(grid=..., grid_assignment=..., grid_capacity_mode=..., grid_options=...)` connects every scenario of every parcel:
 - The connection columns (`CONNECTION_COLUMNS`) are added to `parcel_pv_scenarios.csv`.
@@ -94,7 +108,7 @@ Neither mode makes a site "connectable". The capacity is that published on `capa
 
 **Pipeline.** `PipelineConfig.grid_assignment` (`least_cost`) and `grid_capacity_mode` (`sequential`), with `--grid-assignment` and `--grid-capacity-mode` in the Catalonia CLI. The grid stage also writes `grid/voronoi_cells.gpkg`.
 
-## 7. Alpicat (November 2026)
+## 8. Alpicat (November 2026)
 
 Parcels with the loss chain on the 2023 weather, `least_cost`, sequential, grid of [grid_data.md](grid_data.md) §4. Without the grid, for comparison: the same run with `grid=None`.
 
@@ -116,6 +130,17 @@ Parcels with the loss chain on the 2023 weather, `least_cost`, sequential, grid 
 - Small parcels win with low-voltage layouts: the median parcel whose best is LV has 0.44 ha, the median MV one 1.95 ha.
 - In the sequential mode Lleida Est's 16.44 MW go to the three parcels of highest NPV: two whole (8.0 and 7.8 MWp) and one at 53 %. Every other medium-voltage best is left at a full node and is not built.
 
+**Grid sizing and unconstrained** (same parcels):
+
+| | Max production only | `grid_sizing="best"` | Unconstrained, `best` |
+|---|---|---|---|
+| Parcels whose best has NPV > 0 | 291 | 424 | 491 |
+| Their peak power, MWp | 161 | 207 | 412 |
+| Sequential: parcels / MWp | 272 / 49 | 403 / 76 | - |
+
+- With `best`, 488 parcels' best is export-capped at 100 kW (median 163 kWp, keeping 93 % of their energy).
+- Unconstrained, the parcels' best ask Segrià's 25 kV busbar for 199 MW, Raimat's for 82 MW and Lleida's for 27 MW. All three publish 0 MW: that is where new capacity would be taken up.
+
 **Roofs** (the F2 roof plan, 1,338 buildings, `best`):
 
 | Level | Buildings | MWp | Median connection | Median LCOE without → with grid, €/MWh |
@@ -124,16 +149,17 @@ Parcels with the loss chain on the 2023 weather, `least_cost`, sequential, grid 
 | `LV` | 545 | 21.1 | 4,300 € (assumed 30 m) | 57.9 → 67.1 |
 | `MV` | 87 | 27.3 | 1.68 M€ (buried, to Lleida Est) | 47.8 → 559 |
 
-The 87 roofs above 100 kW AC pay a buried 25 kV line of about 13 km. A real one would limit its export to 100 kW or self-consume, which the tree does not model (§8).
+With `grid_sizing="max_production"`, the 87 roofs above 100 kW AC pay a buried 25 kV line of about 13 km. A real one would limit its export to 100 kW or self-consume, which the max-production tree alone does not model; with `grid_sizing="best"` they do (below).
 
-## 8. Limitations
+## 9. Limitations
 
 - **Distances are straight lines** times a routing factor, not routes along roads or field edges.
 - **Taps are approximate.**
   - A tap's feeder is the substation its OSM network reaches, so the network must be mapped from end to end.
   - Around Alpicat OSM has almost no medium-voltage line, so taps rarely appear.
 - **Low-voltage capacity is never published**, and secondary substations are sparse in OSM, so low-voltage plants are flagged `grid_capacity_unknown`.
-- **No sizing to the grid.** A plant is not resized to stay under a level's limit (export limitation at 100 kW, a smaller layout at a node's room), so a roof of 150 kW AC pays a medium-voltage line. A parcel only has its full-parcel layouts to choose from; aggregating parcels behind one connection (plan §6.4) is phase F6.
+- **Sizing to the grid** is an export cap at the level below, or the plant cut to its node's room; a smaller layout is not tried. A parcel only has its full-parcel layouts to choose from; aggregating parcels behind one connection (plan §6.4) is phase F6.
+- **The export curve** is the fixed South 30° class's for every plant; trackers and East-West tents have flatter profiles and lose a little less. Roofs use the fallback curve.
 - **A plant cut to its node's room keeps its level and line**, sized for the whole layout. A 2 MW plant cut to 50 kW still pays a step-up substation.
 - **The sequential mode** covers the parcels' best scenarios, not the roofs. It claims capacity in order of merit, which is one order among many, and it does not model a connection's effect on neighbouring nodes.
 - **Costs are estimates** to calibrate with distributors' budgets. The access guarantee (40 €/kW) is a deposit returned on connection and is not costed.
