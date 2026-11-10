@@ -213,17 +213,23 @@ def _diffuse_view(x, segments, pitch, tau, z_eval):
     return (tau ** crossings) @ weight
 
 
-def ground_light(section, pitch, sun, *, tau=0.0, months=None, z_eval=0.0, n_strips=N_STRIPS):
+def ground_light(section, pitch, sun, *, tau=0.0, months=None, z_eval=0.0, n_strips=N_STRIPS,
+                 theta=None):
     """
     The reduction of light on each strip across one pitch against the open
     field, over the hours of ``sun`` (``hourly_sun``) in ``months`` (all
-    year when None), with modules letting ``tau`` through.
+    year when None), with modules letting ``tau`` through. ``theta`` (one
+    rotation per row of ``sun``, radians) overrides a tracker's own - the
+    agricultural-priority policy of ``agri_priority_rotation``.
 
     Returns ``(u, reduction)``: the strips' centres (the row on ``u = 0``)
     and ``1 - light / open-field light`` on each.
     """
     if months is not None:
-        sun = sun[sun["month"].isin(list(months))]
+        keep = sun["month"].isin(list(months)).to_numpy()
+        sun = sun[keep]
+        if theta is not None:
+            theta = np.asarray(theta)[keep]
     x = (np.arange(n_strips) + 0.5) / n_strips * pitch - pitch / 2.0
     if not len(sun):
         return x, np.zeros(n_strips)
@@ -235,7 +241,7 @@ def ground_light(section, pitch, sun, *, tau=0.0, months=None, z_eval=0.0, n_str
     sky = sun["dhi"].to_numpy()
 
     if section.tracker:
-        theta = tracker_rotation(section, s_u, s_z)
+        theta = tracker_rotation(section, s_u, s_z) if theta is None else np.asarray(theta)
         segments = _tracker_segments(section, theta)[:, None, :]
         direct = (tau ** _crossings(x, segments, slope, pitch, z_eval)) @ beam
         step = np.radians(_TRACKER_DIFFUSE_STEP_DEG)
@@ -253,6 +259,55 @@ def ground_light(section, pitch, sun, *, tau=0.0, months=None, z_eval=0.0, n_str
 
     open_field = beam.sum() + sky.sum()
     return x, 1.0 - (direct + diffuse) / open_field
+
+
+def _sun_cross(section, sun):
+    altitude = np.radians(sun["altitude_deg"].to_numpy())
+    across = np.radians(sun["azimuth_deg"].to_numpy() - (section.row_azimuth_deg + 90.0))
+    return np.cos(altitude) * np.cos(across), np.sin(altitude)
+
+
+def agri_priority_rotation(section, sun, *, months, fraction):
+    """
+    A tracker's rotation per hour of ``sun`` under the agricultural-priority
+    policy (plan §7.4): it tracks the sun (backtracking), except in
+    ``fraction`` of the daylight hours of the crop's ``months`` - those with
+    the most beam on the ground, when the crop gains most - when it turns
+    edge-on to the sun, as far as its rotation limit lets it, to let the
+    light through.
+    """
+    s_u, s_z = _sun_cross(section, sun)
+    theta = tracker_rotation(section, s_u, s_z)
+    if not fraction > 0:
+        return theta
+    chosen = np.flatnonzero(sun["month"].isin(list(months)).to_numpy()) if months \
+        else np.arange(len(sun))
+    beam = sun["dni"].to_numpy()[chosen] * s_z[chosen]
+    agri = chosen[np.argsort(-beam, kind="stable")][:int(round(fraction * len(chosen)))]
+    true = np.arctan2(s_u[agri], s_z[agri])
+    edge = true - np.where(true >= 0, 1.0, -1.0) * np.pi / 2.0
+    limit = np.radians(section.max_rotation_deg)
+    theta[agri] = np.clip(edge, -limit, limit)
+    return theta
+
+
+def tracker_energy_factor(section, sun, theta):
+    """
+    The share of a tracker's plane-of-array irradiation it keeps turning to
+    ``theta`` instead of tracking: beam on the panel by the angle between its
+    normal and the sun in the cross section, isotropic sky by its tilt.
+    """
+    s_u, s_z = _sun_cross(section, sun)
+    sun_angle = np.arctan2(s_u, s_z)
+    norm = np.hypot(s_u, s_z)
+    dni, dhi = sun["dni"].to_numpy(), sun["dhi"].to_numpy()
+
+    def poa(rotation):
+        beam = dni * norm * np.clip(np.cos(rotation - sun_angle), 0.0, None)
+        return float((beam + dhi * (1.0 + np.cos(rotation)) / 2.0).sum())
+
+    tracking = poa(tracker_rotation(section, s_u, s_z))
+    return poa(np.asarray(theta)) / tracking if tracking > 0 else 1.0
 
 
 def cropped_strips(u, pitch, *, footprint=0.0, buffer=0.0, band=None):

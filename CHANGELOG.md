@@ -58,6 +58,19 @@ detail.
   `site_loss_factors_{roofs,parcels}.csv`.
 
 ### Added
+- **Semi-transparent modules, low overhead and agricultural-priority
+  tracking** (phase F5, [docs/crop_light.md](docs/crop_light.md) §7): new
+  systems `apv_overhead_st` and `apv_rows_overhead_st` (30 % transmittance;
+  efficiency × 0.7, light through to the crop), `apv_overhead_low` (2.75 m,
+  `structure_overhead_low`) and `apv_overhead_tracking` (5 m N-S tracker
+  that turns edge-on to the sun in the least share of the crop's hours that
+  keeps the 40 % rule, by bisection; `agri_mode_share`, energy factor from
+  `crop_light.tracker_energy_factor`). `MountingSystem.agri_priority_tracking`,
+  `traced_only` (not laid out with `agronomy="legacy"`: the legacy settings
+  still reproduce F2). Per-system module efficiency (`efficiency_scale`).
+  Alpicat: 1,432 new scenarios; semi-transparent tables over 185 orchards
+  become the best that keeps the farm (light lost 0.39 instead of 0.55);
+  none of the new systems has a positive NPV at 40 EUR/MWh.
 - **Parcels from any region; Portugal** (`greenshadow.parcel_sources`,
   [docs/parcel_sources.md](docs/parcel_sources.md)): a fiboa-aligned parcel
   schema (`PARCEL_COLUMNS`) filled by a `CropSourceAdapter` per source -

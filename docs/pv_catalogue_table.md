@@ -57,6 +57,10 @@ The performance ratio is that of the loss chain ([pv_losses.md](pv_losses.md)) w
 | `apv_vertical_bifacial` Agrivoltaics, vertical bifacial fences | topcon_bifacial | 0.8 | 1000 | 0.382 | 0.505 | 0.656 | 11.6 | 0.819 | cereal, forage |
 | `apv_rows_overhead` Overhead agrivoltaics over the existing crop rows | topcon_bifacial | 4.5 | 1000 | 0.709 | 0.992 | 1.302 | 13.3 | 0.819 | existing plantation |
 | `apv_rows_alley` Agrivoltaics in the alleys of the existing crop rows | topcon_mono | 0.8 | 1000 | 0.342 | 0.449 | 0.584 | 11.4 | 0.823 | existing plantation |
+| `apv_overhead_st` Elevated agrivoltaics, semi-transparent modules | semi_transparent_30 | 4.5 | 1000 | 0.863 | 1.267 | 1.784 | 14.3 | 0.819 | – |
+| `apv_overhead_low` Low elevated agrivoltaics (2.75 m) over low permanent crops | topcon_bifacial | 2.8 | 1000 | 0.515 | 0.707 | 0.899 | 12.3 | 0.819 | – |
+| `apv_overhead_tracking` Elevated single-axis tracker with agricultural priority | topcon_bifacial | 5.0 | 1000 | 0.791 | 1.096 | 1.461 | 16.3 | 0.815 | – |
+| `apv_rows_overhead_st` Semi-transparent overhead agrivoltaics over the existing crop rows | semi_transparent_30 | 4.5 | 1000 | 0.863 | 1.267 | 1.784 | 14.3 | 0.819 | existing plantation |
 
 ### Capital cost by item, central, €/Wp
 
@@ -69,3 +73,7 @@ The performance ratio is that of the loss chain ([pv_losses.md](pv_losses.md)) w
 | `apv_vertical_bifacial` | 0.138 | 0.020 | 0.130 | 0.040 | 0.150 | 0.000 | 0.020 | 0.007 |
 | `apv_rows_overhead` | 0.138 | 0.020 | 0.450 | 0.040 | 0.300 | 0.000 | 0.037 | 0.007 |
 | `apv_rows_alley` | 0.149 | 0.020 | 0.065 | 0.040 | 0.150 | 0.000 | 0.018 | 0.007 |
+| `apv_overhead_st` | 0.402 | 0.020 | 0.450 | 0.040 | 0.300 | 0.000 | 0.047 | 0.007 |
+| `apv_overhead_low` | 0.138 | 0.020 | 0.175 | 0.040 | 0.300 | 0.000 | 0.027 | 0.007 |
+| `apv_overhead_tracking` | 0.138 | 0.020 | 0.550 | 0.040 | 0.300 | 0.000 | 0.041 | 0.007 |
+| `apv_rows_overhead_st` | 0.402 | 0.020 | 0.450 | 0.040 | 0.300 | 0.000 | 0.047 | 0.007 |

@@ -1,10 +1,10 @@
 # Plan: catálogo de sistemas FV, pérdidas, costes, conexión a red y selección agrivoltaica con límite de pérdida de cosecha
 
 **Estado:** revisión 4 (2026-11-09). **F0, F1, F2 y F3a hechas (2026-11-09);
-F3b, F4 y F4b hechas (2026-11-10)**; F5–F7 pendientes. F1 documentada en
+F3b, F4, F4b y F5 hechas (2026-11-10)**; F6–F7 pendientes. F1 documentada en
 `docs/pv_losses.md`; F2 en `docs/parcel_pv.md` §5, `docs/rooftop_pv.md` §5 y
 `docs/pv_catalogue_table.md` (generada); F3a en `docs/grid_data.md`; F3b en
-`docs/grid_connection.md`; F4 en `docs/crop_light.md`; F4b en `docs/parcel_sources.md`. Actualizar el *Estado* al cerrar cada fase, como en
+`docs/grid_connection.md`; F4 en `docs/crop_light.md`; F4b en `docs/parcel_sources.md`; F5 en `docs/crop_light.md` §7. Actualizar el *Estado* al cerrar cada fase, como en
 `docs/pv_tracking_irradiance_plan.md`.
 
 **Desviaciones respecto al plan (F0):**
@@ -104,6 +104,30 @@ F3b, F4 y F4b hechas (2026-11-10)**; F5–F7 pendientes. F1 documentada en
   energía +2–5 % frente a 0.80; el mejor escenario por VAN cambia en el 4.5 %
   de las parcelas. Con `performance_ratio=0.80`, tejados y parcelas idénticos
   a la versión anterior (test 6).
+
+**Desviaciones respecto al plan (F5):**
+
+* Sistemas nuevos: `apv_overhead_st`, `apv_overhead_low`,
+  `apv_overhead_tracking` y además `apv_rows_overhead_st` (semitransparente
+  sobre las filas existentes: el caso de los frutales de Alpicat con malla
+  antigranizo). Módulo semitransparente 30 % (`semi_transparent_30`). Todos
+  `traced_only`: con `agronomy="legacy"` no se trazan, y los ajustes antiguos
+  siguen reproduciendo F2.
+* No se añaden `thermal_u` ni `dc_ac_ratio` por sistema (vienen del
+  `LossModel` común, como en F2). La eficiencia por sistema es la de su
+  tecnología sobre la del módulo de referencia (`efficiency_scale`): 0.7 para
+  el semitransparente.
+* Política de prioridad agrícola: las horas en modo agrícola son las de más
+  directa sobre el suelo dentro del calendario del cultivo; el seguidor se
+  pone de canto (limitado a ±60°). Bisección (10 pasos) sobre la fracción
+  hasta que `R_pesimista ≥ 0.60` con la fracción edificable de la parcela.
+  La pérdida de energía sale de un modelo POA sencillo con la meteo horaria
+  (directa por el ángulo en la sección, difusa por la inclinación), no del
+  basis de seguimiento.
+* Resultados en Alpicat: 1,432 escenarios nuevos; el semitransparente sobre
+  filas pasa a ser el mejor factible en 185 parcelas (luz perdida 0.39 frente
+  a 0.55); el seguidor cumple la regla siguiendo al sol en 515 de 534
+  escenarios; ninguno de los sistemas nuevos tiene VAN > 0 a 40 €/MWh.
 
 **Desviaciones respecto al plan (F4b):**
 

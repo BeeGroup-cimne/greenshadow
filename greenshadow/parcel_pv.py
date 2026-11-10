@@ -210,6 +210,13 @@ class MountingSystem:
     station and the agronomic reports. O&M is ``om_cost_key`` - by default
     the trackers' or the ground's - less the weeding an agrivoltaic plant
     does not need.
+
+    A single-axis system with ``agri_priority_tracking`` turns edge-on to the
+    sun in part of the crop's hours - the least that keeps the 40 % rule -
+    and tracks it otherwise (plan §7.4). ``module_tech`` sets the module's
+    efficiency (a semi-transparent one gives up the light it lets through)
+    and its transmittance to the crop. ``traced_only`` systems need the
+    traced agronomy and are not laid out with ``agronomy="legacy"``.
     """
 
     key: str
@@ -240,6 +247,8 @@ class MountingSystem:
     om_cost_key: str = None
     inverter_class: str = None
     fenced: bool = None
+    agri_priority_tracking: bool = False
+    traced_only: bool = False
 
     def cost_items(self, catalogue):
         """
@@ -512,6 +521,84 @@ DEFAULT_SYSTEMS = (
         layout="rows_alley",
         row_steps=(1,),
         structure_cost_key="structure_ground_fixed",
+    ),
+    # Phase F5 (plan §2.4). Semi-transparent modules over fruit and berries
+    # take the place of the hail net and let 30 % of the light through
+    # between their cells; the low overhead structure is the Italian
+    # guidelines' one for low permanent crops (130-220 EUR/kW against
+    # 320-600); the overhead tracker is the IRTA Mollerussa pilot's type,
+    # moving panels over the crop that turn edge-on when it needs the light.
+    MountingSystem(
+        key="apv_overhead_st",
+        kind="agrivoltaic",
+        label="Elevated agrivoltaics, semi-transparent modules",
+        tilt_south_deg=20.0,
+        tilt_east_west_deg=10.0,
+        modules_across=1,
+        clearance_m=4.5,
+        capex_eur_wp=1.25,
+        opex_eur_kwp_year=15.0,
+        bifacial_gain=0.05,
+        under_panel_cropped=True,
+        land_loss_frac=0.02,
+        structure_cost_key="structure_overhead_high",
+        module_tech="semi_transparent_30",
+        traced_only=True,
+    ),
+    MountingSystem(
+        key="apv_overhead_low",
+        kind="agrivoltaic",
+        label="Low elevated agrivoltaics (2.75 m) over low permanent crops",
+        tilt_south_deg=20.0,
+        tilt_east_west_deg=10.0,
+        modules_across=1,
+        clearance_m=2.75,
+        capex_eur_wp=0.75,
+        opex_eur_kwp_year=14.0,
+        bifacial_gain=0.05,
+        under_panel_cropped=True,
+        land_loss_frac=0.02,
+        structure_cost_key="structure_overhead_low",
+        module_tech="topcon_bifacial",
+        traced_only=True,
+    ),
+    MountingSystem(
+        key="apv_overhead_tracking",
+        kind="agrivoltaic",
+        label="Elevated single-axis tracker with agricultural priority",
+        tilt_south_deg=0.0,
+        tilt_east_west_deg=0.0,
+        modules_across=1,
+        clearance_m=5.0,
+        capex_eur_wp=1.10,
+        opex_eur_kwp_year=16.0,
+        bifacial_gain=0.05,
+        under_panel_cropped=True,
+        land_loss_frac=0.02,
+        mounting="single_axis",
+        structure_cost_key="structure_overhead_tracking",
+        module_tech="topcon_bifacial",
+        agri_priority_tracking=True,
+        traced_only=True,
+    ),
+    MountingSystem(
+        key="apv_rows_overhead_st",
+        kind="agrivoltaic",
+        label="Semi-transparent overhead agrivoltaics over the existing crop rows",
+        tilt_south_deg=20.0,
+        tilt_east_west_deg=10.0,
+        modules_across=1,
+        clearance_m=4.5,
+        capex_eur_wp=1.25,
+        opex_eur_kwp_year=15.0,
+        bifacial_gain=0.05,
+        under_panel_cropped=True,
+        land_loss_frac=0.02,
+        layout="rows_overhead",
+        row_steps=(1,),
+        structure_cost_key="structure_overhead_high",
+        module_tech="semi_transparent_30",
+        traced_only=True,
     ),
 )
 
@@ -1244,6 +1331,22 @@ def _declared_crop(parcel, crop_catalogue):
         purity=float(purity) if purity is not None else None)
 
 
+def _efficiency_scale(catalogue):
+    """
+    ``module_tech -> efficiency over the reference module's``: what a
+    system's modules make against the planner's ``module_efficiency``
+    (opaque TOPCon); a semi-transparent module gives up the light it lets
+    through.
+    """
+    catalogue = catalogue if catalogue is not None else load_catalogue()
+    techs = catalogue.module_technologies
+    reference = techs["topcon_mono"].efficiency.central
+
+    def scale(tech):
+        return techs[tech].efficiency.central / reference if tech in techs else 1.0
+    return scale
+
+
 def _section(system, cross, direction, pitch):
     """The row's cross section for the light tracer, or None (dual-axis trackers)."""
     row_azimuth = 0.0 if direction == "NS" else 90.0
@@ -1262,7 +1365,7 @@ def _section(system, cross, direction, pitch):
     return None
 
 
-def _traced(system, crop, section, pitch, config, *, z_eval, mask):
+def _traced(system, crop, section, pitch, config, *, z_eval, mask, theta=None, policy=None):
     """
     The crop columns of a layout from the light tracer: ``mask`` takes the
     strips' centres and gives the cropped ones. Traced profiles are cached
@@ -1274,10 +1377,11 @@ def _traced(system, crop, section, pitch, config, *, z_eval, mask):
     # A second crop of the year is traced over its own months; the
     # parcel's yield is the mean of the two.
     for profile in (crop, crop.secondary) if crop.secondary is not None else (crop,):
-        key = (section, round(float(pitch), 3), profile.months, tau, z_eval)
+        key = (section, round(float(pitch), 3), profile.months, tau, z_eval, policy)
         if key not in cache:
             cache[key] = crop_light.ground_light(section, pitch, config["sun_hours"], tau=tau,
-                                                 months=profile.months, z_eval=z_eval)
+                                                 months=profile.months, z_eval=z_eval,
+                                                 theta=theta)
         u, reduction = cache[key]
         cropped = mask(u)
         mean, p10 = crop_light.light_summary(reduction, cropped)
@@ -1322,10 +1426,66 @@ def _crop_effect_for(system, crop, cross, pitch, direction, config):
             1.0 - slope * max(0.0, reduction - threshold), 0.0, 1.0))
         return out
     footprint = 0.0 if system.under_panel_cropped else cross["plan"]
-    out.update(_traced(system, crop, section, pitch, config, z_eval=crop.eval_height_m,
+
+    def trace(theta=None, policy=None):
+        return _traced(system, crop, section, pitch, config, z_eval=crop.eval_height_m,
                        mask=lambda u: crop_light.cropped_strips(
-                           u, pitch, footprint=footprint, buffer=system.crop_buffer_m)))
+                           u, pitch, footprint=footprint, buffer=system.crop_buffer_m),
+                       theta=theta, policy=policy)
+
+    if system.agri_priority_tracking and section.tracker:
+        out.update(_agri_priority(system, crop, section, pitch, config, area, trace))
+    else:
+        out.update(trace())
     return out
+
+
+#: Bisection steps on the share of the crop's hours in agricultural mode.
+_AGRI_PRIORITY_STEPS = 10
+
+
+def _agri_priority(system, crop, section, pitch, config, area, trace):
+    """
+    The agricultural-priority policy of a tracker over a crop (plan §7.4):
+    the least share of the crop's daylight hours turned edge-on that keeps
+    the pessimistic production of the whole parcel at the 40 % rule's limit,
+    found by bisection - none when tracking already keeps it, all of them
+    when even that does not. Returns the crop columns with
+    ``agri_mode_share`` and, privately, the energy factor the policy costs.
+    """
+    limit = config.get("min_relative_production", 0.60)
+    built = config.get("built_share", 1.0)
+    # R_low = 1 - built (1 - area y_low) >= limit
+    needed = (1.0 - (1.0 - limit) / built) / area if built > 0 and area > 0 else 0.0
+    months = tuple(sorted(set(crop.months or ()) | set(
+        (crop.secondary.months or ()) if crop.secondary is not None else ())))
+    sun = config["sun_hours"]
+    cache = config["light_cache"]
+    key = ("agri_priority", section, round(float(pitch), 3), crop.key, round(needed, 3))
+    if key not in cache:
+        def at(fraction):
+            theta = crop_light.agri_priority_rotation(section, sun, months=months,
+                                                      fraction=fraction)
+            return theta, trace(theta, ("agri", round(fraction, 4)))
+
+        theta, effect = at(0.0)
+        fraction = 0.0
+        if effect["relative_crop_yield_low"] < needed:
+            low, high = 0.0, 1.0
+            theta, effect = at(high)
+            fraction = high
+            if effect["relative_crop_yield_low"] >= needed:
+                for _ in range(_AGRI_PRIORITY_STEPS):
+                    middle = 0.5 * (low + high)
+                    theta_m, effect_m = at(middle)
+                    if effect_m["relative_crop_yield_low"] >= needed:
+                        high, theta, effect, fraction = middle, theta_m, effect_m, middle
+                    else:
+                        low = middle
+        cache[key] = (fraction, dict(effect),
+                      crop_light.tracker_energy_factor(section, sun, theta))
+    fraction, effect, energy = cache[key]
+    return {**effect, "agri_mode_share": fraction, "_energy_factor": energy}
 
 
 def _irr(cashflows):
@@ -1578,6 +1738,7 @@ def _evaluate_parcel(geometry, *, basis_src, scenarios, module, config):
                     ]
 
                 chain = _chain(system, cross["faces"], tilt, config)
+                scale = config["efficiency_scale"](system.module_tech)
                 tables = []
                 for where, count, means in placed:
                     if count == 0 or not np.all(np.isfinite(means[:5])):
@@ -1586,19 +1747,20 @@ def _evaluate_parcel(geometry, *, basis_src, scenarios, module, config):
                     if not np.isfinite(poa):
                         continue
                     energy = (count * module_area * poa
-                              * config["module_efficiency"]
+                              * config["module_efficiency"] * scale
                               * chain["plant_factor"]
                               * (1.0 + system.bifacial_gain))
                     tables.append((where, count, poa, energy))
 
                 n_modules = sum(count for _, count, _, _ in tables)
                 grid, losses = _plant_losses(
-                    [chain], [1.0], n_modules, module_kw, config)
+                    [chain], [1.0], n_modules, module_kw * scale, config)
                 tables = [(where, count, poa, energy * grid)
                           for where, count, poa, energy in tables]
 
                 layouts[key] = {
                     "tables": tables,
+                    "module_kw": module_kw * scale,
                     "factors": factors,
                     "cross": cross,
                     "losses": losses,
@@ -1615,6 +1777,7 @@ def _evaluate_parcel(geometry, *, basis_src, scenarios, module, config):
                 continue
 
             effect = _crop_effect_for(system, crop, cross, spacing, direction, config)
+            tracking = effect.pop("_energy_factor", 1.0)
 
             if direction == "points":
                 dx, dy = cross["spacing"]
@@ -1644,8 +1807,8 @@ def _evaluate_parcel(geometry, *, basis_src, scenarios, module, config):
                 "n_trackers": len(layout["tables"]) if direction == "points" else 0,
                 "row_length_m": layout["row_length_m"],
                 "n_modules": layout["n_modules"],
-                "peak_kwp": layout["n_modules"] * module_kw,
-                "energy_mwh": layout["energy_kwh"] / 1000.0,
+                "peak_kwp": layout["n_modules"] * layout["module_kw"],
+                "energy_mwh": layout["energy_kwh"] * tracking / 1000.0,
                 "ground_cover_ratio": cover,
                 "mounting": system.mounting,
                 "row_shading_factor": layout["factors"].get(
@@ -1663,7 +1826,9 @@ def _evaluate_parcel(geometry, *, basis_src, scenarios, module, config):
             out_layouts[scenario] = {
                 "shape": "points" if direction == "points" else "grid",
                 "direction": direction,
-                "tables": layout["tables"],
+                "module_kw": layout["module_kw"],
+                "tables": [table[:3] + (table[3] * tracking,) + table[4:]
+                           for table in layout["tables"]],
                 "cross": cross,
                 "pitch_m": float(spacing),
                 "transform": transform,
@@ -1718,7 +1883,7 @@ def _layout_tables(layout, module_kw):
             "table_index": number,
             "table_config": config,
             "n_modules": int(count),
-            "peak_kw": count * module_kw,
+            "peak_kw": count * layout.get("module_kw", module_kw),
             "length_m": length,
             "width_m": float(plan),
             "tilt_deg": float(tilt),
@@ -1968,6 +2133,7 @@ def _evaluate_existing_rows(geometry, parcel_rows, *, use, basis_src,
         if src is None:
             continue
 
+        system_kw = module_kw * config["efficiency_scale"](system.module_tech)
         for step in system.row_steps:
             tables, chains = [], []
             covers, weights, fitted = [], [], []
@@ -2071,6 +2237,7 @@ def _evaluate_existing_rows(geometry, parcel_rows, *, use, basis_src,
                     chain = _chain(system, fit["faces"], fit["tilt"], config)
                     energy = (count * module.area_m2 * poa
                               * config["module_efficiency"]
+                              * config["efficiency_scale"](system.module_tech)
                               * chain["plant_factor"]
                               * (1.0 + system.bifacial_gain))
                     chains.append(chain)
@@ -2091,7 +2258,7 @@ def _evaluate_existing_rows(geometry, parcel_rows, *, use, basis_src,
                 continue
 
             grid, losses = _plant_losses(
-                chains, [table[3] for table in tables], n_modules, module_kw, config)
+                chains, [table[3] for table in tables], n_modules, system_kw, config)
             tables = [table[:3] + (table[3] * grid,) + table[4:] for table in tables]
             energy_kwh = sum(table[3] for table in tables)
             cover = float(np.average(covers, weights=weights))
@@ -2148,7 +2315,7 @@ def _evaluate_existing_rows(geometry, parcel_rows, *, use, basis_src,
                 "n_trackers": 0,
                 "row_length_m": float(sum(table[0].length for table in tables)),
                 "n_modules": n_modules,
-                "peak_kwp": n_modules * module_kw,
+                "peak_kwp": n_modules * system_kw,
                 "energy_mwh": energy_kwh / 1000.0,
                 "ground_cover_ratio": cover,
                 "mounting": system.mounting,
@@ -2167,7 +2334,7 @@ def _evaluate_existing_rows(geometry, parcel_rows, *, use, basis_src,
             })
 
             layouts[scenario] = {"shape": "lines", "direction": "rows",
-                                 "tables": tables}
+                                 "tables": tables, "module_kw": system_kw}
 
     return records, layouts
 
@@ -2556,7 +2723,7 @@ def crop_system_matrix(scenarios, crop_catalogue, systems, module, config):
     built_share = float(np.nanmedian(scenarios["buildable_area_m2"]
                                      / scenarios["parcel_area_m2"])) if len(scenarios) else 0.9
     limit = crop_catalogue.frameworks["user_40"]["min_relative_production"]
-    options = dict(config, crop_source="catalogue")
+    options = dict(config, crop_source="catalogue", built_share=built_share)
     rows = []
     for crop in crop_catalogue.crops.values():
         for system in systems:
@@ -2903,6 +3070,7 @@ def plan_parcel_pv_scenarios(
     if agronomy == "legacy":
         crops = DEFAULT_CROPS if crops is None else crops
         crop_assignment = "catalogue"
+        systems = tuple(system for system in systems if not system.traced_only)
     else:
         crop_catalogue_ = (crop_catalogue if isinstance(crop_catalogue, crop_light.CropCatalogue)
                            else crop_light.load_crop_catalogue(crop_catalogue))
@@ -2997,6 +3165,7 @@ def plan_parcel_pv_scenarios(
             "sun": sun,
             "factor_cache": {},
             "agronomy": agronomy,
+            "efficiency_scale": _efficiency_scale(catalogue),
             "crop_source": crop_assignment,
             "crop_catalogue": crop_catalogue_,
             "light_cache": {},
@@ -3033,6 +3202,10 @@ def plan_parcel_pv_scenarios(
                     declared_scenarios[declared.key] = _scenarios(systems, [declared])
                 parcel_scenarios = declared_scenarios[declared.key]
 
+            # What the agricultural-priority policy aims at: the parcel's
+            # built share, roughly (the buildable area inside the setback).
+            config["built_share"] = (geometry.buffer(-setback_m).area / geometry.area
+                                     if geometry.area > 0 else 1.0)
             records, layouts = _evaluate_parcel(
                 geometry,
                 basis_src=basis_src,

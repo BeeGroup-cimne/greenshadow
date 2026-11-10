@@ -68,7 +68,7 @@ crops:
     calendar: {default: [11, 12, 1, 2, 3, 4, 5, 6]}
     gross_margin_eur_ha: {default: 300.0}
     pitches_m: {apv_interspace: [10.0, 12.0], apv_overhead: [7.0], apv_single_axis: [10.0, 12.0],
-                apv_vertical_bifacial: [10.0, 12.0]}
+                apv_vertical_bifacial: [10.0, 12.0], apv_overhead_st: [7.0], apv_overhead_tracking: [7.0, 9.0]}
     source: laub_2022
   maize:
     label: Maize, sorghum and other summer crops
@@ -79,7 +79,7 @@ crops:
     calendar: {default: [5, 6, 7, 8, 9]}
     gross_margin_eur_ha: {default: 700.0}
     pitches_m: {apv_interspace: [10.0, 12.0], apv_overhead: [7.0], apv_single_axis: [10.0, 12.0],
-                apv_vertical_bifacial: [10.0, 12.0]}
+                apv_vertical_bifacial: [10.0, 12.0], apv_overhead_st: [7.0], apv_overhead_tracking: [7.0, 9.0]}
     source: laub_2022
   grain_legumes:
     label: Winter grain legumes and vetches (pea, faba bean, chickpea, lentil, vetch)
@@ -89,7 +89,7 @@ crops:
     calendar: {default: [11, 12, 1, 2, 3, 4, 5, 6]}
     gross_margin_eur_ha: {default: 350.0}
     pitches_m: {apv_interspace: [10.0, 12.0], apv_overhead: [7.0], apv_single_axis: [10.0, 12.0],
-                apv_vertical_bifacial: [10.0, 12.0]}
+                apv_vertical_bifacial: [10.0, 12.0], apv_overhead_st: [7.0], apv_overhead_tracking: [7.0, 9.0]}
     source: laub_2022
   forage:
     label: Alfalfa and forage grasses
@@ -99,7 +99,7 @@ crops:
     calendar: {default: [3, 4, 5, 6, 7, 8, 9, 10]}
     gross_margin_eur_ha: {default: 500.0}
     pitches_m: {apv_interspace: [8.0, 10.0], apv_overhead: [6.0, 8.0], apv_single_axis: [8.0, 10.0],
-                apv_vertical_bifacial: [8.0, 10.0]}
+                apv_vertical_bifacial: [8.0, 10.0], apv_overhead_st: [6.0, 8.0], apv_overhead_tracking: [7.0, 9.0]}
     source: laub_2022
   vegetables:
     label: Leafy vegetables
@@ -109,7 +109,7 @@ crops:
     slope: {low: 0.35, central: 0.5, high: 0.65}
     calendar: {default: [3, 4, 5, 6, 7, 8, 9, 10, 11]}
     gross_margin_eur_ha: {default: 3000.0}
-    pitches_m: {apv_interspace: [6.0, 8.0], apv_overhead: [5.0, 7.0], apv_single_axis: [8.0, 10.0]}
+    pitches_m: {apv_interspace: [6.0, 8.0], apv_overhead: [5.0, 7.0], apv_single_axis: [8.0, 10.0], apv_overhead_st: [5.0, 7.0], apv_overhead_low: [5.0, 7.0], apv_overhead_tracking: [6.0, 8.0]}
     source: laub_2022
   apple_pear:
     label: Apple and pear orchards
@@ -166,7 +166,7 @@ crops:
     calendar: {default: [4, 5, 6, 7, 8, 9]}
     gross_margin_eur_ha: {default: 1500.0}
     eval_height_m: 0.8
-    pitches_m: {apv_interspace: [7.5, 9.0]}
+    pitches_m: {apv_interspace: [7.5, 9.0], apv_overhead_low: [6.0, 8.0]}
     source: laub_2022
   berries:
     label: Berries and soft fruit
@@ -175,7 +175,7 @@ crops:
     slope: {low: 0.28, central: 0.4, high: 0.52}
     calendar: {default: [4, 5, 6, 7, 8, 9]}
     gross_margin_eur_ha: {default: 6000.0}
-    pitches_m: {apv_overhead: [5.0, 7.0]}
+    pitches_m: {apv_overhead: [5.0, 7.0], apv_overhead_st: [5.0, 7.0], apv_overhead_low: [5.0, 7.0], apv_overhead_tracking: [6.0, 8.0]}
     source: laub_2022
   grazing:
     label: Pasture grazed by sheep
@@ -196,7 +196,7 @@ crops:
     calendar: {default: [5, 6, 7, 8, 9]}
     gross_margin_eur_ha: {default: 600.0}
     pitches_m: {apv_interspace: [10.0, 12.0], apv_overhead: [7.0], apv_single_axis: [10.0, 12.0],
-                apv_vertical_bifacial: [10.0, 12.0]}
+                apv_vertical_bifacial: [10.0, 12.0], apv_overhead_st: [7.0], apv_overhead_tracking: [7.0, 9.0]}
     source: estimate
 
 # Agrivoltaic frameworks a scenario is flagged against (compliance_flags).

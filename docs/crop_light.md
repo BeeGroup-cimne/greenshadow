@@ -70,6 +70,8 @@ Dual-axis trackers are PV fields only and are not traced.
 | Sheep grazing | PS, PR, PA | 0.30 / 0.3 | all year | grazing under a field |
 | Soybean (Friuli-Venezia Giulia) | — | 0.15 / 0.6 | May–Sep | as cereal |
 
+The F5 systems (§7) are listed too: semi-transparent overhead under the field crops, vegetables and berries at the overhead pitches; low overhead under vineyards (6–8 m), vegetables and berries (5–7 m); the overhead tracker under field crops (7–9 m), vegetables and berries (6–8 m).
+
 A crop without a profile takes the default's **pessimistic** response (0.10 / 0.78) and its pitches, flagged `crop_profile_fallback`.
 
 **Yield.** The response is applied **strip by strip** and averaged over the cropped strips: `relative_crop_yield` (central) and `relative_crop_yield_low` (pessimistic). A layout that shades one strip heavily and leaves the rest is worse than its mean reduction says.
@@ -147,7 +149,23 @@ The robustness of plan §7.6 holds by construction: the best feasible scenario i
 
 It is informative: each parcel is laid out with its declared crop.
 
-## 7. Alpicat (2023)
+## 7. Semi-transparent modules and agricultural-priority tracking
+
+Phase F5 adds four systems ([parcel_pv.md](parcel_pv.md) §2). All four are laid out only with the traced agronomy.
+
+- **Semi-transparent modules** (`apv_overhead_st`, and `apv_rows_overhead_st` over an existing orchard's rows in place of its hail net). The catalogue's `semi_transparent_30` module spaces its cells to let 30 % of the light through:
+  - its efficiency is the opaque module's times 0.7, so a plant makes 30 % less per module (`efficiency_scale`), and its peak power falls with it;
+  - the tracer lets `τ = 0.30` through each panel the light crosses;
+  - the module costs 0.35 €/Wp of its own power, against 0.12 for an opaque bifacial one.
+- **Low overhead** (`apv_overhead_low`, 2.75 m): the Italian guidelines' structure for low permanent crops, at 0.175 €/Wp against 0.45 for the 4.5 m one. It is listed under vineyards, berries and vegetables.
+- **Agricultural-priority tracking** (`apv_overhead_tracking`): a horizontal N-S tracker 5 m up, over the crop, of the IRTA Mollerussa pilot's type, following the policy of plan §7.4.
+  - The tracker follows the sun, backtracking.
+  - In a share of the daylight hours of the crop's months it turns **edge-on** to the sun, as far as its ±60° limit lets it, to let the light through. Those hours are the ones with the most beam on the ground (`agri_priority_rotation`).
+  - The share is the **least that keeps the parcel's pessimistic production at the 40 % rule's limit**, found by bisection (`_agri_priority`, 10 steps). It is none where tracking already keeps the rule, and all the crop's hours where even that does not.
+  - The energy the policy gives up is the plane-of-array irradiation lost by turning away (`tracker_energy_factor`: beam by the angle to the sun in the cross section, sky by the tilt). It is applied to the scenario's energy, and `agri_mode_share` reports the share.
+  - Under a winter cereal, a quarter of its hours edge-on cuts the light lost from 0.46 to 0.33 at 18 % of the energy. All of them cut it to 0.09 at half the energy; the tracker keeps tracking outside the crop's months.
+
+## 8. Alpicat (2023)
 
 Parcels with the 2025 declarations, 2023 weather, grid connection with `least_cost`, sequential, `grid_sizing="best"`. The comparison is the same run before F4: every crop of the catalogue at its own margin, light from the cover.
 
@@ -195,10 +213,27 @@ Parcels with the 2025 declarations, 2023 weather, grid connection with `least_co
 - Single-axis trackers keep 0.61–0.70.
 - Interspace keeps 0.56–0.72, depending on the pitch the crop's machinery needs.
 
-## 8. Limitations
+**The F5 systems** (same run). They add 1,432 scenarios: semi-transparent overhead on 272 parcels, the overhead tracker on 267, semi-transparent tables over 310 existing orchards, and low overhead on 5 (Alpicat has few vegetable parcels).
+
+| System | `R_low` | Meet the rule | LCOE €/MWh | NPV, median |
+|---|---|---|---|---|
+| Overhead, opaque | 0.66 | 59 % | 86 | −388 k€ |
+| Overhead, semi-transparent | 0.76 | 88 % | 101 | −339 k€ |
+| Overhead tracker, agricultural priority | 0.72 | 100 % | 75 | −211 k€ |
+| Low overhead | 0.82 | 100 % | 70 | −114 k€ |
+| Over existing rows, opaque | 0.82 | 95 % | 103 | −769 k€ |
+| Over existing rows, semi-transparent | 0.89 | 99 % | 127 | −668 k€ |
+
+- **Semi-transparent tables over the orchards** take 0.39 of the trees' light instead of 0.55. They become the best feasible scenario on 185 parcels, 93 keeping the opaque ones.
+- **The tracker** meets the rule by tracking alone on all but 19 of its 534 scenarios. A single portrait module 5 m up at 7–9 m pitch takes 0.37 of the light, and the policy turns edge-on for at most 12 % of the crop's hours.
+- **None of the F5 systems has a positive NPV** at 40 €/MWh. The parcels with a feasible scenario of positive NPV stay at 69 (9.4 MWp).
+
+## 9. Limitations
 
 - **Infinite rows.** The light coming in along the rows near their ends, the panels' reflections, and the crop's own canopy are left out. The reduction is that of the whole solar spectrum, taken as PAR's.
 - **Response curves.** They are literature starting points with ±0.05 / ±30 % variants. Quality (fruit size and colour) is not modelled.
 - **The declared crop** is the previous campaign's (FEGA publishes one year behind), and the dominant line of each recinto. Where nothing is declared, the land use stands in (FY is stone fruit, TA cereal). The product table maps codes to 14 crops; citrus, tropical fruit, aromatic herbs and the rest fall back to the land use until they get a profile.
-- **Agricultural-priority tracking** (§7.4) and semi-transparent modules are phase F5. **Monte Carlo** `win_rate` is phase F6.
+- **Agricultural-priority tracking** chooses its hours by the beam on the ground, not by the crop's light saturation hour by hour. Its energy loss comes from a simple plane-of-array model, not from the tracking basis. The policy targets the parcel's buildable share, a little above the built one.
+- **Semi-transparent modules** are costed at an estimate (0.25–0.50 €/Wp); no hail-net saving is counted.
+- **Monte Carlo** `win_rate` is phase F6.
 - **`fv_standard`** needs the parcel's own South-facing fixed field. Without it, `fv_ratio` is NaN and `it_2022` fails.

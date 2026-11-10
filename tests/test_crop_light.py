@@ -241,3 +241,60 @@ def test_second_crop_is_traced_over_its_own_months(sun, crops):
         0.5 * (barley["relative_crop_yield"] + maize["relative_crop_yield"]))
     # The winter crop loses more light under South-tilted tables.
     assert barley["par_reduction_mean"] > maize["par_reduction_mean"]
+
+
+# ------------------------------------------------------------ F5
+
+def test_agri_priority_rotation_trades_energy_for_light(sun):
+    section = tracker_section(2.38, 5.0 + 1.19 * np.sin(np.radians(60)), 0.0, gcr=0.34)
+    months = [11, 12, 1, 2, 3, 4, 5, 6]
+    tracking = crop_light.tracker_rotation(section, *crop_light._sun_cross(section, sun))
+    assert np.allclose(crop_light.agri_priority_rotation(section, sun, months=months,
+                                                         fraction=0.0), tracking)
+    light, energy = [], []
+    for fraction in (0.0, 0.3, 0.6, 1.0):
+        theta = crop_light.agri_priority_rotation(section, sun, months=months,
+                                                  fraction=fraction)
+        _, reduction = ground_light(section, 7.0, sun, months=months, theta=theta)
+        light.append(reduction.mean())
+        energy.append(crop_light.tracker_energy_factor(section, sun, theta))
+    assert energy[0] == pytest.approx(1.0)
+    assert np.all(np.diff(light) < 0) and np.all(np.diff(energy) < 0)
+    # Outside the crop's months it keeps tracking: never below a third.
+    assert energy[-1] > 0.33
+
+
+def test_agri_priority_meets_the_rule(sun, crops):
+    from greenshadow.parcel_pv import DEFAULT_SYSTEMS, _agri_priority, _traced
+
+    system = next(s for s in DEFAULT_SYSTEMS if s.key == "apv_overhead_tracking")
+    section = tracker_section(2.38, 5.0 + 1.19 * np.sin(np.radians(60)), 0.0, gcr=0.34)
+    cereal = crops.crops["cereal"]
+    for built in (0.5, 0.9):
+        config = {"transmittance": lambda tech: 0.02, "light_cache": {}, "sun_hours": sun,
+                  "built_share": built}
+
+        def trace(theta=None, policy=None):
+            return _traced(system, cereal, section, 7.0, config, z_eval=0.0,
+                           mask=lambda u: np.ones_like(u, dtype=bool), theta=theta,
+                           policy=policy)
+
+        out = _agri_priority(system, cereal, section, 7.0, config, 0.98, trace)
+        needed = (1 - 0.4 / built) / 0.98
+        assert out["relative_crop_yield_low"] >= needed - 1e-9
+        if built == 0.5:
+            # Half the parcel built: tracking alone keeps the farm.
+            assert out["agri_mode_share"] == 0.0 and out["_energy_factor"] == 1.0
+        else:
+            assert 0.0 < out["agri_mode_share"] < 1.0 and out["_energy_factor"] < 1.0
+
+
+def test_semi_transparent_efficiency():
+    from greenshadow.parcel_pv import DEFAULT_SYSTEMS, _efficiency_scale
+
+    scale = _efficiency_scale(None)
+    assert scale("topcon_mono") == 1.0 and scale("topcon_bifacial") == 1.0
+    assert scale("semi_transparent_30") == pytest.approx(0.7)
+    new = {s.key for s in DEFAULT_SYSTEMS if s.traced_only}
+    assert new == {"apv_overhead_st", "apv_overhead_low", "apv_overhead_tracking",
+                   "apv_rows_overhead_st"}

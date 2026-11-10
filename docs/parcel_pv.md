@@ -57,13 +57,20 @@ compares all parcels.
 | `apv_vertical_bifacial` | agrivoltaic | vertical fence, 2 landscape high, bifaciality 0.75 | 0.8 m | `structure_vertical_bifacial` | bifacial | 0.75 | 13 |
 | `apv_rows_overhead` | agrivoltaic | overhead over every existing crop row | 4.5 m | `structure_overhead_high` | bifacial | 0.95 | 15 |
 | `apv_rows_alley` | agrivoltaic | tables down every existing alley | 0.8 m | `structure_ground_fixed` | mono | 0.62 | 13 |
+| `apv_overhead_st` | agrivoltaic | as `apv_overhead`, semi-transparent modules (30 % between the cells) | 4.5 m | `structure_overhead_high` | semi-transparent 30 | 1.25 | 15 |
+| `apv_overhead_low` | agrivoltaic | overhead for low permanent crops and vegetables | 2.75 m | `structure_overhead_low` | bifacial | 0.75 | 14 |
+| `apv_overhead_tracking` | agrivoltaic | overhead N-S tracker, agricultural priority ([crop_light.md](crop_light.md) §7) | 5.0 m | `structure_overhead_tracking` | bifacial | 1.10 | 16 |
+| `apv_rows_overhead_st` | agrivoltaic | semi-transparent overhead over every existing crop row (in place of the hail net) | 4.5 m | `structure_overhead_high` | semi-transparent 30 | 1.25 | 15 |
 
 The costs are the PV catalogue's, item by item (§5); the flat €/Wp and
 €/kWp·yr are what `cost_model="flat"` uses instead, the costs before the
 catalogue. Each system at a reference size, with its costs by item:
 [pv_catalogue_table.md](pv_catalogue_table.md). The module is the 2382 ×
 1134 mm standard format (`DEFAULT_MODULES[0]`) at the catalogue's TOPCon
-efficiency (0.23).
+efficiency (0.23); a semi-transparent module makes that times its opaque
+share (0.7 at 30 % transmittance) and the crop gets the light it lets
+through. The last four systems (phase F5) are laid out only with the traced
+agronomy (`traced_only`).
 
 * **Directions.** Synthetic rows run North-South (modules split East/West)
   and East-West (modules facing South), on the basis raster's own grid
