@@ -35,6 +35,7 @@ from . import site_factors
 from . import rooftop_economics
 from . import grid_data
 from . import grid_connection
+from . import crop_light
 from . import pipelines
 
 # Import commonly used functions for convenience
@@ -86,6 +87,7 @@ from .crop_rows import (
 )
 from .parcel_pv import (
     plan_parcel_pv_scenarios,
+    crop_system_matrix,
     project_cashflows,
     MountingSystem,
     CropProfile,
@@ -118,6 +120,13 @@ from .grid_data import (
     fetch_cnmc_capacity,
     match_capacity_to_osm
 )
+from .crop_light import (
+    CropCatalogue,
+    load_crop_catalogue,
+    ground_light,
+    hourly_sun,
+    compliance_flags
+)
 from .grid_connection import (
     GridConnector,
     grid_level,
@@ -141,6 +150,8 @@ from .pipelines import (
 
 from .rural_parcels import (
     load_spanish_sigpac_parcels,
+    load_spanish_declared_crops,
+    attach_declared_crops,
     sigpac_parcel_id,
     load_spanish_preserved_regions,
     tag_parcels_with_preserved_areas,
@@ -319,6 +330,8 @@ __all__ = [
 
     # Rural parcels
     'load_spanish_sigpac_parcels',
+    'load_spanish_declared_crops',
+    'attach_declared_crops',
     'sigpac_parcel_id',
     'crop_rows',
     'detect_crop_rows',
@@ -369,6 +382,14 @@ __all__ = [
     'read_capacity_csv',
     'fetch_cnmc_capacity',
     'match_capacity_to_osm',
+
+    # Light on the crop, crop catalogue, frameworks
+    'crop_light',
+    'CropCatalogue',
+    'load_crop_catalogue',
+    'ground_light',
+    'hourly_sun',
+    'compliance_flags',
 
     # Grid connection
     'grid_connection',

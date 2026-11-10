@@ -137,6 +137,13 @@ class PipelineConfig:
     crop_rows: bool = True
     economics: Economics = field(default_factory=Economics)
     criterion: str = "npv"
+    # Which crop the agrivoltaic scenarios keep: the one each parcel's land
+    # use declares ("declared"), or every crop of the catalogue
+    # ("catalogue", exploring a change of crop). Plan section 7.
+    crop_assignment: str = "declared"
+    # Read the CAP crop declarations of the parcels where the region has
+    # them (Spain: FEGA's declared crops); the land use stands in otherwise.
+    declared_crops: bool = True
     # Passed through to plan_pv_strings_in_buildings / plan_parcel_pv_scenarios,
     # over the defaults the pipeline sets.
     roof_pv_options: Dict[str, Any] = field(default_factory=dict)
@@ -1090,8 +1097,10 @@ class SolarPipeline:
                 grid_capacity_mode=cfg.grid_capacity_mode,
                 grid_sizing=cfg.grid_sizing,
                 latitude_deg=aoi.centroid.y,
+                crop_assignment=cfg.crop_assignment,
                 output_path=self.path("parcel_pv.gpkg"),
                 output_summary_path=self.path("parcel_pv_scenarios.csv"),
+                output_matrix_path=self.path("parcel_pv_crop_system_matrix.csv"),
                 progress=True,
                 **self._loss_options("parcels", result),
             )
@@ -1112,6 +1121,12 @@ class SolarPipeline:
                 if tables is not None and len(tables):
                     info(f"  {tables.scenario.nunique()} scenario layers, "
                          f"{(tables.scenario == 'best').sum()} tables in ppv_best")
+                if "best_compliant_scenario" in best:
+                    compliant = best[best.best_compliant_npv_eur > 0]
+                    info(f"  keeping the farm (pessimistic production >= 60 %): "
+                         f"{best.best_compliant_scenario.notna().sum()} parcels have a "
+                         f"feasible scenario, {len(compliant)} with positive NPV "
+                         f"({compliant.best_compliant_peak_kwp.sum() / 1000:.1f} MWp)")
                 if "seq_peak_kwp" in best:
                     info(f"  grid: the parcels' best add up to "
                          f"{best.best_peak_kwp.sum() / 1000:.1f} MWp on their own, "

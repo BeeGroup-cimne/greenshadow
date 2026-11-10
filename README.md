@@ -88,6 +88,7 @@ One document per computation, in [docs/](docs/README.md):
 | [Parcel PV and agrivoltaics](docs/parcel_pv.md) | Scenarios, crops, economics, ranking |
 | [Grid data](docs/grid_data.md) | Substations, lines and access capacities around a site |
 | [Grid connection](docs/grid_connection.md) | Where each roof and parcel connects, at what cost, within what capacity |
+| [Light on the crop](docs/crop_light.md) | Light under the rows, the declared crop, the 40 % rule and the agrivoltaic frameworks |
 
 [CHANGELOG.md](CHANGELOG.md) lists what changed and when;
 [usecase.md](usecase.md) walks through Alpicat step by step.

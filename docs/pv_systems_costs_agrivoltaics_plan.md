@@ -1,10 +1,10 @@
 # Plan: catálogo de sistemas FV, pérdidas, costes, conexión a red y selección agrivoltaica con límite de pérdida de cosecha
 
 **Estado:** revisión 4 (2026-11-09). **F0, F1, F2 y F3a hechas (2026-11-09);
-F3b hecha (2026-11-10)**; F4–F7 pendientes. F1 documentada en
+F3b y F4 hechas (2026-11-10)**; F4b–F7 pendientes. F1 documentada en
 `docs/pv_losses.md`; F2 en `docs/parcel_pv.md` §5, `docs/rooftop_pv.md` §5 y
 `docs/pv_catalogue_table.md` (generada); F3a en `docs/grid_data.md`; F3b en
-`docs/grid_connection.md`. Actualizar el *Estado* al cerrar cada fase, como en
+`docs/grid_connection.md`; F4 en `docs/crop_light.md`. Actualizar el *Estado* al cerrar cada fase, como en
 `docs/pv_tracking_irradiance_plan.md`.
 
 **Desviaciones respecto al plan (F0):**
@@ -104,6 +104,61 @@ F3b hecha (2026-11-10)**; F4–F7 pendientes. F1 documentada en
   energía +2–5 % frente a 0.80; el mejor escenario por VAN cambia en el 4.5 %
   de las parcelas. Con `performance_ratio=0.80`, tejados y parcelas idénticos
   a la versión anterior (test 6).
+
+**Desviaciones respecto al plan (F4):**
+
+* **Cultivo declarado de la PAC** (sugerencia del usuario, 2026-11-10): el
+  FEGA publica por municipio el cultivo declarado del SIGC (servicio Atom,
+  CC BY 4.0, campaña anterior): `PARC_PRODUCTO`, `CULTSECUN_PRODUCTO` (segundo
+  cultivo del año, desde 2025), `PARC_SISTEXP`. `load_spanish_declared_crops`
+  y `attach_declared_crops` dan a cada recinto la línea dominante (pureza =
+  su parte de lo declarado; < 0.6 → respuesta pesimista);
+  `data/crop_mappings/es_fega_producto.csv` asigna 350 de los 889 códigos a
+  los cultivos del catálogo (nuevo `grain_legumes`). El segundo cultivo se
+  traza en sus meses y se promedia. Sin declaración (o barbecho, forestal,
+  ornamental, cítricos ...), el uso SIGPAC: TA → cereal (en Alpicat el TA de
+  regadío es sobre todo cebada), FY → frutal de hueso (194 de 302 ha
+  declaradas), PR/PS/PA → pastoreo, OV → olivo, FS/FL → almendro, TH →
+  hortícolas, VI → viña. `crop_source`: `declaration` o `land_use`.
+  El cultivo declarado gana el **margen de base** de la parcela (no el de
+  `crops.yaml`): el escenario se valora por lo que la FV quita, no por un
+  cambio de cultivo. El margen de `crops.yaml` solo cuenta con
+  `crop_assignment="catalogue"`.
+* Trazado 2D: rayo directo contado en forma cerrada sobre filas periódicas
+  (`τⁿ`), difusa isótropa por 90 direcciones (cuerdas cruzadas), 50
+  franjas; seguidores con retroceso propio. Horas: la meteo horaria que ya
+  lee el planificador (sin ella, cielo claro con pvlib); la tabla solar del
+  basis no sirve porque es anual, sin meses. Validado contra
+  `pvlib.bifacial.utils._unshaded_ground_fraction` (< 0.5 %).
+* La respuesta se aplica **franja a franja** y se promedia (no sobre la
+  reducción media). Luz tomada a `eval_height_m` (suelo en herbáceos, media
+  copa en leñosos; en filas existentes, la mitad de la altura de copa
+  detectada). Las mesas en calles bajo la media copa no la sombrean.
+* `agronomy="legacy"` conserva `_crop_effect`, `DEFAULT_CROPS` y la fórmula
+  de margen anterior (test 6: Alpicat idéntico a F2 con los ajustes
+  antiguos). `R` aplica `y_rel` solo al área construida (antes se aplicaba
+  también fuera); un campo FV conserva el anillo fuera del área edificable.
+* `land_loss_ok` de la selección usa el límite de un marco
+  (`land_loss_framework`, `cat_2024` por defecto). `FV_standard`: el campo
+  fijo Sur de la propia parcela (filas E-O, 30°) a η = 0.20; sin él,
+  `fv_ratio` NaN y `it_2022` no se cumple. Pastoreo = ganadería para la
+  altura de `it_2022_advanced`.
+* `win_rate` (Monte Carlo) queda para F6; la robustez es la de construcción
+  (costes centrales y factible con la respuesta pesimista). Frente de
+  Pareto como columna `pareto` por parcela.
+* Matriz cultivo × sistema sobre la **parcela tipo** de la ejecución (su
+  fracción construida mediana): luz, rendimientos, `R_low`, cumple sí/no,
+  kWh/kWp mediano y VAN mediano donde se evaluó ese cultivo.
+* Cultivos añadidos a la tabla del plan: melocotonero y soja con perfil
+  propio; `forage` sin uso SIGPAC (el TA de regadío se asigna a maíz).
+* Resultados en Alpicat (declaraciones 2025 en 372 parcelas): 7,081
+  escenarios en 823 parcelas (antes 39,934 con todos los cultivos; 14
+  parcelas pequeñas de PR quedan sin escenario). El mejor sin restricción es
+  FV en 730 parcelas; 728 tienen algún escenario factible, 69 con VAN > 0
+  (9.4 MWp); mantener la actividad agraria cuesta una mediana de 124 k€ de
+  VAN frente al mejor campo FV. Viables (VAN > 0) pasan de 424 a 297 porque
+  ya no se valora cambiar a hortícolas o bayas. Las declaraciones cambian el
+  mejor escenario factible en el 28 % de las parcelas.
 
 **Desviaciones respecto al plan (F3b):**
 

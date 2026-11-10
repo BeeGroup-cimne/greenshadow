@@ -58,6 +58,40 @@ detail.
   `site_loss_factors_{roofs,parcels}.csv`.
 
 ### Added
+- **Light on the crop and the 40 % rule** (`greenshadow.crop_light`,
+  [docs/crop_light.md](docs/crop_light.md); `plan_parcel_pv_scenarios(agronomy="traced")`,
+  the default). The light each layout leaves the crop is traced across the
+  rows' cross section (beam ray counting through periodic rows, isotropic
+  sky by Hottel's crossed strings, module transmittance, trackers turning
+  and backtracking) over the crop's months, from the run's hourly weather;
+  it matches pvlib's shaded ground fraction within 0.5 %. A crop catalogue,
+  `greenshadow/data/crops.yaml` (`load_crop_catalogue`): shade response in
+  central and pessimistic variants, calendars, margins, SIGPAC uses,
+  pitches, and the frameworks' thresholds. Each parcel is laid out with
+  the crop its land use declares (`crop_assignment="declared"`, earning
+  today's margin; `"catalogue"` tries every crop). The parcel's relative
+  production `R` over the whole parcel decides the 40 % rule on the
+  pessimistic response (`agri_loss_limit_ok`). The crop is the one declared
+  in the CAP application: `load_spanish_declared_crops` /
+  `attach_declared_crops` read FEGA's SIGC declared crops (Atom, CC BY 4.0;
+  `PARC_PRODUCTO`, `CULTSECUN_PRODUCTO`, irrigation, purity) and
+  `crop_mappings/es_fega_producto.csv` maps 350 product codes to the
+  catalogue; a second crop of the year is traced over its own months; the
+  land use stands in where nothing is declared (`PipelineConfig.declared_crops`).
+  `compliance_flags` for
+  `user_40`, `cat_2024`, `it_2022` (and advanced), `din_91434`; `laor`,
+  `fv_ratio`, `land_loss_parcel_frac`, `cap_eligible`, `pareto`;
+  `best_compliant_*` and `npv_sacrificed_eur` on `parcel_pv_best`, layer
+  `ppv_best_compliant`; `crop_system_matrix` written to
+  `parcel_pv_crop_system_matrix.csv`. `PipelineConfig.crop_assignment`.
+  `agronomy="legacy"` keeps the cover-based estimate: with the legacy
+  settings the Alpicat parcels are identical to F2's. Alpicat: 7,081
+  scenarios on 823 parcels (39,934 trying every crop), the crop declared on
+  372 of them; 728 parcels have a
+  scenario that keeps the farm, 69 of them with NPV > 0 (9.4 MWp), at a
+  median 124 k EUR of NPV less than their best PV field; parcels whose
+  best has NPV > 0 fall from 424 to 297, since a switch to vegetables or
+  berries is no longer valued.
 - **Grid sizing and unconstrained capacity** ([docs/grid_connection.md](docs/grid_connection.md) §4-5):
   a plant above a level's limit connects at full power (`max_production`)
   or caps its inverters and export at the level below's limit

@@ -15,12 +15,13 @@ from bs4 import BeautifulSoup
 SIGPAC_BASE_URL = "https://www.fega.gob.es/atom"
 SIGPAC_LAYER = "recinto"
 
-def _get_sigpac_provinces(year: int) -> dict:
+def _get_sigpac_provinces(year: int, dataset: str = "rec") -> dict:
     """
     Returns a mapping:
         { '25': '25 - LLEIDA', ... }
+    for a FEGA dataset: ``"rec"`` (recintos), ``"cd"`` (declared crops).
     """
-    url = f"{SIGPAC_BASE_URL}/{year}/rec_{year}/"
+    url = f"{SIGPAC_BASE_URL}/{year}/{dataset}_{year}/"
     soup = BeautifulSoup(_fetch_html(url), "html.parser")
 
     provinces = {}
@@ -36,7 +37,8 @@ def _get_sigpac_provinces(year: int) -> dict:
 def _parse_latest_sigpac_files(
     html: str,
     year: int,
-    municipality_codes: set[int]
+    municipality_codes: set[int],
+    dataset: str = "rec",
 ) -> dict:
     """
     Returns:
@@ -45,7 +47,7 @@ def _parse_latest_sigpac_files(
     soup = BeautifulSoup(html, "html.parser")
     out = {}
 
-    pattern = re.compile(rf"(\d{{5}})_rec_{year}_(\d{{8}})_gpkg\.zip")
+    pattern = re.compile(rf"(\d{{5}})_{dataset}_{year}_(\d{{8}})_gpkg\.zip")
 
     for link in soup.find_all("a"):
         filename = link.get("href", "")
@@ -103,14 +105,16 @@ def _download_and_extract_sigpac(
 def _gather_sigpac_gpkgs(
     municipality_codes: list[str],
     year: int,
-    workdir: str
+    workdir: str,
+    dataset: str = "rec",
 ) -> list[str]:
     """
-    Downloads the SIGPAC GPKG of a specific year per municipality.
+    Downloads the SIGPAC GPKG of a specific year per municipality: the
+    recintos (``dataset="rec"``) or the declared crops (``"cd"``).
     Returns a list of local .gpkg paths.
     """
     municipality_codes = {int(c) for c in municipality_codes}
-    provinces = _get_sigpac_provinces(year)
+    provinces = _get_sigpac_provinces(year, dataset)
 
     municipalities_by_province = defaultdict(set)
     for code in municipality_codes:
@@ -122,14 +126,15 @@ def _gather_sigpac_gpkgs(
         if prov_code not in municipalities_by_province:
             continue
 
-        province_url = f"{SIGPAC_BASE_URL}/{year}/rec_{year}/{prov_name}"
+        province_url = f"{SIGPAC_BASE_URL}/{year}/{dataset}_{year}/{prov_name}"
         info(f"\nProcessing province: {prov_name}")
 
         html = _fetch_html(province_url)
         latest_files = _parse_latest_sigpac_files(
             html,
             year,
-            municipalities_by_province[prov_code]
+            municipalities_by_province[prov_code],
+            dataset,
         )
 
         for i in latest_files.values():
@@ -550,6 +555,108 @@ def load_spanish_sigpac_parcels(
         parcels_sigpac_spain = harmonize_sigpac_fields(parcels_sigpac_spain)
 
     return parcels_sigpac_spain
+#: Layer of the declared crops in FEGA's "cd" GeoPackages.
+DECLARED_CROPS_LAYER = "cultivo_declarado"
+
+
+def load_spanish_declared_crops(
+    municipality_codes: list[str],
+    year: int,
+    workdir: str,
+    target_crs: str | None = None,
+) -> gpd.GeoDataFrame:
+    """
+    The crops farmers declared for each recinto in their CAP application
+    (FEGA's SIGC "cultivo declarado", CC BY 4.0): one row per declaration
+    line, with its geometry, the SIGPAC reference, ``parc_producto`` (the
+    product code, ``product_name`` its description), ``parc_sistexp`` (S
+    rainfed, R irrigated), ``cultsecun_producto`` (a second crop of the
+    year, from 2025) and ``secondary_name``.
+
+    FEGA publishes the campaign before the current one, so ``year`` falls
+    back to ``year - 1`` when it is not there yet; ``declaration_year`` says
+    which was read. Returns an empty frame when neither is.
+    """
+    if isinstance(municipality_codes, str):
+        municipality_codes = [municipality_codes]
+    gpkg_files, used = [], None
+    for candidate in (year, year - 1):
+        try:
+            gpkg_files = _gather_sigpac_gpkgs(municipality_codes, candidate, workdir,
+                                              dataset="cd")
+        except Exception as exc:  # the campaign is not published
+            warning(f"No declared crops for {candidate}: {exc}")
+            continue
+        if gpkg_files:
+            used = candidate
+            break
+
+    frames = []
+    for gpkg in gpkg_files:
+        frame = gpd.read_file(gpkg, layer=DECLARED_CROPS_LAYER)
+        try:
+            codes = gpd.read_file(gpkg, layer="cod_producto")
+            names = dict(zip(codes["codigo"].astype(int), codes["descripcion"].str.strip()))
+        except Exception:
+            names = {}
+        for column, name in (("parc_producto", "product_name"),
+                             ("cultsecun_producto", "secondary_name")):
+            if column in frame:
+                frame[name] = frame[column].map(
+                    lambda code: names.get(int(code)) if pd.notna(code) else None)
+        frames.append(frame)
+    if not frames:
+        return gpd.GeoDataFrame({"parc_producto": []}, geometry=[], crs=target_crs)
+    declared = gpd.GeoDataFrame(pd.concat(frames, ignore_index=True), geometry="geometry",
+                                crs=frames[0].crs)
+    declared["declaration_year"] = used
+    if target_crs:
+        declared = declared.to_crs(target_crs)
+    return declared
+
+
+def attach_declared_crops(parcels: gpd.GeoDataFrame,
+                          declared: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
+    """
+    The declared crop of each recinto, by its SIGPAC reference: the
+    declaration line covering most of it (``declared_product`` and
+    ``declared_product_name``), its second crop of the year
+    (``declared_secondary_product``, ``_name``), whether irrigated
+    (``declared_irrigated``), the share of the recinto's declared area it
+    covers (``declared_purity``; a recinto split between crops is less) and
+    ``declaration_year``. Recintos nobody declared keep NaN.
+    """
+    out = parcels.copy()
+    columns = ["declared_product", "declared_product_name", "declared_secondary_product",
+               "declared_secondary_name", "declared_irrigated", "declared_purity",
+               "declaration_year"]
+    if declared is None or not len(declared):
+        for column in columns:
+            out[column] = np.nan
+        return out
+    lines = declared.copy()
+    lines["parcel_id"] = sigpac_parcel_id(lines)
+    lines["_area"] = lines.geometry.area if lines.crs and lines.crs.is_projected \
+        else lines.to_crs("EPSG:25831").geometry.area
+    totals = lines.groupby("parcel_id")["_area"].sum()
+    dominant = lines.sort_values("_area", ascending=False).drop_duplicates("parcel_id")
+    dominant = dominant.set_index("parcel_id")
+    table = pd.DataFrame({
+        "declared_product": dominant["parc_producto"],
+        "declared_product_name": dominant.get("product_name"),
+        "declared_secondary_product": dominant.get("cultsecun_producto"),
+        "declared_secondary_name": dominant.get("secondary_name"),
+        "declared_irrigated": dominant["parc_sistexp"].map({"R": True, "S": False})
+        if "parc_sistexp" in dominant else np.nan,
+        "declared_purity": dominant["_area"] / totals.reindex(dominant.index),
+        "declaration_year": dominant["declaration_year"],
+    })
+    ids = sigpac_parcel_id(out)
+    for column in columns:
+        out[column] = ids.map(table[column]).values if column in table else np.nan
+    return out
+
+
 def load_spanish_preserved_regions(
     data_dir: str,
     datasets: list[str] = ("natura2000", "enp"),

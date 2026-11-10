@@ -12,6 +12,7 @@ disk; repeat calls are offline.
 | Orthophoto, any GDAL raster (e.g. PNOA) | at hand | any | `local_orthophoto` | none |
 | Municipal boundary, buildings | Spanish cadastre and INE census tracts, via `hypercadaster_ES` | Spain | `hc.download`, `hc.mergers.*` | `hypercadaster_dir` |
 | Agricultural parcels | SIGPAC recintos (FEGA) | Spain | `load_spanish_sigpac_parcels` | `{area}/rural_parcels` |
+| Declared crops | SIGC "cultivo declarado" (FEGA, CC BY 4.0) | Spain | `load_spanish_declared_crops` | `{area}/rural_parcels` |
 | Protected areas | Natura 2000 and ENP (MITECO) | Spain | `load_spanish_preserved_regions` | `preserved_areas_dir` |
 | Hourly weather | ERA5-Land (Copernicus), via `hypercadaster_ES` | Global | `load_ERA5Land` | `weather_data_dir` |
 | Direct radiation, cloud cover | ERA5 single levels (Copernicus) | Global | `load_ERA5_radiation` | `weather_data_dir` |
@@ -104,6 +105,25 @@ codes (`harmonize_sigpac_fields`).
   (`ZC`, `ZV`) and parcels with no use. A missing `uso_sigpac` column raises
   rather than letting roads reach the planners. Crop rows and parcel PV both
   apply it.
+
+**Declared crops.** `load_spanish_declared_crops(municipality_codes, year,
+workdir, target_crs)` downloads, from the same service
+(`fega.gob.es/atom/<year>/cd_<year>/`), the crops farmers declared in their
+CAP application: one line per declared crop, with its own geometry and
+SIGPAC reference, the product code `PARC_PRODUCTO` (and its name from
+`cod_producto`), `PARC_SISTEXP` (S rainfed, R irrigated) and, from 2025,
+`CULTSECUN_PRODUCTO`, a second crop of the year. FEGA publishes the
+campaign before the current one, so `year` falls back to `year - 1`
+(`declaration_year`). Field reference: FEGA, *Especificaciones técnicas y
+datos a descarga SIGPAC-SIGC* (February 2026).
+`attach_declared_crops(parcels, declared)` gives each recinto the line
+covering most of it: `declared_product` / `_name`,
+`declared_secondary_product` / `_name`, `declared_irrigated` and
+`declared_purity` (its share of the recinto's declared area). The Catalonia
+pipeline attaches them (`declared_crops=True`); the parcel planner maps the
+product to a crop of the catalogue ([crop_light.md](crop_light.md) §3).
+Alpicat, 2025: 1,579 lines over 854 ha; 905 of the 2,077 agricultural
+recintos declared, the dominant line covering the whole recinto in most.
 
 ## 4. Protected areas
 

@@ -120,6 +120,7 @@ try:
                                inverter_replacement, load_catalogue)
     from .grid_connection import (CAPACITY_MODES, CONNECTION_COLUMNS, GRID_SIZINGS,
                                   GridConnector, allocate_sequential, connection_demand)
+    from . import crop_light
 except ImportError:  # running from a checkout without the package installed
     from greenshadow.dimensionate import (
         DEFAULT_MODULES,
@@ -138,6 +139,7 @@ except ImportError:  # running from a checkout without the package installed
     from greenshadow.grid_connection import (CAPACITY_MODES, CONNECTION_COLUMNS, GRID_SIZINGS,
                                              GridConnector, allocate_sequential,
                                              connection_demand)
+    from greenshadow import crop_light
 
 
 # ============================================================
@@ -276,6 +278,16 @@ class CropProfile:
     ``shade_threshold`` / ``shade_slope`` the yield response to shade: no loss
     up to that reduction in radiation, ``shade_slope`` of relative yield per
     unit of reduction beyond it.
+
+    From the crop catalogue (``crop_light.load_crop_catalogue``) a profile
+    also carries its ``pessimistic`` ``(threshold, slope)``, the ``months``
+    it is in the field, the SIGPAC uses that declare it (``sigpac_uses``,
+    ``irrigated``: True, False or None for either), its tolerance ``group``,
+    whether it is ``livestock``, the height its light is taken at
+    (``eval_height_m``) and whether it stands in for a crop without a
+    profile (``fallback``). A declared second crop of the year (barley, then
+    maize) is its ``secondary`` profile: each is traced over its own months
+    and their yields averaged.
     """
 
     key: str
@@ -284,6 +296,21 @@ class CropProfile:
     shade_threshold: float
     shade_slope: float
     pitches_m: dict = field(default_factory=dict)
+    pessimistic: tuple = None
+    months: tuple = None
+    sigpac_uses: tuple = ()
+    irrigated: object = None
+    group: str = ""
+    livestock: bool = False
+    eval_height_m: float = 0.0
+    fallback: bool = False
+    secondary: object = None
+
+    def response(self, variant="central"):
+        """``(threshold, slope)``: ``"central"`` or ``"pessimistic"``."""
+        if variant == "pessimistic" and self.pessimistic is not None:
+            return self.pessimistic
+        return self.shade_threshold, self.shade_slope
 
 
 @dataclass(frozen=True)
@@ -1180,6 +1207,110 @@ def _crop_effect(system, crop, cross, pitch):
     return area, reduction, float(np.clip(1.0 - loss, 0.0, 1.0))
 
 
+def _declared_crop(parcel, crop_catalogue):
+    """
+    ``(crop, source)`` of one parcel: its declared crop when the parcel
+    carries the declarations (``rural_parcels.attach_declared_crops``), the
+    crop of its SIGPAC use otherwise (``CropCatalogue.declared``).
+    """
+    def value(column):
+        item = parcel.get(column)
+        return None if item is None or (isinstance(item, float) and np.isnan(item)) else item
+
+    irrigated = value("declared_irrigated")
+    if irrigated is None and value("coef_regadio") is not None:
+        irrigated = float(value("coef_regadio")) > 0
+    purity = value("declared_purity")
+    return crop_catalogue.declared(
+        parcel.get("uso_sigpac"), irrigated, product=value("declared_product"),
+        secondary=value("declared_secondary_product"),
+        purity=float(purity) if purity is not None else None)
+
+
+def _section(system, cross, direction, pitch):
+    """The row's cross section for the light tracer, or None (dual-axis trackers)."""
+    row_azimuth = 0.0 if direction == "NS" else 90.0
+    if system.mounting == "fixed":
+        return crop_light.fixed_section(cross["plan"], cross["tilt"], cross["faces"],
+                                        system.clearance_m, row_azimuth)
+    if system.mounting == "vertical":
+        return crop_light.vertical_section(system.clearance_m, cross["height"], row_azimuth)
+    if system.mounting == "single_axis":
+        width = cross["plan"]
+        axis = system.clearance_m + 0.5 * width * np.sin(
+            np.radians(system.tracker_max_rotation_deg))
+        return crop_light.tracker_section(width, axis, row_azimuth,
+                                          max_rotation_deg=system.tracker_max_rotation_deg,
+                                          gcr=min(width / pitch, 1.0))
+    return None
+
+
+def _traced(system, crop, section, pitch, config, *, z_eval, mask):
+    """
+    The crop columns of a layout from the light tracer: ``mask`` takes the
+    strips' centres and gives the cropped ones. Traced profiles are cached
+    per geometry, calendar, transmittance and height.
+    """
+    tau = config["transmittance"](system.module_tech)
+    cache = config["light_cache"]
+    columns = []
+    # A second crop of the year is traced over its own months; the
+    # parcel's yield is the mean of the two.
+    for profile in (crop, crop.secondary) if crop.secondary is not None else (crop,):
+        key = (section, round(float(pitch), 3), profile.months, tau, z_eval)
+        if key not in cache:
+            cache[key] = crop_light.ground_light(section, pitch, config["sun_hours"], tau=tau,
+                                                 months=profile.months, z_eval=z_eval)
+        u, reduction = cache[key]
+        cropped = mask(u)
+        mean, p10 = crop_light.light_summary(reduction, cropped)
+        columns.append({
+            "radiation_reduction": mean,
+            "par_reduction_mean": mean,
+            "par_reduction_p10": p10,
+            "relative_crop_yield": crop_light.relative_yield(
+                reduction, cropped, *profile.response("central")),
+            "relative_crop_yield_low": crop_light.relative_yield(
+                reduction, cropped, *profile.response("pessimistic")),
+        })
+    out = {key: float(np.mean([c[key] for c in columns])) for key in columns[0]}
+    out["crop_light_method"] = "traced"
+    return out
+
+
+def _crop_effect_for(system, crop, cross, pitch, direction, config):
+    """
+    The crop columns of one synthetic layout: ``crop_area_frac``,
+    ``radiation_reduction``, ``relative_crop_yield`` - from ``_crop_effect``
+    with ``agronomy="legacy"``, traced otherwise (``crop_light``), with the
+    pessimistic yield, the light's 10th percentile and the crop's flags.
+    """
+    area, reduction, relative = _crop_effect(system, crop, cross, pitch)
+    out = {"crop_area_frac": area, "radiation_reduction": reduction,
+           "relative_crop_yield": relative}
+    if config["agronomy"] == "legacy":
+        return out
+    out.update(par_reduction_mean=np.nan, par_reduction_p10=np.nan,
+               relative_crop_yield_low=relative, crop_light_method="cover",
+               livestock=bool(crop.livestock) if crop is not None else False,
+               crop_profile_fallback=bool(crop.fallback) if crop is not None else False,
+               crop_source=config["crop_source"] if crop is not None else None)
+    if crop is None:
+        out.update(relative_crop_yield_low=0.0, crop_light_method=None)
+        return out
+    section = _section(system, cross, direction, pitch) if direction != "points" else None
+    if section is None:
+        threshold, slope = crop.response("pessimistic")
+        out["relative_crop_yield_low"] = float(np.clip(
+            1.0 - slope * max(0.0, reduction - threshold), 0.0, 1.0))
+        return out
+    footprint = 0.0 if system.under_panel_cropped else cross["plan"]
+    out.update(_traced(system, crop, section, pitch, config, z_eval=crop.eval_height_m,
+                       mask=lambda u: crop_light.cropped_strips(
+                           u, pitch, footprint=footprint, buffer=system.crop_buffer_m)))
+    return out
+
+
 def _irr(cashflows):
     """
     Internal rate of return by bisection, NaN when there is none.
@@ -1466,7 +1597,7 @@ def _evaluate_parcel(geometry, *, basis_src, scenarios, module, config):
             if layout["n_modules"] == 0:
                 continue
 
-            area, reduction, relative = _crop_effect(system, crop, cross, spacing)
+            effect = _crop_effect_for(system, crop, cross, spacing, direction, config)
 
             if direction == "points":
                 dx, dy = cross["spacing"]
@@ -1503,10 +1634,9 @@ def _evaluate_parcel(geometry, *, basis_src, scenarios, module, config):
                 "row_shading_factor": layout["factors"].get(
                     "direct", layout["factors"].get("front", 1.0)),
                 "buildable_area_m2": buildable_area,
-                "crop_area_frac": area,
-                "radiation_reduction": reduction,
-                "relative_crop_yield": relative,
-                "land_loss_frac": 1.0 - area if crop is not None else 1.0,
+                **effect,
+                "land_loss_frac": 1.0 - effect["crop_area_frac"] if crop is not None else 1.0,
+                "clearance_m": system.clearance_m,
                 "fence_m": float(buildable_shape.length),
                 **layout["losses"],
                 "_system": system,
@@ -1733,7 +1863,7 @@ def _sample_lines(lines, plan_width, src, geometry):
 
 
 def _evaluate_existing_rows(geometry, parcel_rows, *, use, basis_src,
-                            vegetated_src, systems, module, margins, config):
+                            vegetated_src, systems, module, margins, config, declared=None):
     """
     Agrivoltaic scenarios built into the plantation already on a parcel.
 
@@ -1777,6 +1907,15 @@ def _evaluate_existing_rows(geometry, parcel_rows, *, use, basis_src,
         shade_threshold=threshold,
         shade_slope=slope,
     )
+    if config["agronomy"] != "legacy":
+        # The plantation is the declared crop, earning what the use earns.
+        from dataclasses import replace
+        if declared is None:
+            declared = config["crop_catalogue"].by_use(use)
+        existing = replace(declared, key=f"existing_{use}",
+                           label=f"Existing {use} plantation ({declared.label})",
+                           gross_margin_eur_ha=margins.get(use, 0.0))
+        threshold, slope = existing.response("central")
 
     blocks = []
     for _, block_rows in parcel_rows.groupby("block_index"):
@@ -1952,6 +2091,27 @@ def _evaluate_existing_rows(geometry, parcel_rows, *, use, basis_src,
             _, fit, pitch = max(fitted, key=lambda item: item[0])
             dominant = max(blocks, key=lambda block: len(block["lattice"]))
 
+            effect = {"crop_area_frac": area, "radiation_reduction": reduction,
+                      "relative_crop_yield": relative}
+            if config["agronomy"] != "legacy":
+                # The light on the tree lines: under the table over a row, or
+                # either side of the table down an alley, at mid-canopy.
+                spacing = dominant["spacing"]
+                width = dominant["canopy_width"] or 0.5 * spacing
+                centres = [((j + (0.5 if alley else 0.0)) * spacing + pitch / 2.0) % pitch
+                           - pitch / 2.0 for j in range(step)]
+                height = dominant["canopy_height"]
+                section = crop_light.fixed_section(fit["plan"], fit["tilt"], fit["faces"],
+                                                   system.clearance_m, dominant["azimuth"])
+                effect.update(_traced(
+                    system, existing, section, pitch, config,
+                    z_eval=0.5 * height if np.isfinite(height) else existing.eval_height_m,
+                    mask=lambda u: np.any([crop_light.cropped_strips(
+                        u, pitch, band=(centre, width)) for centre in centres], axis=0)))
+                effect.update(livestock=False, crop_profile_fallback=bool(existing.fallback),
+                              crop_source=config["crop_source"]
+                              if config["crop_source"] != "catalogue" else "existing")
+
             required = (dominant["canopy_height"] + 1.0
                         if not alley and np.isfinite(dominant["canopy_height"]) else np.nan)
 
@@ -1977,10 +2137,9 @@ def _evaluate_existing_rows(geometry, parcel_rows, *, use, basis_src,
                 "mounting": system.mounting,
                 "row_shading_factor": 1.0,
                 "buildable_area_m2": buildable_area,
-                "crop_area_frac": area,
-                "radiation_reduction": reduction,
-                "relative_crop_yield": relative,
+                **effect,
                 "land_loss_frac": 1.0 - area,
+                "clearance_m": system.clearance_m,
                 "required_clearance_m": required,
                 "clearance_ok": (bool(system.clearance_m >= required)
                                  if np.isfinite(required) else None),
@@ -2068,6 +2227,58 @@ def _connect(record, connection):
     return share
 
 
+def _agri_legacy(record, crop, parcel_area_m2, baseline_margin, share):
+    """
+    The farm's margin and the share of the parcel's crop kept, as before the
+    traced agronomy: the crop's margin and its yield under the panels over
+    all the ground the layout leaves it.
+    """
+    # The crop keeps the ground the layout does not take: the parcel outside
+    # the buildable area, and the cropped share of the buildable area.
+    buildable_m2 = record["buildable_area_m2"] / share
+    if crop is not None:
+        cropped_m2 = (parcel_area_m2 - buildable_m2) + (
+            buildable_m2 * record["crop_area_frac"])
+        agri_margin = (crop.gross_margin_eur_ha * record["relative_crop_yield"]
+                       * cropped_m2 / 10_000.0)
+        agri_share = record["relative_crop_yield"] * cropped_m2 / parcel_area_m2
+    else:
+        agri_margin, agri_share = 0.0, 0.0
+    if share < 1.0:
+        # The part of the layout the grid does not take stays as it is.
+        agri_margin = share * agri_margin + (1.0 - share) * baseline_margin
+        agri_share = share * agri_share + (1.0 - share)
+    return agri_margin, agri_share
+
+
+def _agri_traced(record, crop, parcel_area_m2, baseline_margin):
+    """
+    The farm's margin and the parcel's relative agricultural production
+    ``R`` (plan §7.1): the parcel outside the built area keeps what it earns
+    today; the built area grows the crop on ``crop_area_frac`` of it at its
+    yield under the panels - the declared crop at today's margin, a crop of
+    the catalogue at its own. ``R`` and its pessimistic variant go on
+    ``record``; a PV field keeps only the ground outside it.
+    """
+    built = record["buildable_area_m2"]
+    open_m2 = max(parcel_area_m2 - built, 0.0)
+    base_ha = baseline_margin / (parcel_area_m2 / 10_000.0) if parcel_area_m2 > 0 else 0.0
+    if crop is None:
+        production = production_low = open_m2 / parcel_area_m2
+        agri_margin = base_ha * open_m2 / 10_000.0
+    else:
+        cropped = built * record["crop_area_frac"]
+        crop_ha = (crop.gross_margin_eur_ha if record.get("crop_source") == "catalogue"
+                   else base_ha)
+        production = (open_m2 + cropped * record["relative_crop_yield"]) / parcel_area_m2
+        production_low = (open_m2 + cropped * record["relative_crop_yield_low"]) / parcel_area_m2
+        agri_margin = (base_ha * open_m2
+                       + crop_ha * cropped * record["relative_crop_yield"]) / 10_000.0
+    record["relative_agri_production"] = production
+    record["relative_agri_production_low"] = production_low
+    return agri_margin, production
+
+
 def _value(record, *, parcel_area_m2, baseline_margin, economics, catalogue=None,
            connection=None):
     """
@@ -2106,21 +2317,11 @@ def _value(record, *, parcel_area_m2, baseline_margin, economics, catalogue=None
     else:
         capex, opex, one_off, columns = _costs(system, record, catalogue, economics, "central")
 
-    # The crop keeps the ground the layout does not take: the parcel outside
-    # the buildable area, and the cropped share of the buildable area.
-    buildable_m2 = record["buildable_area_m2"] / share
-    if crop is not None:
-        cropped_m2 = (parcel_area_m2 - buildable_m2) + (
-            buildable_m2 * record["crop_area_frac"])
-        agri_margin = (crop.gross_margin_eur_ha * record["relative_crop_yield"]
-                       * cropped_m2 / 10_000.0)
-        agri_share = record["relative_crop_yield"] * cropped_m2 / parcel_area_m2
+    if "relative_crop_yield_low" in record:
+        agri_margin, agri_share = _agri_traced(record, crop, parcel_area_m2, baseline_margin)
     else:
-        agri_margin, agri_share = 0.0, 0.0
-    if share < 1.0:
-        # The part of the layout the grid does not take stays as it is.
-        agri_margin = share * agri_margin + (1.0 - share) * baseline_margin
-        agri_share = share * agri_share + (1.0 - share)
+        agri_margin, agri_share = _agri_legacy(record, crop, parcel_area_m2, baseline_margin,
+                                               share)
 
     flows = project_cashflows(
         peak_kwp=peak_kwp,
@@ -2267,6 +2468,115 @@ def _claim_sequentially(claims, best_rows, connector, *, criterion, economics, c
     return lines
 
 
+def _land_loss_limit(framework, rules, clearance_m):
+    """The share of the parcel ``framework`` lets structures take from farming."""
+    rule = rules.get(framework, {})
+    if framework == "cat_2024":
+        high = clearance_m >= rule["high_clearance_m"]
+        return rule["max_land_loss_high"] if high else rule["max_land_loss_low"]
+    if framework == "din_91434":
+        cat1 = clearance_m >= rule["cat1_clearance_m"]
+        return rule["max_land_loss_cat1"] if cat1 else rule["max_land_loss_cat2"]
+    if framework == "it_2022":
+        return 1.0 - rule["min_agri_area_share"]
+    return np.inf
+
+
+def _agronomic_flags(table, parcel_area_m2, *, frameworks, rules, land_loss_framework,
+                     module_efficiency):
+    """
+    Add to one parcel's ``table`` what the frameworks are judged on and the
+    verdicts (plan §7.5-7.6): ``laor`` (panel ground cover over the
+    parcel), ``land_loss_parcel_frac``, ``fv_standard_mwh`` (the parcel's
+    South-facing fixed field at the standard efficiency) and ``fv_ratio``,
+    ``compliant_<framework>``, ``agri_loss_limit_ok`` (pessimistic ``R`` at
+    least 0.60), ``cap_eligible`` (the same, for now), ``feasible`` (that,
+    the land-loss limit of ``land_loss_framework`` and the grid) and
+    ``pareto`` (not beaten on energy, pessimistic ``R`` and NPV at once).
+    """
+    built = table["buildable_area_m2"].astype(float)
+    kept = table["crop_area_frac"].where(table["kind"] == "agrivoltaic", 0.0).astype(float)
+    table["laor"] = table["ground_cover_ratio"].astype(float) * built / parcel_area_m2
+    table["land_loss_parcel_frac"] = built * (1.0 - kept) / parcel_area_m2
+
+    energy = table["layout_energy_mwh"] if "layout_energy_mwh" in table else table["energy_mwh"]
+    reference = table[(table["system"] == "pv_fixed") & (table["direction"] == "EW")]
+    standard = (float(energy[reference.index].max())
+                * rules["it_2022"]["standard_efficiency"] / module_efficiency
+                if len(reference) else np.nan)
+    table["fv_standard_mwh"] = standard
+    table["fv_ratio"] = energy / standard if np.isfinite(standard) and standard > 0 else np.nan
+
+    flags = pd.DataFrame([crop_light.compliance_flags(record, frameworks, rules)
+                          for record in table.to_dict("records")], index=table.index)
+    for column in flags:
+        table[column] = flags[column]
+    production = table["relative_agri_production_low"].astype(float)
+    table["agri_loss_limit_ok"] = (
+        production >= rules["user_40"]["min_relative_production"]).to_numpy()
+    table["cap_eligible"] = table["agri_loss_limit_ok"]
+    limits = np.array([_land_loss_limit(land_loss_framework, rules, c)
+                       for c in table["clearance_m"].astype(float)])
+    land_ok = table["land_loss_parcel_frac"].astype(float).to_numpy() <= limits
+    grid_ok = (table["grid_connectable"].astype("boolean").fillna(True).to_numpy(dtype=bool)
+               if "grid_connectable" in table else True)
+    table["feasible"] = table["agri_loss_limit_ok"].to_numpy() & land_ok & grid_ok \
+        & (table["kind"] == "agrivoltaic").to_numpy()
+    table["pareto"] = crop_light.pareto_front(table)
+
+
+def crop_system_matrix(scenarios, crop_catalogue, systems, module, config):
+    """
+    Every crop of the catalogue under every agrivoltaic system, direction
+    and pitch it lists, on the run's typical parcel (plan §7.6): the light
+    it loses (traced), its yield in the central and pessimistic response,
+    the cropped share of the built area, and ``R`` - pessimistic - on a
+    parcel whose built share is the run's median, with whether that meets
+    the 40 % rule; plus the median specific yield of that layout in the run
+    and, where the run laid out that crop, its median NPV. Informative: the
+    declared crop is the one each parcel is laid out with.
+    """
+    built_share = float(np.nanmedian(scenarios["buildable_area_m2"]
+                                     / scenarios["parcel_area_m2"])) if len(scenarios) else 0.9
+    limit = crop_catalogue.frameworks["user_40"]["min_relative_production"]
+    options = dict(config, crop_source="catalogue")
+    rows = []
+    for crop in crop_catalogue.crops.values():
+        for system in systems:
+            if system.layout != "synthetic" or system.kind != "agrivoltaic":
+                continue
+            for pitch in crop.pitches_m.get(system.key, ()):
+                for direction in _directions(system):
+                    cross = _cross_section(system, direction, module)
+                    spacing = pitch if pitch is not None else _default_pitch(
+                        system, direction, module, cross, config["latitude_deg"])
+                    effect = _crop_effect_for(system, crop, cross, spacing, direction, options)
+                    production = 1.0 - built_share * (
+                        1.0 - effect["crop_area_frac"] * effect["relative_crop_yield_low"])
+                    same = scenarios[(scenarios["system"] == system.key)
+                                     & (scenarios["direction"] == direction)
+                                     & np.isclose(scenarios["pitch_m"], spacing)]
+                    grown = same[same["crop"] == crop.key]
+                    rows.append({
+                        "crop": crop.key, "crop_label": crop.label, "group": crop.group,
+                        "system": system.key, "direction": direction, "pitch_m": spacing,
+                        "par_reduction_mean": effect.get("par_reduction_mean", np.nan),
+                        "par_reduction_p10": effect.get("par_reduction_p10", np.nan),
+                        "relative_crop_yield": effect["relative_crop_yield"],
+                        "relative_crop_yield_low": effect["relative_crop_yield_low"],
+                        "crop_area_frac": effect["crop_area_frac"],
+                        "typical_built_share": built_share,
+                        "relative_agri_production_low": production,
+                        "agri_loss_limit_ok": bool(production >= limit),
+                        "specific_yield_kwh_kwp_median": float(
+                            same["specific_yield_kwh_kwp"].median()) if len(same) else np.nan,
+                        "npv_eur_median": float(grown["npv_eur"].median())
+                        if len(grown) else np.nan,
+                        "n_parcels": int(grown[grown.columns[0]].nunique()) if len(grown) else 0,
+                    })
+    return pd.DataFrame(rows)
+
+
 def _rank(table, criterion):
     """
     Index of the best row of ``table`` by ``criterion``, or None.
@@ -2298,7 +2608,12 @@ def plan_parcel_pv_scenarios(
     vertical_basis_path=None,
     tracking_basis_path=None,
     systems=DEFAULT_SYSTEMS,
-    crops=DEFAULT_CROPS,
+    crops=None,
+    agronomy="traced",
+    crop_assignment="declared",
+    crop_catalogue=None,
+    frameworks=crop_light.FRAMEWORKS,
+    land_loss_framework="cat_2024",
     economics=None,
     cost_model="catalogue",
     catalogue=None,
@@ -2328,6 +2643,7 @@ def plan_parcel_pv_scenarios(
     tables="all",
     output_path=None,
     output_summary_path=None,
+    output_matrix_path=None,
     layer_prefix="ppv_",
     progress=False,
 ):
@@ -2378,9 +2694,37 @@ def plan_parcel_pv_scenarios(
         not laid out. The ``*_sun.csv`` written next to them supplies the sun
         for the shading between rows.
     systems : sequence of MountingSystem, default=DEFAULT_SYSTEMS
-    crops : sequence of CropProfile, default=DEFAULT_CROPS
-        The catalogue. An agrivoltaic system is laid out only with the crops
-        that list a pitch for it.
+    crops : sequence of CropProfile, optional
+        The crops an agrivoltaic system may be laid out with, at the pitches
+        each lists for it: the crop catalogue's (``crop_catalogue``,
+        ``greenshadow/data/crops.yaml`` by default), or ``DEFAULT_CROPS``
+        with ``agronomy="legacy"``.
+    agronomy : {"traced", "legacy"}, default="traced"
+        ``"traced"`` (plan §7): the light each layout leaves the crop is
+        traced across the rows' cross section over the crop's months
+        (``crop_light``), the yield answers to it strip by strip in its
+        central and pessimistic response, and the parcel's relative
+        agricultural production ``R`` - the whole parcel against today -
+        decides the 40 % rule. ``"legacy"``: the cover-based estimate, the
+        crop's margin over all the ground left, no rule, as before.
+    crop_assignment : {"declared", "catalogue"}, default="declared"
+        ``"declared"``: each parcel is laid out with its declared crop,
+        earning what the parcel earns today - the CAP declaration when the
+        parcels carry it (``rural_parcels.attach_declared_crops``:
+        ``declared_product``, a second crop of the year, purity), the crop
+        its SIGPAC use stands for otherwise (``CropCatalogue.declared``;
+        ``crop_source`` says which); a crop without a profile takes the
+        pessimistic default response (``crop_profile_fallback``). ``"catalogue"``: with every crop that
+        lists the system, at its own margin - what changing the crop would
+        do. Legacy agronomy always uses the catalogue.
+    frameworks, land_loss_framework
+        The frameworks each scenario is flagged against
+        (``crop_light.compliance_flags``: ``compliant_<name>``), and the one
+        whose land-loss limit decides feasibility. A scenario is
+        **feasible** when its pessimistic ``R`` is at least 0.60
+        (``agri_loss_limit_ok``, the 40 % rule), its land loss within that
+        framework's limit and the grid takes it; ``best_compliant`` is the
+        best feasible one.
     economics : Economics, optional
         Prices, discount rate and life. ``Economics()`` when omitted.
     cost_model : {"catalogue", "flat"}, default="catalogue"
@@ -2474,6 +2818,10 @@ def plan_parcel_pv_scenarios(
         (``connection_lines``, one row per capacity mode).
     output_summary_path : str, optional
         CSV of every scenario on every parcel.
+    output_matrix_path : str, optional
+        CSV of ``crop_system_matrix``: every crop of the catalogue under every
+        system and pitch it lists, on the run's typical parcel - informative,
+        since the declared crop is the one laid out.
     layer_prefix : str, default="ppv_"
         Prefix of the scenario layers, so that they sort together.
 
@@ -2527,7 +2875,20 @@ def plan_parcel_pv_scenarios(
         parcels["parcel_id"] = sigpac_parcel_id(parcels)
         parcel_id_column = "parcel_id"
 
+    if agronomy not in ("traced", "legacy"):
+        raise ValueError("agronomy must be 'traced' or 'legacy'")
+    if crop_assignment not in ("declared", "catalogue"):
+        raise ValueError("crop_assignment must be 'declared' or 'catalogue'")
+    crop_catalogue_ = None
+    if agronomy == "legacy":
+        crops = DEFAULT_CROPS if crops is None else crops
+        crop_assignment = "catalogue"
+    else:
+        crop_catalogue_ = (crop_catalogue if isinstance(crop_catalogue, crop_light.CropCatalogue)
+                           else crop_light.load_crop_catalogue(crop_catalogue))
+        crops = tuple(crop_catalogue_.crops.values()) if crops is None else crops
     scenarios = _scenarios(systems, crops)
+    declared_scenarios = {}
 
     if isinstance(crop_rows, str):
         crop_rows = gpd.read_file(crop_rows, layer="crop_rows")
@@ -2615,7 +2976,19 @@ def plan_parcel_pv_scenarios(
             "sources": sources,
             "sun": sun,
             "factor_cache": {},
+            "agronomy": agronomy,
+            "crop_source": crop_assignment,
+            "crop_catalogue": crop_catalogue_,
+            "light_cache": {},
         }
+        if agronomy == "traced":
+            pv_catalogue = catalogue if catalogue is not None else load_catalogue()
+            config["transmittance"] = lambda tech: \
+                pv_catalogue.module_technologies[tech].transmittance.central
+            config["sun_hours"] = crop_light.hourly_sun(
+                weather_df, latitude_deg=latitude_deg,
+                longitude_deg=_raster_longitude(basis_src),
+                decomposition=irradiance_decomposition, years=weather_years)
 
         all_records, best_rows, table_records = [], [], []
         line_records, claims = [], []
@@ -2631,10 +3004,19 @@ def plan_parcel_pv_scenarios(
             if geometry is None or geometry.is_empty:
                 continue
 
+            parcel_scenarios = scenarios
+            declared = None
+            if crop_assignment == "declared":
+                declared, source = _declared_crop(parcel, crop_catalogue_)
+                config["crop_source"] = source
+                if declared.key not in declared_scenarios:
+                    declared_scenarios[declared.key] = _scenarios(systems, [declared])
+                parcel_scenarios = declared_scenarios[declared.key]
+
             records, layouts = _evaluate_parcel(
                 geometry,
                 basis_src=basis_src,
-                scenarios=scenarios,
+                scenarios=parcel_scenarios,
                 module=module,
                 config=config,
             )
@@ -2644,6 +3026,7 @@ def plan_parcel_pv_scenarios(
                 more, more_layouts = _evaluate_existing_rows(
                     geometry, planted,
                     use=parcel.get("uso_sigpac"),
+                    declared=declared,
                     basis_src=basis_src,
                     vegetated_src=vegetated_src,
                     systems=systems,
@@ -2687,6 +3070,14 @@ def plan_parcel_pv_scenarios(
             table.insert(0, parcel_id_column, parcel[parcel_id_column])
             table.insert(1, "uso_sigpac", parcel.get("uso_sigpac"))
             table["parcel_area_m2"] = area
+            for column in ("declared_product_name", "declared_secondary_name"):
+                if column in parcel:
+                    table[column] = parcel.get(column)
+            if agronomy == "traced":
+                _agronomic_flags(table, area, frameworks=frameworks,
+                                 rules=crop_catalogue_.frameworks,
+                                 land_loss_framework=land_loss_framework,
+                                 module_efficiency=module_efficiency)
 
             best = _rank(table, criterion)
             summary = {parcel_id_column: parcel[parcel_id_column],
@@ -2734,6 +3125,30 @@ def plan_parcel_pv_scenarios(
                                "lcoe_eur_mwh", "ler"):
                     summary[f"{kind}_{column}"] = table.at[index, column]
 
+            if agronomy == "traced":
+                # The best that keeps the farm: the 40 % rule on the
+                # pessimistic response, the land-loss limit, the grid.
+                feasible = table[table.feasible]
+                index = _rank(feasible, criterion) if len(feasible) else None
+                summary["n_compliant"] = int(table.feasible.sum())
+                if index is not None:
+                    chosen["compliant"] = index
+                    summary.update({f"best_compliant_{column}": table.at[index, column]
+                                    for column in ("scenario", "kind", "system", "crop",
+                                                   "direction", "pitch_m", "peak_kwp",
+                                                   "energy_mwh", "npv_eur", "lcoe_eur_mwh",
+                                                   "relative_agri_production",
+                                                   "relative_agri_production_low",
+                                                   "par_reduction_mean")})
+                    if "pv_field" in chosen:
+                        summary["npv_sacrificed_eur"] = (
+                            table.at[chosen["pv_field"], "npv_eur"]
+                            - table.at[index, "npv_eur"])
+                if best is not None:
+                    for column in ("relative_agri_production_low", "agri_loss_limit_ok",
+                                   "feasible"):
+                        summary[f"best_{column}"] = table.at[best, column]
+
             best_rows.append(summary)
             all_records.append(table)
 
@@ -2745,7 +3160,7 @@ def plan_parcel_pv_scenarios(
             if tables == "all":
                 wanted.update({scenario: scenario for scenario in table.scenario})
             for role in (("best",) if tables == "best" else
-                         ("best", "pv_field", "agrivoltaic", "existing_rows")):
+                         ("best", "pv_field", "agrivoltaic", "existing_rows", "compliant")):
                 if role in chosen:
                     layer = "best" if role == "best" else f"best_{role}"
                     wanted[layer] = table.at[chosen[role], "scenario"]
@@ -2768,6 +3183,12 @@ def plan_parcel_pv_scenarios(
                     table_records.append(record)
 
         crs = parcels.crs
+
+        matrix = None
+        if agronomy == "traced" and all_records:
+            matrix = crop_system_matrix(
+                pd.concat(all_records, ignore_index=True), crop_catalogue_, systems, module,
+                config)
 
         if claims and grid_capacity_mode == "sequential":
             line_records += _claim_sequentially(
@@ -2796,6 +3217,10 @@ def plan_parcel_pv_scenarios(
         gpd.GeoDataFrame({parcel_id_column: []}, geometry=[], crs=crs)
     if demand is not None:
         parcels_gdf.attrs["connection_demand"] = demand
+    if matrix is not None:
+        parcels_gdf.attrs["crop_system_matrix"] = matrix
+        if output_matrix_path is not None:
+            matrix.to_csv(output_matrix_path, index=False)
 
     table_columns = ["scenario", "source_scenario", parcel_id_column, "system",
                      "kind", "crop", "mounting", "direction", "table_index",

@@ -132,6 +132,7 @@ A terrain without a separate surface without vegetation (a bare DEM in both
 | `economics`, `criterion` | `Economics()`, `"npv"` | Parcel scenario valuation and ranking |
 | `roof_pv_options`, `parcel_pv_options` | `{}` | Passed to the planners over the pipeline's defaults |
 | `grid`, `grid_sources`, `grid_buffer_m`, `grid_data_dir` | True, None, 15000, `{wd}/grid_capacity` | Grid data around the area ([grid_data.md](grid_data.md)); the capacity sources (None: the region's defaults) and their download cache |
+| `crop_assignment`, `declared_crops` | `"declared"`, True | The crop the agrivoltaic scenarios keep - the declared one, or every crop of the catalogue - and whether to read the CAP declarations (FEGA's declared crops in Spain; the land use stands in without them) ([crop_light.md](crop_light.md) §3) |
 | `grid_assignment`, `grid_capacity_mode`, `grid_sizing` | `"least_cost"`, `"sequential"`, `"best"` | How roofs and parcels pick their connection point; whether the parcels' best claim capacity in turn, each see all of it, or ignore it (`"unconstrained"`: the demand per node); and whether a plant above a level's limit connects at full power, caps its export at the level below, or the better of the two ([grid_connection.md](grid_connection.md)) |
 | `roof_obstacles` | `ObstacleConfig()` | Roof obstacles, setbacks and usable area ([roof_obstacles.md](roof_obstacles.md)); None skips them and the PV planner uses its own setback |
 | `recalculate_digital_models` | False | Rebuild DSMs, DEM, SVF, crop rows and roofs |
@@ -168,7 +169,8 @@ Under `{wd}/{name}/`:
 | `YYYY/annual_solar_exposure_<mode>.tif` | Annual irradiation per mode |
 | `YYYY/annual_solar_exposure_no_vegetation_<mode>.tif` (+ `_sun.csv`) | Bases for the parcel PV |
 | `pv_modules.gpkg`, `pv_building_summary.csv` | Rooftop PV, one layer per scenario |
-| `parcel_pv.gpkg`, `parcel_pv_scenarios.csv` | Parcel PV and agrivoltaics, one layer per scenario |
+| `parcel_pv.gpkg`, `parcel_pv_scenarios.csv` | Parcel PV and agrivoltaics, one layer per scenario; `ppv_best_compliant` the best that keeps the farm |
+| `parcel_pv_crop_system_matrix.csv` | Every crop under every agrivoltaic system on the typical parcel: light, yield, 40 % rule ([crop_light.md](crop_light.md)) |
 | `grid/grid_nodes.gpkg`, `grid/grid_lines.gpkg` | Grid nodes with their capacity, and lines ([grid_data.md](grid_data.md)) |
 | `grid/osm_power.gpkg`, `grid/capacity_match_report.csv`, `grid/osm_quality.csv`, `grid/SOURCES.txt` | OSM layers with the extract's date, the capacity ↔ OSM matches, OSM's coverage per municipality, sources and attribution |
 | `grid/voronoi_cells.gpkg` | The medium-voltage substations' Voronoi cells, with their published room ([grid_connection.md](grid_connection.md)) |

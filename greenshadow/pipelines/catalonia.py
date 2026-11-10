@@ -42,6 +42,8 @@ from ..roof_obstacles import ObstacleConfig
 from ..roofs_3d import roof_planes_3d
 from ..rural_parcels import (load_spanish_preserved_regions,
                              load_spanish_sigpac_parcels,
+                             load_spanish_declared_crops,
+                             attach_declared_crops,
                              tag_parcels_with_preserved_areas)
 from .base import (PipelineConfig, PipelineResult, RoofLidar, RoofPlanes,
                    SolarPipeline, TerrainModels, run_pipelines)
@@ -140,6 +142,19 @@ class CataloniaMunicipalityPipeline(SolarPipeline):
             workdir=self.path("rural_parcels"),
             target_crs=cfg.epsg,
         )
+        if cfg.declared_crops:
+            # The crop farmers declared on each recinto (FEGA, the campaign
+            # before the current one): what the agrivoltaic scenarios keep.
+            try:
+                declared = load_spanish_declared_crops(
+                    municipality_codes=self.cadastral_code, year=cfg.rural_parcels_year,
+                    workdir=self.path("rural_parcels"), target_crs=cfg.epsg)
+                parcels = attach_declared_crops(parcels, declared)
+                year = declared["declaration_year"].iloc[0] if len(declared) else None
+                info(f"Declared crops of {year}: "
+                     f"{int(parcels['declared_product'].notna().sum())} recintos")
+            except Exception as exc:  # the download: the land use stands in
+                warning(f"No declared crops: {exc}")
         if cfg.tag_preserved_areas:
             preserved = load_spanish_preserved_regions(
                 data_dir=cfg.preserved_areas_dir,

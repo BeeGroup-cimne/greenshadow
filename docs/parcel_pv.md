@@ -82,7 +82,10 @@ efficiency (0.23).
 * Rows stop `setback_m` (5 m) inside the parcel and pieces shorter than
   `min_row_length_m` (20 m) are dropped.
 
-### Crops (`DEFAULT_CROPS`)
+### Crops
+
+The crop catalogue `greenshadow/data/crops.yaml` ([crop_light.md](crop_light.md)
+§2) by default; with `agronomy="legacy"`, `DEFAULT_CROPS`:
 
 | Crop | Margin €/ha·yr | Shade threshold | Slope | Pitches (m) |
 |---|---|---|---|---|
@@ -107,7 +110,18 @@ described in [pv_losses.md](pv_losses.md); every scenario reports its
 
 ## 4. What the farm keeps
 
-The crop's response to shade is piecewise linear (Laub et al. 2022): no
+By default (`agronomy="traced"`, [crop_light.md](crop_light.md)) the light
+each layout leaves the crop is traced across the rows over the crop's
+months, the crop is the one the parcel's land use declares
+(`crop_assignment="declared"`, from `greenshadow/data/crops.yaml`), its yield
+answers to the light strip by strip in a central and a pessimistic
+response, and the parcel's relative production `R` - over the whole parcel -
+decides the 40 % rule (`agri_loss_limit_ok`), the frameworks'
+`compliant_*` flags and `best_compliant`, the best scenario that keeps the
+farm (layer `ppv_best_compliant`).
+
+With `agronomy="legacy"`, as before: the crop's response to shade is
+piecewise linear (Laub et al. 2022): no
 loss up to `shade_threshold` of radiation reduction, then `shade_slope` of
 relative yield per unit beyond it. The reduction is a first-order estimate
 from the share of ground under panels, not a ray trace:
@@ -181,6 +195,12 @@ once the displaced crop is counted.
   `capex_monitoring_eur`, `capex_grid_eur`), `capex_eur`, `capex_eur_wp`, the
   opex by item, `inverter_replacement_eur`, revenue, farm and baseline
   margins, and the valuation columns with their `_low` / `_high` ends.
+* Agronomy (traced): `par_reduction_mean`, `par_reduction_p10`,
+  `relative_crop_yield_low`, `relative_agri_production` and `_low`,
+  `agri_loss_limit_ok`, `laor`, `land_loss_parcel_frac`, `fv_standard_mwh`,
+  `fv_ratio`, `compliant_*`, `cap_eligible`, `feasible`, `pareto`; on
+  `parcel_pv_best`, `best_compliant_*`, `npv_sacrificed_eur`, `n_compliant`;
+  and `parcel_pv_crop_system_matrix.csv` (`output_matrix_path`).
 * `parcels_gdf` / layer `parcel_pv_best`: one row per parcel with the best
   scenario overall (`best_*`) and the best of each kind (`pv_field_*`,
   `agrivoltaic_*`, `existing_rows_*`). **`best_viable`** says whether the best

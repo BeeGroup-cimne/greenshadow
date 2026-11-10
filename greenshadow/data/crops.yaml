@@ -1,0 +1,232 @@
+# greenshadow crop catalogue: how each crop answers to the shade of PV rows,
+# when it grows, what it earns, which land uses declare it, and the pitches
+# its machinery needs; and the thresholds of the agrivoltaic frameworks a
+# scenario is checked against.
+#
+# Read by greenshadow.crop_light.load_crop_catalogue. Plan:
+# docs/pv_systems_costs_agrivoltaics_plan.md, sections 7.1-7.5.
+#
+# Shade response (Laub et al. 2022, piecewise linear): no loss while the
+# reduction of light stays under `threshold`, then `slope` of relative yield
+# lost per unit of reduction beyond it. Each is low/central/high; the
+# pessimistic response takes the low threshold and the high slope. Until
+# calibrated, low/high are the central threshold -/+ 0.05 and slope -/+ 30 %.
+#
+# calendar: the months the crop is in the field, by region (`default` for
+# any other); only the light of those months counts. gross_margin_eur_ha:
+# what a hectare earns, by region - only used when a scenario changes the
+# crop (crop_assignment="catalogue"); the declared crop earns the parcel's
+# baseline margin. sigpac: the SIGPAC uses whose recintos are taken to grow
+# it when nothing is declared, and whether irrigated (coef_regadio > 0;
+# null: either) - the fallback for the crop declarations (`products`). eval_height_m: where
+# the light is taken - the ground for field crops, mid-canopy for trees.
+# pitches_m: distance between PV rows by system; null is the system's own
+# (grazing under a PV field). Values are starting points to calibrate.
+version: "2026.11"
+date: "2026-11-10"
+
+# The crop declared for each recinto, where known: the product codes of
+# Spain's declared crops (FEGA, SIGC "cultivo declarado": PARC_PRODUCTO and
+# CULTSECUN_PRODUCTO, table cod_producto) mapped to the crops below. A code
+# left without a crop (forestry, ornamentals, citrus, fallow ...) falls back
+# to the recinto's SIGPAC use.
+products:
+  ES: crop_mappings/es_fega_producto.csv
+
+sources:
+  fega_cd:
+    title: FEGA - Cultivo declarado SIGC, Atom download service (CC BY 4.0), https://www.fega.gob.es/atom/es.fega.sigpac.xml
+  laub_2022:
+    title: Laub, Pataczek, Feuerbacher et al. (2022), Contrasting yield responses at varying levels of shade suggest different suitability of crops for dual land-use systems, Agronomy for Sustainable Development 42
+  it_guidelines_2022:
+    title: MITE, CREA, GSE, ENEA, RSE - Linee Guida in materia di Impianti Agrivoltaici, June 2022
+  cat_2024:
+    title: Generalitat de Catalunya - instrucció tècnica sobre instal·lacions agrivoltaiques (2024)
+  din_91434:
+    title: DIN SPEC 91434:2021-05 Agri-Photovoltaik-Anlagen - Anforderungen an die landwirtschaftliche Hauptnutzung
+  estimate:
+    title: Starting estimate, to be calibrated
+
+# What a crop without a profile of its own takes (pessimistic variant:
+# threshold 0.10, slope 0.78), flagged crop_profile_fallback; and the pitches
+# its agrivoltaic layouts are tried at.
+default:
+  threshold: {low: 0.10, central: 0.15, high: 0.20}
+  slope: {low: 0.42, central: 0.6, high: 0.78}
+  calendar: {default: [3, 4, 5, 6, 7, 8, 9, 10]}
+  pitches_m: {apv_interspace: [10.0], apv_overhead: [7.0], apv_vertical_bifacial: [10.0]}
+
+crops:
+  cereal:
+    label: Winter cereal (wheat, barley, triticale, oats) and winter oilseeds
+    group: low_tolerance
+    note: the fallback for TA, irrigated or not (Alpicat 2025 - 161 ha of barley, 94 % irrigated,
+      against 13 ha of maize)
+    sigpac: {uses: [TA], irrigated: null}
+    threshold: {low: 0.05, central: 0.10, high: 0.15}
+    slope: {low: 0.63, central: 0.9, high: 1.17}
+    calendar: {default: [11, 12, 1, 2, 3, 4, 5, 6]}
+    gross_margin_eur_ha: {default: 300.0}
+    pitches_m: {apv_interspace: [10.0, 12.0], apv_overhead: [7.0], apv_single_axis: [10.0, 12.0],
+                apv_vertical_bifacial: [10.0, 12.0]}
+    source: laub_2022
+  maize:
+    label: Maize, sorghum and other summer crops
+    group: unsuited
+    note: C4, light-hungry; also sorghum, millet, sunflower and beet until they have their own
+    threshold: {low: 0.0, central: 0.05, high: 0.10}
+    slope: {low: 0.7, central: 1.0, high: 1.3}
+    calendar: {default: [5, 6, 7, 8, 9]}
+    gross_margin_eur_ha: {default: 700.0}
+    pitches_m: {apv_interspace: [10.0, 12.0], apv_overhead: [7.0], apv_single_axis: [10.0, 12.0],
+                apv_vertical_bifacial: [10.0, 12.0]}
+    source: laub_2022
+  grain_legumes:
+    label: Winter grain legumes and vetches (pea, faba bean, chickpea, lentil, vetch)
+    group: medium_tolerance
+    threshold: {low: 0.10, central: 0.15, high: 0.20}
+    slope: {low: 0.42, central: 0.6, high: 0.78}
+    calendar: {default: [11, 12, 1, 2, 3, 4, 5, 6]}
+    gross_margin_eur_ha: {default: 350.0}
+    pitches_m: {apv_interspace: [10.0, 12.0], apv_overhead: [7.0], apv_single_axis: [10.0, 12.0],
+                apv_vertical_bifacial: [10.0, 12.0]}
+    source: laub_2022
+  forage:
+    label: Alfalfa and forage grasses
+    group: medium_tolerance
+    threshold: {low: 0.10, central: 0.15, high: 0.20}
+    slope: {low: 0.42, central: 0.6, high: 0.78}
+    calendar: {default: [3, 4, 5, 6, 7, 8, 9, 10]}
+    gross_margin_eur_ha: {default: 500.0}
+    pitches_m: {apv_interspace: [8.0, 10.0], apv_overhead: [6.0, 8.0], apv_single_axis: [8.0, 10.0],
+                apv_vertical_bifacial: [8.0, 10.0]}
+    source: laub_2022
+  vegetables:
+    label: Leafy vegetables
+    group: tolerant
+    sigpac: {uses: [TH], irrigated: null}
+    threshold: {low: 0.20, central: 0.25, high: 0.30}
+    slope: {low: 0.35, central: 0.5, high: 0.65}
+    calendar: {default: [3, 4, 5, 6, 7, 8, 9, 10, 11]}
+    gross_margin_eur_ha: {default: 3000.0}
+    pitches_m: {apv_interspace: [6.0, 8.0], apv_overhead: [5.0, 7.0], apv_single_axis: [8.0, 10.0]}
+    source: laub_2022
+  apple_pear:
+    label: Apple and pear orchards
+    group: tolerant
+    sigpac: {uses: [CI, CF, CS], irrigated: null}
+    threshold: {low: 0.25, central: 0.30, high: 0.35}
+    slope: {low: 0.28, central: 0.4, high: 0.52}
+    calendar: {default: [4, 5, 6, 7, 8, 9, 10]}
+    gross_margin_eur_ha: {default: 2000.0}
+    eval_height_m: 1.5
+    pitches_m: {}
+    source: laub_2022
+  stone_fruit:
+    label: Peach and nectarine orchards
+    group: medium_tolerance
+    note: size and colour suffer before tonnes; the fallback for FY, which does not tell pome
+      from stone fruit (most of Lleida's declared FY is stone fruit)
+    sigpac: {uses: [FY, FF], irrigated: null}
+    threshold: {low: 0.15, central: 0.20, high: 0.25}
+    slope: {low: 0.35, central: 0.5, high: 0.65}
+    calendar: {default: [3, 4, 5, 6, 7, 8, 9]}
+    gross_margin_eur_ha: {default: 2500.0}
+    eval_height_m: 1.5
+    pitches_m: {}
+    source: laub_2022
+  almond:
+    label: Almond and nut orchards
+    group: low_tolerance
+    sigpac: {uses: [FS, FL], irrigated: null}
+    threshold: {low: 0.10, central: 0.15, high: 0.20}
+    slope: {low: 0.42, central: 0.6, high: 0.78}
+    calendar: {default: [2, 3, 4, 5, 6, 7, 8, 9]}
+    gross_margin_eur_ha: {default: 800.0}
+    eval_height_m: 1.5
+    pitches_m: {apv_interspace: [7.0]}
+    source: laub_2022
+  olive:
+    label: Olive groves
+    group: medium_tolerance
+    sigpac: {uses: [OV, OF, OC], irrigated: null}
+    threshold: {low: 0.15, central: 0.20, high: 0.25}
+    slope: {low: 0.35, central: 0.5, high: 0.65}
+    calendar: {default: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]}
+    gross_margin_eur_ha: {default: 800.0}
+    eval_height_m: 1.5
+    pitches_m: {apv_interspace: [7.0]}
+    source: laub_2022
+  vineyard:
+    label: Vineyard, a PV row every few vine rows
+    group: tolerant
+    sigpac: {uses: [VI, VF, VO, CV], irrigated: null}
+    threshold: {low: 0.20, central: 0.25, high: 0.30}
+    slope: {low: 0.28, central: 0.4, high: 0.52}
+    calendar: {default: [4, 5, 6, 7, 8, 9]}
+    gross_margin_eur_ha: {default: 1500.0}
+    eval_height_m: 0.8
+    pitches_m: {apv_interspace: [7.5, 9.0]}
+    source: laub_2022
+  berries:
+    label: Berries and soft fruit
+    group: very_tolerant
+    threshold: {low: 0.25, central: 0.30, high: 0.35}
+    slope: {low: 0.28, central: 0.4, high: 0.52}
+    calendar: {default: [4, 5, 6, 7, 8, 9]}
+    gross_margin_eur_ha: {default: 6000.0}
+    pitches_m: {apv_overhead: [5.0, 7.0]}
+    source: laub_2022
+  grazing:
+    label: Pasture grazed by sheep
+    group: tolerant
+    livestock: true
+    sigpac: {uses: [PS, PR, PA], irrigated: null}
+    threshold: {low: 0.25, central: 0.30, high: 0.35}
+    slope: {low: 0.21, central: 0.3, high: 0.39}
+    calendar: {default: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]}
+    gross_margin_eur_ha: {default: 80.0}
+    pitches_m: {apv_grazing: [null]}
+    source: laub_2022
+  soy:
+    label: Soybean (Friuli-Venezia Giulia)
+    group: medium_tolerance
+    threshold: {low: 0.10, central: 0.15, high: 0.20}
+    slope: {low: 0.42, central: 0.6, high: 0.78}
+    calendar: {default: [5, 6, 7, 8, 9]}
+    gross_margin_eur_ha: {default: 600.0}
+    pitches_m: {apv_interspace: [10.0, 12.0], apv_overhead: [7.0], apv_single_axis: [10.0, 12.0],
+                apv_vertical_bifacial: [10.0, 12.0]}
+    source: estimate
+
+# Agrivoltaic frameworks a scenario is flagged against (compliance_flags).
+# Relative production is always the pessimistic one. Land loss is the share
+# of the parcel structures, tracks and machinery buffers take. Check the
+# texts in force before relying on them.
+frameworks:
+  user_40:
+    label: This project - at most 40 % of the parcel's production lost
+    min_relative_production: 0.60
+  cat_2024:
+    label: Catalan technical instruction on agrivoltaics
+    min_relative_production: 0.60
+    max_land_loss_high: 0.15     # supports at least high_clearance_m
+    max_land_loss_low: 0.20
+    high_clearance_m: 2.1
+    source: cat_2024
+  it_2022:
+    label: Italian guidelines (MITE et al. 2022), requirements A and B; C for "advanced"
+    min_agri_area_share: 0.70
+    max_laor: 0.40
+    min_fv_ratio: 0.60
+    standard_efficiency: 0.20
+    advanced_clearance_crop_m: 2.1
+    advanced_clearance_livestock_m: 1.3
+    source: it_guidelines_2022
+  din_91434:
+    label: DIN SPEC 91434 - category I (overhead) or II (interspace)
+    max_land_loss_cat1: 0.10
+    max_land_loss_cat2: 0.15
+    min_relative_production: 0.66
+    cat1_clearance_m: 2.1
+    source: din_91434
