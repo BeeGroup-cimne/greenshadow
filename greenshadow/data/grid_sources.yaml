@@ -1,0 +1,36 @@
+# Where the grid data of greenshadow.grid_data comes from: OpenStreetMap
+# extracts for the topology, and the published access capacities by country.
+# Plan: docs/pv_systems_costs_agrivoltaics_plan.md, section 6.2.
+version: "2026-11"
+
+# Geofabrik extracts of the pilots outside Spain (inside Spain
+# hypercadaster_ES picks the autonomous community's). Checked 2026-11-09:
+# each returns application/octet-stream. Crete has no extract of its own and
+# is cut from Greece's.
+geofabrik:
+  FVG: europe/italy/nord-est
+  ALT: europe/portugal
+  CRE: europe/greece
+
+ES:
+  # Distributors' capacity files in the normalised format of the CNMC
+  # resolution of 2025-04-30 (BOE 2025-05-19): one row per substation and
+  # voltage, 21 columns. `page` lists the monthly files; `file` matches the
+  # one to read, its first group the publication date.
+  distributors:
+    - code: R1-299
+      name: e-distribución
+      page: https://www.edistribucion.com/es/red-electrica/nodos-capacidad-red/capacidad-generacion.html
+      file: '(\d{4}_\d{2}_\d{2})_R1299_generaci(?:ó|%C3%B3|o)n\.csv'
+  # The CNMC's national map of access capacities ("Capacidades de
+  # generación", ArcGIS Experience 0dac803d644f41519fdd11da11ef10ae), built
+  # from the same files and updated monthly. Public FeatureServer layers,
+  # checked 2026-11-09; the CNMC states it is not binding. It fills in the
+  # distributors whose file is not read, and gives Red Eléctrica's nodes.
+  cnmc:
+    service: https://services9.arcgis.com/F9FmuOlj5xjEjPRZ/arcgis/rest/services
+    period: Capacidad_Periodo/FeatureServer/10
+    layers:
+      generation_distribution: Generacion_en_Distribucion/FeatureServer/4
+      generation_transmission: Generacion_en_Transporte/FeatureServer/0
+      demand_distribution: Demanda_en_Distribucion/FeatureServer/4

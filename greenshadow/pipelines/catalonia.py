@@ -5,6 +5,8 @@ Solar pipeline for a municipality of Catalonia.
 The area comes from the INE census tracts (hypercadaster_ES), the terrain from
 the ICGC territorial LiDAR, the building footprints that correct its
 classification from the Spanish cadastre, and the rural parcels from SIGPAC.
+The grid comes from OpenStreetMap (the Geofabrik extract of Catalonia) and
+the access capacities from e-distribución's monthly file and the CNMC map.
 
     import greenshadow as gs
 
@@ -224,6 +226,37 @@ class CataloniaMunicipalityPipeline(SolarPipeline):
         info(f"Building use of {len(uses)} roofs: "
              + ", ".join(f"{use} {n}" for use, n in uses.building_use.value_counts().items()))
         return uses["building_use"].to_dict()
+
+    # ------------------------------------------------------------- grid
+
+    def load_grid(self, aoi):
+        import geopandas as gpd
+        import hypercadaster_ES as hc
+
+        from .. import grid_data as gd
+
+        cfg = self.config
+        crs = f"EPSG:{cfg.epsg}"
+        area = gpd.GeoSeries([aoi], crs=4326).to_crs(crs).iloc[0]
+        # The municipalities around: to place the capacity files' X/Y (their
+        # UTM zone is not given) and to measure OSM's coverage.
+        municipalities = gd.spanish_municipalities(
+            cfg.hypercadaster_dir, area=area, buffer_m=cfg.grid_buffer_m, crs=crs)
+        with indent("OpenStreetMap power grid"):
+            power = gd.load_subregion_power(
+                gd.osm_subregion(cadastral_code=self.cadastral_code),
+                hc.utils.open_street_dir_(cfg.hypercadaster_dir), crs_out=crs)
+        with indent("Access capacity"):
+            capacity, sources = gd.load_spanish_capacity(
+                cfg.grid_sources, crs=crs, municipalities=municipalities,
+                cache_dir=cfg.grid_data_dir)
+            for source in sources:
+                info(source)
+        return gd.build_grid_data(area, crs=crs, power=power, capacity=capacity,
+                                  buffer_m=cfg.grid_buffer_m, quality_areas=municipalities,
+                                  sources=sources)
+
+    # ------------------------------------------------------------- terrain
 
     def build_terrain(self, aoi) -> TerrainModels:
         cfg = self.config
@@ -569,6 +602,11 @@ def main(argv=None, prog=None):
                         help="orthophoto edition, a year or 'current' (default: the "
                              "one closest to the LiDAR flight)")
     parser.add_argument("--no-parcels", action="store_true")
+    parser.add_argument("--no-grid", action="store_true",
+                        help="skip the grid data (OSM substations and lines, capacities)")
+    parser.add_argument("--grid-source", action="append",
+                        help="capacity source: a distributor code (R1-299), a capacity "
+                             "file or URL, or 'cnmc' (repeatable; default: all)")
     parser.add_argument("--no-weather", action="store_true")
     parser.add_argument("--no-videos", action="store_true")
     parser.add_argument("--opaque-vegetation", action="store_true")
@@ -603,6 +641,8 @@ def main(argv=None, prog=None):
         roofs=not args.no_roofs,
         **obstacles,
         parcels=not args.no_parcels,
+        grid=not args.no_grid,
+        grid_sources=args.grid_source,
         include_weather=not args.no_weather,
         daily_videos=not args.no_videos,
         semitransparent_vegetation=not args.opaque_vegetation,

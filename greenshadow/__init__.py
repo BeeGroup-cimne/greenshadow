@@ -33,6 +33,7 @@ from . import parcel_pv
 from . import pv_catalogue
 from . import site_factors
 from . import rooftop_economics
+from . import grid_data
 from . import pipelines
 
 # Import commonly used functions for convenience
@@ -107,6 +108,14 @@ from .rooftop_economics import (
     value_rooftop_scenarios,
     RooftopSystem,
     ROOFTOP_SYSTEMS
+)
+from .grid_data import (
+    GridData,
+    build_grid_data,
+    load_subregion_power,
+    read_capacity_csv,
+    fetch_cnmc_capacity,
+    match_capacity_to_osm
 )
 from .site_factors import (
     LossModel,
@@ -343,6 +352,15 @@ __all__ = [
     'value_rooftop_scenarios',
     'RooftopSystem',
     'ROOFTOP_SYSTEMS',
+
+    # Grid data
+    'grid_data',
+    'GridData',
+    'build_grid_data',
+    'load_subregion_power',
+    'read_capacity_csv',
+    'fetch_cnmc_capacity',
+    'match_capacity_to_osm',
 
     # Losses
     'site_factors',

@@ -58,6 +58,22 @@ detail.
   `site_loss_factors_{roofs,parcels}.csv`.
 
 ### Added
+- **Grid data** (`greenshadow.grid_data`, [docs/grid_data.md](docs/grid_data.md)):
+  OSM substations, transformers and lines from the Geofabrik extract read
+  once with pyrosm (`load_subregion_power`, reusing hypercadaster_ES's
+  download); the Spanish distributors' capacity files in the CNMC's
+  normalised format (`read_capacity_csv`, UTM zone inferred per row against
+  the municipal boundaries); the CNMC's capacity map, public FeatureServer
+  layers (`fetch_cnmc_capacity`); capacity matched to OSM substations
+  (`match_capacity_to_osm`, Hungarian); OSM's MV coverage per municipality
+  (`osm_quality`). Sources in `greenshadow/data/grid_sources.yaml`. The
+  pipelines get a `load_grid` hook and a grid stage (`grid`, `grid_sources`,
+  `grid_buffer_m`, `grid_data_dir`; `--no-grid`, `--grid-source`) writing
+  `grid/grid_nodes.gpkg`, `grid_lines.gpkg`, `osm_power.gpkg`,
+  `capacity_match_report.csv`, `osm_quality.csv`. Alpicat: 37 nodes within
+  15 km, 8 capacity substations all matched; every e-distribución node
+  publishes 0 MW available, Lleida Est (Electra Redenergia) 65.5 MW at
+  132 kV; no MV line in OSM in Alpicat.
 - **Rooftop costs** (`greenshadow.rooftop_economics`,
   `value_rooftop_scenarios`): capex by item, opex and LCOE per building and
   scenario, on four rooftop systems (`ROOFTOP_SYSTEMS`: coplanar on tile or

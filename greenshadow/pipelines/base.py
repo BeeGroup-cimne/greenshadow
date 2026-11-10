@@ -21,6 +21,7 @@ hook                        returns
 ``acquisition_date(aoi)``   when the terrain was surveyed, to age the canopy
 ``svf_options(...)``        extra arguments for ``calculate_sky_view_factor``
 ``load_weather(aoi)``       hourly weather; ERA5-Land by default, which is global
+``load_grid(aoi)``          the grid around the AOI (``grid_data.GridData``), or None
 ==========================  ====================================================
 
 A pipeline built on a bare DEM (no LiDAR) fills only ``dsm`` and ``dem`` - the
@@ -146,6 +147,16 @@ class PipelineConfig:
     # its own setback and DSM residual cut.
     roof_obstacles: Optional[ObstacleConfig] = field(default_factory=ObstacleConfig)
 
+    # Grid data (greenshadow.grid_data): OSM's substations and lines within
+    # grid_buffer_m of the AOI, and the published access capacity of the
+    # nodes. grid_sources are the capacity sources the region understands
+    # (in Spain: a distributor's code, a capacity file or URL, "cnmc"); None
+    # takes the region's defaults. Downloads are kept in grid_data_dir.
+    grid: bool = True
+    grid_sources: Optional[Sequence[str]] = None
+    grid_buffer_m: float = 15_000.0
+    grid_data_dir: Optional[str] = None         # default: {wd}/grid_capacity
+
     # Caching: every product on disk is reused unless one of these says not to.
     recalculate_digital_models: bool = False
     # Rebuild the irradiation rasters from the existing hillshades. The
@@ -163,6 +174,8 @@ class PipelineConfig:
         self.days = list(self.days)
         if self.weather_data_dir is None:
             self.weather_data_dir = os.path.join(self.wd, "weather")
+        if self.grid_data_dir is None:
+            self.grid_data_dir = os.path.join(self.wd, "grid_capacity")
 
     @property
     def simulated_year(self) -> int:
@@ -253,6 +266,7 @@ class PipelineResult:
     parcel_pv_scenarios: Any = None
     parcel_pv_best: Any = None
     parcel_pv_tables: Any = None
+    grid: Any = None            # grid_data.GridData, written under {out_dir}/grid
 
 
 class SolarPipeline:
@@ -363,6 +377,14 @@ class SolarPipeline:
         success(f"Loaded weather data: {len(weather)} records")
         return weather
 
+    def load_grid(self, aoi):
+        """
+        The electricity grid around the AOI (``greenshadow.grid_data.GridData``:
+        nodes with their published capacity, lines), or None: no grid data for
+        this region.
+        """
+        return None
+
     # ------------------------------------------------------------------ run
 
     def run(self) -> PipelineResult:
@@ -379,6 +401,10 @@ class SolarPipeline:
             if cfg.parcels:
                 with section_context("Get rural parcels", level=2):
                     result.parcels = self.load_parcels(aoi)
+
+            if cfg.grid:
+                with section_context("Grid data", level=2):
+                    result.grid = self._grid(aoi)
 
             with section_context("Generating Digital Models", level=2):
                 terrain = self.build_terrain(aoi)
@@ -412,6 +438,24 @@ class SolarPipeline:
         return result
 
     # ------------------------------------------------------------------ stages
+
+    def _grid(self, aoi):
+        """The region's grid data, written under ``grid/``; None when it fails."""
+        from ..grid_data import write_grid_data
+
+        try:
+            grid = self.load_grid(aoi)
+        except Exception as exc:  # downloads: the rest of the run does not need it
+            warning(f"No grid data: {exc}")
+            return None
+        if grid is None:
+            info("No grid data for this region")
+            return None
+        write_grid_data(grid, self.path("grid"))
+        summary(grid.summary())
+        if grid.quality is not None and grid.quality["mv_topology_incomplete"].all():
+            warning("OSM's medium-voltage grid is incomplete in every municipality around")
+        return grid
 
     def _load_weather(self, aoi):
         if not self.config.include_weather:

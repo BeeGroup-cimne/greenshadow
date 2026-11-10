@@ -1,9 +1,9 @@
 # Plan: catálogo de sistemas FV, pérdidas, costes, conexión a red y selección agrivoltaica con límite de pérdida de cosecha
 
-**Estado:** revisión 4 (2026-11-09). **F0, F1 y F2 hechas (2026-11-09)**;
-F3a–F7 pendientes. F1 documentada en `docs/pv_losses.md`; F2 en
+**Estado:** revisión 4 (2026-11-09). **F0, F1, F2 y F3a hechas (2026-11-09)**;
+F3b–F7 pendientes. F1 documentada en `docs/pv_losses.md`; F2 en
 `docs/parcel_pv.md` §5, `docs/rooftop_pv.md` §5 y `docs/pv_catalogue_table.md`
-(generada). Actualizar el *Estado* al cerrar cada fase, como en
+(generada); F3a en `docs/grid_data.md`. Actualizar el *Estado* al cerrar cada fase, como en
 `docs/pv_tracking_irradiance_plan.md`.
 
 **Desviaciones respecto al plan (F0):**
@@ -103,6 +103,44 @@ F3a–F7 pendientes. F1 documentada en `docs/pv_losses.md`; F2 en
   energía +2–5 % frente a 0.80; el mejor escenario por VAN cambia en el 4.5 %
   de las parcelas. Con `performance_ratio=0.80`, tejados y parcelas idénticos
   a la versión anterior (test 6).
+
+**Desviaciones respecto al plan (F3a):**
+
+* Las fuentes de red (extractos de Geofabrik de los pilotos, distribuidoras
+  con su página y patrón de fichero, capas de la CNMC) van en un YAML propio,
+  `greenshadow/data/grid_sources.yaml`, no en el catálogo de costes.
+* El **mapa de la CNMC es público** (comprobado el 2026-11-09): la
+  configuración de la Experience y las capas `FeatureServer`
+  (`Generacion_en_Distribucion`, `Generacion_en_Transporte`,
+  `Capacidad_Periodo`) responden sin token. Se lee entero
+  (`fetch_cnmc_capacity`) y sirve para las distribuidoras sin fichero propio
+  (en Alpicat, Electra Redenergia en Lleida Est) y para los nudos de Red
+  Eléctrica. El ítem no declara licencia; la CNMC avisa de que no es
+  vinculante. Cierra la pregunta abierta 5.
+* El fichero de e-distribución se descarga sin navegador
+  (`latest_dso_file` lee la página y toma el más reciente); `local_file`
+  sigue valiendo pasando la ruta.
+* En el fichero real las columnas 2–3 (*Provincia*, *Municipio*) son
+  **códigos INE**, y los nombres van en las dos últimas. La inferencia del
+  huso usa el código INE contra los límites municipales (teselas censales de
+  hypercadaster disueltas). Todo el fichero de Cataluña está en el huso 30
+  (extendido), no en el 31; las 1,838 filas cruzables con la CNMC caen a
+  < 1 mm de su geometría.
+* Radio de recorte por defecto **15 km**, no 2 km: F3b busca conexión en MT
+  hasta 15 km (§6.3) y las subestaciones de Alpicat están en los municipios
+  vecinos.
+* El cruce OSM ↔ distribuidora es uno a uno **por distribuidora**: la
+  posición de 220 kV de Red Eléctrica y la barra de 25 kV de e-distribución
+  en el mismo recinto comparten huella OSM.
+* Subestaciones excluidas como nudo: además de `traction`, las de operador
+  ferroviario sin etiqueta (Adif, FGC ...), `transition`, `converter`,
+  `generation` e `industrial`. Sin tensión ni etiqueta, una huella de menos de
+  400 m² es un CT.
+* Umbral de cobertura MT: `min_mv_km_per_km2 = 0.5` (supuesto). Solo 41 de
+  los 947 municipios catalanes lo alcanzan; Alpicat tiene 0 km de MT en OSM.
+* Alpicat: todos los nudos de e-distribución en 15 km publican 0 MW
+  disponibles; solo Lleida Est (Electra Redenergia, CNMC 2026-09) tiene
+  65.5 MW en 132 kV y 16.4 MW en 25 kV.
 
 **Decisiones ya tomadas (rev. 2):**
 
@@ -1042,8 +1080,9 @@ Pendientes:
    (APEFVG: Terna/e-distribuzione, polígonos de cabine primarie) y en Creta
    (HMU: HEDNO); declaraciones de cultivo AGEA/SIAN (FVG) y OPEKEPE (Creta);
    reglas de conexión BT/MT de Italia, Portugal y Grecia para `grid.<país>`.
-5. **Mapa de la CNMC.** Comprobar en el navegador si sus capas son públicas y
-   si las condiciones de uso permiten la extracción automática.
+5. ~~**Mapa de la CNMC.**~~ Resuelta en F3a (2026-11-09): las capas son
+   públicas y se leen sin token; el ítem no declara licencia ni condiciones
+   de uso propias, y la CNMC indica que el mapa no es vinculante.
 
 ---
 

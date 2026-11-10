@@ -86,6 +86,7 @@ One document per computation, in [docs/](docs/README.md):
 | [Rooftop PV](docs/rooftop_pv.md) | Modules and strings on the roofs |
 | [Crop rows](docs/crop_rows.md) | Plantation geometry of the parcels |
 | [Parcel PV and agrivoltaics](docs/parcel_pv.md) | Scenarios, crops, economics, ranking |
+| [Grid data](docs/grid_data.md) | Substations, lines and access capacities around a site |
 
 [CHANGELOG.md](CHANGELOG.md) lists what changed and when;
 [usecase.md](usecase.md) walks through Alpicat step by step.
@@ -189,6 +190,8 @@ This project is licensed under the **EUPL v1.2**. See the [license](https://join
 
 **Co-authors:**
 - **David Blanco** - dblanco@cimne.upc.edu
+- **Kerin Cardona** - kcardona@cimne.upc.edu
+- **Jordi Cipriano** - cipriano@cimne.upc.edu
 - **Gerard Laguna** - glaguna@cimne.upc.edu
 - **Nadiya Mehraj** - nmehraj@cimne.upc.edu
 - **Maite Sellart** - tsellart@cimne.upc.edu

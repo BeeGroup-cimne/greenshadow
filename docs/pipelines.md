@@ -39,7 +39,7 @@ them; everything else is a field of the configuration below.
 |---|---|---|
 | `SolarPipeline` | `pipelines/base.py` | The region-agnostic stages: weather, sky view factor, crop rows, canopy, daily and annual shadows and irradiation, rooftop and parcel PV |
 | `PipelineConfig` | `pipelines/base.py` | Settings shared by every region |
-| `CataloniaMunicipalityPipeline` | `pipelines/catalonia.py` | Where a Catalan municipality's area, terrain, buildings, parcels and roofs come from, and the tuned parameters of each |
+| `CataloniaMunicipalityPipeline` | `pipelines/catalonia.py` | Where a Catalan municipality's area, terrain, buildings, parcels, roofs and grid come from, and the tuned parameters of each |
 | `CataloniaConfig` | `pipelines/catalonia.py` | `PipelineConfig` plus the Catalan data directories |
 
 A region subclasses `SolarPipeline` and implements its hooks:
@@ -55,6 +55,7 @@ A region subclasses `SolarPipeline` and implements its hooks:
 | `acquisition_date(aoi)` | survey date, to age the canopy | None |
 | `svf_options(class_path)` | extra `calculate_sky_view_factor` arguments | `{}` |
 | `load_weather(aoi)` | hourly weather (GHI, DHI, DNI ...) | ERA5-Land + ERA5 `fdir` at the centroid |
+| `load_grid(aoi)` | `grid_data.GridData`: grid nodes with their capacity, lines ([grid_data.md](grid_data.md)) | None (no grid data) |
 
 ## 2. Stages and their conditions
 
@@ -65,13 +66,16 @@ A region subclasses `SolarPipeline` and implements its hooks:
    continues without it; the irradiation and PV stages then step aside with
    a warning, since there is nothing to weight the hillshades with.
 3. **Parcels** (`parcels`).
-4. **Terrain** (`build_terrain`), then the **sky view factors**: `svf.tif`
+4. **Grid data** (`grid`, [grid_data.md](grid_data.md)): `load_grid()`'s
+   substations, lines and access capacities within `grid_buffer_m`, written
+   to `grid/`. A failure (a download) is reported and the run goes on.
+5. **Terrain** (`build_terrain`), then the **sky view factors**: `svf.tif`
    on the DSM, and `svf_no_vegetation.tif` on the DSM without vegetation
    when the terrain has one.
-5. **Crop rows**, when there are parcels, `crop_rows=True` and the terrain
+6. **Crop rows**, when there are parcels, `crop_rows=True` and the terrain
    has a separate surface without vegetation (the canopy is their
    difference).
-6. **Roof planes** (`roofs`), then the **roof obstacles** and the usable
+7. **Roof planes** (`roofs`), then the **roof obstacles** and the usable
    area of each plane (`roof_obstacles`, [roof_obstacles.md](roof_obstacles.md)):
    from the sky view factor and, with `lidar` (off by default), the LAZ
    files of `roof_lidar()` and the LiDAR DSM where the returns are sparse;
@@ -81,20 +85,20 @@ A region subclasses `SolarPipeline` and implements its hooks:
    searched for shadows of what stands on the roofs (`shadows`); walkable
    terraces, balconies and patios out whole (`terraces`); `debug_pngs`
    draws roofs to `roof_obstacles_debug/`.
-7. **Canopy**, when `semitransparent_vegetation` and the terrain carries a
+8. **Canopy**, when `semitransparent_vegetation` and the terrain carries a
    class raster and a surface without vegetation; aged from
    `acquisition_date()` to the simulated year when
    `grow_vegetation_to_simulated_year`.
-8. **Each day in `days`**: sun table, hillshades with the canopy, the same
+9. **Each day in `days`**: sun table, hillshades with the canopy, the same
    without vegetation, elevated shadows at `elevated_height_m` (skipped when
    DSM and DEM are the same raster), videos (`daily_videos`), and the daily
    irradiation.
-9. **The `year`**: sun table, hillshades with the canopy, irradiation modes
+10. **The `year`**: sun table, hillshades with the canopy, irradiation modes
    `total`, `fourier_poa` and `fourier_decomposition` in one pass, rooftop
    PV, then - when there are parcels - hillshades without vegetation, the
    `fourier_poa`, `vertical_basis` and `tracking_basis` modes on them, and
    the parcel PV and agrivoltaic scenarios.
-10. **Cleanup** of the GDAL `*.xml` side files under the area's directory
+11. **Cleanup** of the GDAL `*.xml` side files under the area's directory
     (`cleanup_xml`).
 
 A terrain without a separate surface without vegetation (a bare DEM in both
@@ -124,6 +128,7 @@ A terrain without a separate surface without vegetation (a bare DEM in both
 | `roofs`, `parcels`, `crop_rows` | True | Which plans to make |
 | `economics`, `criterion` | `Economics()`, `"npv"` | Parcel scenario valuation and ranking |
 | `roof_pv_options`, `parcel_pv_options` | `{}` | Passed to the planners over the pipeline's defaults |
+| `grid`, `grid_sources`, `grid_buffer_m`, `grid_data_dir` | True, None, 15000, `{wd}/grid_capacity` | Grid data around the area ([grid_data.md](grid_data.md)); the capacity sources (None: the region's defaults) and their download cache |
 | `roof_obstacles` | `ObstacleConfig()` | Roof obstacles, setbacks and usable area ([roof_obstacles.md](roof_obstacles.md)); None skips them and the PV planner uses its own setback |
 | `recalculate_digital_models` | False | Rebuild DSMs, DEM, SVF, crop rows and roofs |
 | `recalculate_solar_exposure` | False | Rebuild the irradiation rasters from the existing hillshades |
@@ -160,6 +165,8 @@ Under `{wd}/{name}/`:
 | `YYYY/annual_solar_exposure_no_vegetation_<mode>.tif` (+ `_sun.csv`) | Bases for the parcel PV |
 | `pv_modules.gpkg`, `pv_building_summary.csv` | Rooftop PV, one layer per scenario |
 | `parcel_pv.gpkg`, `parcel_pv_scenarios.csv` | Parcel PV and agrivoltaics, one layer per scenario |
+| `grid/grid_nodes.gpkg`, `grid/grid_lines.gpkg` | Grid nodes with their capacity, and lines ([grid_data.md](grid_data.md)) |
+| `grid/osm_power.gpkg`, `grid/capacity_match_report.csv`, `grid/osm_quality.csv`, `grid/SOURCES.txt` | OSM layers with the extract's date, the capacity ↔ OSM matches, OSM's coverage per municipality, sources and attribution |
 | `site_loss_factors_roofs.csv`, `site_loss_factors_parcels.csv` | Loss factors per orientation class from the year's weather ([pv_losses.md](pv_losses.md)) |
 
 `run()` returns a `PipelineResult` holding those paths and the frames
@@ -207,3 +214,7 @@ needed for PV fields on such a region:
   pass `recalculate_digital_models` and `recalculate_solar_exposure`.
 * Roofs are detected over the whole municipality even for a days-only run;
   pass `roofs=False` when only the shadows are wanted.
+* The grid data is rebuilt on every run (seconds, once the OSM extract is
+  parsed and the capacity files downloaded); the capacities in
+  `grid_capacity/` are the month they were downloaded in until a newer
+  file is published.

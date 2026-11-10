@@ -1,0 +1,10 @@
+﻿Gestor de red;Provincia;Municipio;Coordenada UTM X;Coordenada UTM Y;Subestación;Nivel de Tensión (kV);Capacidad disponible (MW);Capacidad comprometida por cuestiones regulatorias;Capacidad ocupada (MW);Capacidad admitida y no resuelta (MW);Posiciones ocupadas;Posiciones libres;Nudo Afección RdT;Nudo limitado por Scc ;Nudo 0*;Comentarios;Comunidad Autónoma;Nombre Subestación;Provincia;Municipio
+R1-299;25;25120;789265,09;4620607,46;498607;66;0,00;0;0,00;0,00;;;MONZON 220;0;0;;09 - Catalunya;RAIMAT;Lleida;Lleida
+R1-299;25;25120;789265,09;4620607,46;498607;25;0,00;0;16,77;0,00;;;MONZON 220;0;0;;09 - Catalunya;RAIMAT;Lleida;Lleida
+R1-299;25;25053;800832,82;4622239,14;4587214;110;0,00;0;0,00;0,00;0;2;ESCATRON 220;0;0;;09 - Catalunya;SEGRIA;Lleida;Benavent de Segrià
+R1-299;25;25053;800832,82;4622239,14;4587214;25;1.234,50;0;39,35;0,00;;;ESCATRON 220;0;0;;09 - Catalunya;SEGRIA;Lleida;Benavent de Segrià
+R1-299;04;04079;535771,67;4074262,07;58038225;66;0,00;0;0,00;0,00;;;BERJA 220;0;0;;01 - Andalucía;AGUADULC;Almería;Roquetas de Mar
+R1-299;35;35019;452947,74;3080583,97;345019;20;23,25;0;26,13;0,00;;;ALDEA BLANCA 66;1;0;;05 - Canarias;ALDEA_BLAN;Palmas, Las;San Bartolomé de Tirajana
+R1-299;07;07040;465066,01;4378299,46;286313;15;2,12;0;47,04;0,00;;;SAN AGUSTIN BALEARES 66;0;0;;04 - Illes Balears;AGUSTI;Balears, Illes;Palma
+R1-299;25;25120;789265,09;4570607,46;999;25;1,50;1;0,00;0,00;;;MONZON 220;0;1;;09 - Catalunya;FAR;Lleida;Lleida
+R1-299;25;99999;789265,09;4620607,46;998;25;0,00;0;0,00;0,00;;;MONZON 220;0;0;;09 - Catalunya;UNKNOWN;Lleida;Nowhere
