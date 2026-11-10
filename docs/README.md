@@ -37,6 +37,8 @@ flowchart TD
     E --> PPV[PV fields and agrivoltaics]
     CR --> PPV
     P --> PPV
+    G -. connection, capacity .-> RPV
+    G -. connection, capacity .-> PPV
 ```
 
 `greenshadow.pipelines` runs the whole chain in one call per area; every
@@ -60,10 +62,11 @@ box above is also a public function that can be called on its own.
 | [rooftop_pv.md](rooftop_pv.md) | Modules and strings on the roof planes, per-building scenarios, their costs and LCOE | `dimensionate`, `rooftop_economics` |
 | [crop_rows.md](crop_rows.md) | Plantation rows and working axes of the rural parcels | `crop_rows` |
 | [grid_data.md](grid_data.md) | The grid around a site: OSM substations and lines, the distributors' and the CNMC's access capacities, matched; OSM's coverage | `grid_data` |
+| [grid_connection.md](grid_connection.md) | Where each roof and parcel connects: level by AC power, connection point (least cost, nearest, Voronoi, service area, feeder), cost, line loss, published capacity independent and sequential | `grid_connection` |
 | [parcel_pv.md](parcel_pv.md) | PV fields and agrivoltaics on the parcels, costed and ranked | `parcel_pv` |
 | [pv_catalogue_table.md](pv_catalogue_table.md) | Every PV system costed at a reference size, by item (generated) | `pv_catalogue` |
 | [pv_losses.md](pv_losses.md) | Loss chain from POA to grid: site factors with pvlib (IAM, temperature, clipping, cable I²R), cables, PR equivalent | `site_factors` |
-| [pv_systems_costs_agrivoltaics_plan.md](pv_systems_costs_agrivoltaics_plan.md) | Plan (in Spanish): PV system catalogue, losses, costs, grid connection, 40 % crop-loss rule; phases F0-F3a done | `pv_catalogue` |
+| [pv_systems_costs_agrivoltaics_plan.md](pv_systems_costs_agrivoltaics_plan.md) | Plan (in Spanish): PV system catalogue, losses, costs, grid connection, 40 % crop-loss rule; phases F0-F3b done | `pv_catalogue` |
 
 ## Conventions used throughout
 

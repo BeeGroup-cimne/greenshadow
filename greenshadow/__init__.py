@@ -34,6 +34,7 @@ from . import pv_catalogue
 from . import site_factors
 from . import rooftop_economics
 from . import grid_data
+from . import grid_connection
 from . import pipelines
 
 # Import commonly used functions for convenience
@@ -116,6 +117,13 @@ from .grid_data import (
     read_capacity_csv,
     fetch_cnmc_capacity,
     match_capacity_to_osm
+)
+from .grid_connection import (
+    GridConnector,
+    grid_level,
+    connection_cost,
+    allocate_sequential,
+    voronoi_cells
 )
 from .site_factors import (
     LossModel,
@@ -361,6 +369,14 @@ __all__ = [
     'read_capacity_csv',
     'fetch_cnmc_capacity',
     'match_capacity_to_osm',
+
+    # Grid connection
+    'grid_connection',
+    'GridConnector',
+    'grid_level',
+    'connection_cost',
+    'allocate_sequential',
+    'voronoi_cells',
 
     # Losses
     'site_factors',

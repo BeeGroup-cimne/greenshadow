@@ -1,0 +1,633 @@
+# -*- coding: utf-8 -*-
+"""
+greenshadow.grid_connection
+
+Where a building or a parcel connects to the grid, what the connection costs
+and how much of the plant the published capacity lets in: phase F3b of
+``docs/pv_systems_costs_agrivoltaics_plan.md`` (section 6).
+
+The level follows from the plant's AC power and its country's rules in the PV
+catalogue (``grid_level``): inside the building up to the self-consumption
+exemption, low voltage up to ``lv_max_kw``, medium voltage up to
+``mv_max_kw``, and above that high voltage, which is not modelled. A
+low-voltage plant runs a cable to the nearest secondary substation mapped
+within ``lv_search_radius_m``, or, with none mapped, an assumed length to the
+network. A medium-voltage plant builds a step-up substation and a line to a
+connection point within ``mv_search_radius_m``: the medium-voltage busbar of a
+primary substation, or a tap on one of its medium-voltage lines.
+
+``GridConnector`` picks that point for each site by one of five methods
+(``METHODS``):
+
+* ``"least_cost"`` (default): the cheapest candidate whose published
+  capacity takes the plant (or whose capacity is unknown); with none, the one
+  with most room, and the plant is cut to it.
+* ``"nearest"``: the nearest substation or line tap, whatever its capacity.
+* ``"voronoi"``: the nearest substation - the one whose Voronoi cell the
+  site is in (``voronoi_cells`` draws them).
+* ``"service_area"``: the substation whose official service area holds the
+  site, where such polygons exist; Voronoi elsewhere.
+* ``"feeder"``: the nearest point of a medium-voltage line, traced to the
+  substation it leaves from; Voronoi where OSM's medium-voltage grid around
+  the site is too thin to trust.
+
+Every method limits the plant to its node's capacity: ``connected_share`` is
+the part of it the node takes, zero at a node without capacity ("nudo 0").
+Published capacity is neither additive nor simultaneous, so a site is never
+"connectable", only "within the capacity published on" ``capacity_date``.
+``allocate_sequential`` connects a set of sites one after another, taking
+each one's power off its node, which answers how much fits in an area.
+
+The connection line's Joule loss (``line_loss``) grows with its length and
+replaces the catalogue's constant medium-voltage line loss.
+"""
+
+from dataclasses import dataclass
+
+import geopandas as gpd
+import numpy as np
+import pandas as pd
+import shapely
+from shapely.geometry import LineString
+
+try:
+    from .pv_catalogue import CASES, load_catalogue
+    from .site_factors import cable_loss
+except ImportError:  # running from a checkout without the package installed
+    from greenshadow.pv_catalogue import CASES, load_catalogue
+    from greenshadow.site_factors import cable_loss
+
+
+LEVELS = ("LV_internal", "LV", "MV", "HV_out_of_scope")
+METHODS = ("least_cost", "nearest", "voronoi", "service_area", "feeder")
+CAPACITY_MODES = ("independent", "sequential")
+SITE_KINDS = ("building", "parcel")
+
+#: What ``GridConnector.connect`` adds to a scenario.
+CONNECTION_COLUMNS = (
+    "grid_level", "assignment_method", "connection_node_id", "connection_via",
+    "connection_distance_m", "connection_length_m", "connection_distance_assumed",
+    "node_available_mw", "capacity_date", "line_type", "connected_share",
+    "grid_capacity_exceeded", "grid_capacity_unknown", "mv_topology_incomplete",
+    "grid_rules_assumed", "connection_eur", "loss_grid_line",
+)
+
+#: Line type of a medium-voltage connection by site: buried in town, on
+#: poles across the fields.
+DEFAULT_LINE_TYPES = {"building": "underground", "parcel": "overhead"}
+
+
+# ============================================================
+# RULES
+# ============================================================
+
+def grid_level(p_ac_kw, rules, *, internal=False, case="central"):
+    """
+    The connection level of a plant of ``p_ac_kw`` under ``rules`` (one
+    country's ``Catalogue.grid``): ``"LV_internal"`` up to the
+    self-consumption exemption when the plant is ``internal`` to a building
+    already connected, ``"LV"`` up to ``lv_max_kw``, ``"MV"`` up to
+    ``mv_max_kw``, ``"HV_out_of_scope"`` above. Each limit is inclusive.
+    """
+    if internal and p_ac_kw <= rules["self_consumption_exempt_kw"].pick(case):
+        return "LV_internal"
+    if p_ac_kw <= rules["lv_max_kw"].pick(case):
+        return "LV"
+    if p_ac_kw <= rules["mv_max_kw"].pick(case):
+        return "MV"
+    return "HV_out_of_scope"
+
+
+def connection_cost(level, p_ac_kw, length_m, rules, *, line_type="overhead", case="central"):
+    """
+    Capital cost of the connection works, EUR: nothing inside a building; at
+    low voltage the fixed connection (protection box, meter, fees) and the
+    cable in its trench; at medium voltage the step-up substation (sized by
+    MVA above the first), the line and the switchgear at the connection
+    point. NaN at high voltage.
+    """
+    def rule(key):
+        return rules[key].pick(case)
+
+    if level == "LV_internal":
+        return 0.0
+    if level == "LV":
+        return rule("lv_connection_fixed") + rule("lv_cable_trench") * length_m
+    if level == "MV":
+        mva = p_ac_kw / 1000.0
+        line = rule(f"mv_line_{line_type}")
+        return (rule("step_up_substation") + rule("step_up_substation_extra_mva") * max(0.0, mva - 1.0)
+                + line * length_m / 1000.0 + rule("mv_connection_point"))
+    return np.nan
+
+
+def line_loss(level, p_ac_kw, length_m, rules, *, line_type="overhead", i2r_ratio=0.6,
+              catalogue=None):
+    """
+    Annual Joule loss of the connection line, as a share of the energy: the
+    three-phase aluminium line of ``rules`` at rated power
+    (``site_factors.cable_loss``) times ``i2r_ratio``, the annual loss over
+    the loss at rated power. Zero inside a building and at high voltage.
+    """
+    if level == "LV":
+        voltage = rules["lv_voltage_v"].central
+        section = rules["lv_cable_section_mm2"].central
+    elif level == "MV":
+        voltage = rules["mv_voltage_kv"].central * 1000.0
+        section = rules[f"mv_{line_type}_section_mm2"].central
+    else:
+        return 0.0
+    if not (p_ac_kw > 0 and length_m > 0):
+        return 0.0
+    path = getattr(catalogue, "path", catalogue) or None
+    loss = cable_loss(p_ac_kw * 1000.0, length_m, voltage, section, material="aluminium",
+                      phases=3, catalogue=path)["loss_frac"]
+    return float(loss * i2r_ratio)
+
+
+# ============================================================
+# THE GRID AS CANDIDATES
+# ============================================================
+
+def _available_kw(nodes):
+    """Published room in kW; 0 at a zero node, NaN where unknown."""
+    kw = pd.to_numeric(nodes["available_mw"], errors="coerce").to_numpy(dtype=float) * 1000.0
+    zero = nodes["zero_node"].astype("boolean").fillna(False).to_numpy(dtype=bool) \
+        if "zero_node" in nodes else np.zeros(len(nodes), dtype=bool)
+    kw[zero] = 0.0
+    return kw
+
+
+def _components(geoms, tolerance_m):
+    """Connected components of ``geoms`` that touch within ``tolerance_m``."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+
+    n = len(geoms)
+    if not n:
+        return np.zeros(0, dtype=int)
+    tree = shapely.STRtree(geoms)
+    left, right = tree.query(geoms, predicate="dwithin", distance=tolerance_m)
+    graph = coo_matrix((np.ones(len(left)), (left, right)), shape=(n, n))
+    return connected_components(graph, directed=False)[1]
+
+
+@dataclass(frozen=True)
+class _Candidate:
+    node: int           # row of the connector's node table
+    via: str            # "substation" or "line_tap"
+    point: object       # where the connection line ends
+    distance_m: float
+
+
+class GridConnector:
+    """
+    The grid of a region (``grid_data.GridData``, or a frame of nodes),
+    ready to connect sites to it.
+
+    Parameters
+    ----------
+    grid : GridData or GeoDataFrame
+        Its ``nodes`` (``grid_data.NODE_COLUMNS``) and ``lines``. A frame of
+        nodes alone has no lines: no line taps, and the medium-voltage
+        topology counts as incomplete.
+    method : str, default "least_cost"
+        One of ``METHODS``.
+    catalogue : Catalogue or path, optional
+        Where the connection rules and costs are; the default catalogue.
+    country : str, default "ES"
+        Whose rules (``Catalogue.grid_rules``); a country without its own
+        takes Spain's and flags ``grid_rules_assumed``.
+    service_areas : GeoDataFrame, optional
+        Official service areas, with the ``node_id`` of the node that serves
+        each; needed by ``method="service_area"``.
+    hv_connection_eur : float, optional
+        A cost of one's own for a high-voltage connection, to the nearest
+        high-voltage node; without it a plant above ``mv_max_kw`` is not
+        connected.
+    i2r_ratio : float, optional
+        Annual Joule loss over the loss at rated power, for the line loss;
+        the catalogue's ``ac_i2r_ratio_fallback`` by default.
+    unpublished_nodes : bool, optional
+        Whether medium-voltage busbars with no published capacity are
+        candidates. By default only where no node of the region has any: in
+        Spain every distributor publishes every substation's, so one missing
+        is a customer's or a generator's own.
+    min_mv_km_per_km2, quality_radius_m : float
+        OSM's medium-voltage grid is taken as incomplete around a site when
+        it has less than this many km of line per km² within
+        ``quality_radius_m`` (``grid_data.osm_quality`` uses the same
+        threshold per municipality).
+    feeder_snap_m : float
+        A medium-voltage line leaves from a substation when it passes this
+        close to its point.
+    crs : optional
+        The sites' CRS (metric), the grid's own by default.
+    """
+
+    def __init__(self, grid, *, method="least_cost", catalogue=None, country="ES",
+                 service_areas=None, hv_connection_eur=None, i2r_ratio=None,
+                 unpublished_nodes=None, min_mv_km_per_km2=0.5, quality_radius_m=5000.0,
+                 feeder_snap_m=200.0, crs=None):
+        if method not in METHODS:
+            raise ValueError(f"method must be one of {METHODS}, not {method!r}")
+        if method == "service_area" and service_areas is None:
+            raise ValueError("method='service_area' needs service_areas")
+        if catalogue is None or isinstance(catalogue, str):
+            catalogue = load_catalogue(catalogue)
+        self.catalogue = catalogue
+        self.method = method
+        self.country = country
+        self.rules, self.rules_assumed = catalogue.grid_rules(country)
+        self.hv_connection_eur = hv_connection_eur
+        self.i2r_ratio = (catalogue.loss("ac_i2r_ratio_fallback") if i2r_ratio is None
+                          else float(i2r_ratio))
+        self.min_mv_km_per_km2 = min_mv_km_per_km2
+        self.quality_radius_m = quality_radius_m
+
+        nodes = getattr(grid, "nodes", grid)
+        lines = getattr(grid, "lines", None)
+        if crs is not None:
+            nodes = nodes.to_crs(crs)
+            lines = lines.to_crs(crs) if lines is not None else None
+        self.crs = nodes.crs
+        nodes = nodes[nodes.geometry.notna()].reset_index(drop=True)
+        self.nodes = nodes
+        self.available_kw = _available_kw(nodes)
+        self.capacity_date = nodes["capacity_date"].astype(object).where(
+            nodes["capacity_date"].notna(), None).to_numpy() if "capacity_date" in nodes \
+            else np.full(len(nodes), None)
+        points = nodes.geometry.values
+        kind = nodes["kind"].to_numpy()
+        level = nodes["voltage_level"].to_numpy()
+
+        published = np.isfinite(self.available_kw)
+        if unpublished_nodes is None:
+            unpublished_nodes = not published.any()
+        mv = (kind == "primary_substation") & (level == "MV")
+        if not unpublished_nodes:
+            mv &= published
+        self._lv = np.flatnonzero(kind == "secondary_substation")
+        self._mv = np.flatnonzero(mv)
+        self._hv = np.flatnonzero(level == "HV")
+        self._trees = {name: shapely.STRtree(points[rows]) for name, rows in
+                       (("lv", self._lv), ("mv", self._mv), ("hv", self._hv))}
+
+        self.lines = None
+        self._mv_lines = gpd.GeoSeries([], crs=self.crs)
+        self._line_feeds = np.zeros(0, dtype=int)
+        if lines is not None and len(lines):
+            self.lines = lines
+            mv_lines = lines[lines["voltage_level"] == "MV"].geometry.reset_index(drop=True)
+            self._mv_lines = mv_lines
+            self._line_feeds = self._trace_feeders(mv_lines, feeder_snap_m)
+        self._line_tree = shapely.STRtree(self._mv_lines.values)
+
+        self.service_areas = None
+        if service_areas is not None:
+            areas = service_areas.to_crs(self.crs)
+            by_id = {node_id: i for i, node_id in enumerate(nodes["node_id"])}
+            areas = areas[areas["node_id"].isin(by_id)]
+            self.service_areas = (shapely.STRtree(areas.geometry.values), areas.geometry.values,
+                                  np.array([by_id[n] for n in areas["node_id"]], dtype=int))
+        self._cache = {}
+
+    # ------------------------------------------------------------ topology
+
+    def _trace_feeders(self, mv_lines, snap_m):
+        """
+        For each medium-voltage line, the node row (``self._mv``) of the
+        substation its connected network leaves from - the nearest to the
+        network of those it reaches - or -1.
+        """
+        feeds = np.full(len(mv_lines), -1, dtype=int)
+        if not len(mv_lines) or not len(self._mv):
+            return feeds
+        component = _components(mv_lines.values, 5.0)
+        points = self.nodes.geometry.values[self._mv]
+        line_idx, node_idx = shapely.STRtree(mv_lines.values).query(
+            points, predicate="dwithin", distance=snap_m)[::-1]
+        best = {}
+        for line, node in zip(line_idx, node_idx):
+            distance = mv_lines.values[line].distance(points[node])
+            c = component[line]
+            # Among the substations a network reaches, the one with
+            # published room first, then the closest.
+            key = (not np.isfinite(self.available_kw[self._mv[node]]), distance)
+            if c not in best or key < best[c][0]:
+                best[c] = (key, self._mv[node])
+        for line, c in enumerate(component):
+            if c in best:
+                feeds[line] = best[c][1]
+        return feeds
+
+    def mv_topology_incomplete(self, geometry):
+        """Whether OSM's medium-voltage grid within ``quality_radius_m`` is too thin."""
+        if not len(self._mv_lines):
+            return True
+        circle = geometry.centroid.buffer(self.quality_radius_m)
+        hits = self._line_tree.query(circle, predicate="intersects")
+        km = sum(self._mv_lines.values[i].intersection(circle).length for i in hits) / 1000.0
+        density = km / (circle.area / 1e6)
+        return bool(not density >= self.min_mv_km_per_km2)
+
+    # ------------------------------------------------------------ candidates
+
+    def _nearby(self, tree_name, geometry, radius):
+        rows = {"lv": self._lv, "mv": self._mv, "hv": self._hv}[tree_name]
+        hits = self._trees[tree_name].query(geometry, predicate="dwithin", distance=radius)
+        points = self.nodes.geometry.values
+        return [_Candidate(int(rows[i]), "substation", points[rows[i]],
+                           float(geometry.distance(points[rows[i]]))) for i in hits]
+
+    def _taps(self, geometry, radius):
+        """The nearest point of each traced network of lines within ``radius``, per feeding node."""
+        hits = self._line_tree.query(geometry, predicate="dwithin", distance=radius)
+        best = {}
+        for i in hits:
+            node = self._line_feeds[i]
+            if node < 0:
+                continue
+            line = self._mv_lines.values[i]
+            distance = float(geometry.distance(line))
+            if node not in best or distance < best[node].distance_m:
+                point = shapely.shortest_line(line, geometry).coords[0]
+                best[node] = _Candidate(int(node), "line_tap", shapely.Point(point), distance)
+        return list(best.values())
+
+    def _service_area_node(self, geometry):
+        tree, polygons, node_rows = self.service_areas
+        hits = tree.query(geometry.representative_point(), predicate="within")
+        if not len(hits):
+            return None
+        row = int(node_rows[hits[0]])
+        point = self.nodes.geometry.values[row]
+        return _Candidate(row, "substation", point, float(geometry.distance(point)))
+
+    def candidates(self, geometry, level, key=None):
+        """
+        Every connection point a site could take at ``level``: within the
+        radius of its level, substations and (at medium voltage) taps on the
+        lines traced to one. Cached by ``key``.
+        """
+        cache_key = (key, level)
+        if key is not None and cache_key in self._cache:
+            return self._cache[cache_key]
+        if level == "LV":
+            found = self._nearby("lv", geometry, self.rules["lv_search_radius_m"].central)
+        elif level == "MV":
+            radius = self.rules["mv_search_radius_m"].central
+            found = self._nearby("mv", geometry, radius) + self._taps(geometry, radius)
+        elif level == "HV_out_of_scope":
+            found = self._nearby("hv", geometry, self.rules["mv_search_radius_m"].central)
+        else:
+            found = []
+        if key is not None:
+            self._cache[cache_key] = found
+        return found
+
+    def initial_capacity(self):
+        """``{node row: kW}`` for every node with published capacity."""
+        return {i: kw for i, kw in enumerate(self.available_kw) if np.isfinite(kw)}
+
+    # ------------------------------------------------------------ choice
+
+    def _room(self, candidate, remaining):
+        if remaining is not None and candidate.node in remaining:
+            return remaining[candidate.node]
+        return self.available_kw[candidate.node]
+
+    def _choose(self, found, geometry, level, p_ac_kw, remaining, line_type, key):
+        """``(candidate, method actually used)``."""
+        if not found:
+            return None, self.method
+        method = self.method
+        if level != "MV":
+            return min(found, key=lambda c: c.distance_m), method
+        substations = [c for c in found if c.via == "substation"]
+        if method == "service_area":
+            chosen = self._service_area_node(geometry)
+            if chosen is not None:
+                return chosen, method
+            method = "voronoi"
+        if method == "feeder":
+            taps = [c for c in found if c.via == "line_tap"]
+            if taps and not self._incomplete(geometry, key):
+                return min(taps, key=lambda c: c.distance_m), method
+            method = "voronoi"
+        if method == "voronoi":
+            pool = substations or found
+            return min(pool, key=lambda c: c.distance_m), method
+        if method == "nearest":
+            return min(found, key=lambda c: c.distance_m), method
+
+        # least_cost: the cheapest that takes the plant; else the roomiest.
+        def cost(c):
+            return connection_cost(level, p_ac_kw, c.distance_m * self._routing(), self.rules,
+                                   line_type=line_type)
+
+        rooms = [self._room(c, remaining) for c in found]
+        fits = [c for c, room in zip(found, rooms) if not np.isfinite(room) or room >= p_ac_kw]
+        if fits:
+            return min(fits, key=cost), method
+        return max(zip(found, rooms), key=lambda cr: (cr[1], -cost(cr[0])))[0], method
+
+    def _routing(self):
+        return self.rules["routing_factor"].central
+
+    def _incomplete(self, geometry, key):
+        cache_key = (key, "incomplete")
+        if key is not None and cache_key in self._cache:
+            return self._cache[cache_key]
+        value = self.mv_topology_incomplete(geometry)
+        if key is not None:
+            self._cache[cache_key] = value
+        return value
+
+    def connect(self, geometry, p_ac_kw, *, site="parcel", key=None, remaining=None,
+                line_type=None):
+        """
+        Connect one plant of ``p_ac_kw`` on ``geometry`` (a building or
+        parcel ``site``). ``key`` caches the site's candidates and OSM
+        quality across its scenarios; ``remaining`` (``{node row: kW}``, from
+        ``initial_capacity``) is the room left at each node, for the
+        sequential mode.
+
+        Returns ``CONNECTION_COLUMNS`` plus ``connection_eur_low`` /
+        ``_high`` and, privately, ``_node`` (the node row or None),
+        ``_geometry`` (the straight connection line or None) and
+        ``_connected_kw``.
+        """
+        if site not in SITE_KINDS:
+            raise ValueError(f"site must be one of {SITE_KINDS}")
+        level = grid_level(p_ac_kw, self.rules, internal=site == "building")
+        line_type = line_type or DEFAULT_LINE_TYPES[site]
+        out = dict.fromkeys(CONNECTION_COLUMNS)
+        out.update(grid_level=level, assignment_method=self.method, line_type=None,
+                   connection_distance_assumed=False, grid_capacity_exceeded=False,
+                   grid_capacity_unknown=True, grid_rules_assumed=self.rules_assumed,
+                   mv_topology_incomplete=self._incomplete(geometry, key),
+                   node_available_mw=np.nan, connected_share=1.0, loss_grid_line=0.0,
+                   connection_distance_m=0.0, connection_length_m=0.0,
+                   _node=None, _geometry=None)
+
+        if level == "LV_internal":
+            out.update(connection_via="building", assignment_method=None,
+                       grid_capacity_unknown=False, **self._costs(level, p_ac_kw, 0.0, None))
+            out["_connected_kw"] = p_ac_kw
+            return out
+
+        found = self.candidates(geometry, level, key)
+        if level == "HV_out_of_scope" and self.hv_connection_eur is None:
+            found = []
+        chosen, method = self._choose(found, geometry, level, p_ac_kw, remaining,
+                                      line_type, key)
+        out["assignment_method"] = method
+
+        if chosen is None:
+            if level == "LV":
+                # No secondary substation mapped near: an assumed run to the
+                # low-voltage network.
+                length = self.rules[f"lv_length_{site}_m"].central
+                out.update(connection_via="assumed", connection_distance_assumed=True,
+                           connection_length_m=length, line_type="underground",
+                           loss_grid_line=line_loss(level, p_ac_kw, length, self.rules,
+                                                    i2r_ratio=self.i2r_ratio,
+                                                    catalogue=self.catalogue),
+                           **self._costs(level, p_ac_kw, length, "underground"))
+                out["_connected_kw"] = p_ac_kw
+                return out
+            # Nothing to connect a medium- or high-voltage plant to.
+            out.update(connection_via=None, connected_share=0.0, assignment_method=None,
+                       connection_eur=np.nan, connection_eur_low=np.nan,
+                       connection_eur_high=np.nan, loss_grid_line=np.nan,
+                       connection_distance_m=np.nan, connection_length_m=np.nan)
+            out["_connected_kw"] = 0.0
+            return out
+
+        node = chosen.node
+        length = chosen.distance_m * self._routing()
+        room = self._room(chosen, remaining)
+        known = np.isfinite(room)
+        share = 1.0 if not known or p_ac_kw <= 0 else float(np.clip(room / p_ac_kw, 0.0, 1.0))
+        if level == "LV":
+            line_type = "underground"
+        start = shapely.shortest_line(geometry, chosen.point).coords[0] \
+            if chosen.distance_m > 0 else chosen.point.coords[0]
+        connected = p_ac_kw * share
+        out.update(
+            connection_node_id=self.nodes["node_id"].iat[node],
+            connection_via=chosen.via,
+            connection_distance_m=chosen.distance_m,
+            connection_length_m=length,
+            node_available_mw=self.available_kw[node] / 1000.0,
+            capacity_date=self.capacity_date[node],
+            line_type=line_type,
+            connected_share=share,
+            grid_capacity_exceeded=bool(known and share < 1.0),
+            grid_capacity_unknown=not known,
+            loss_grid_line=line_loss(level if level != "HV_out_of_scope" else "HV",
+                                     connected, length, self.rules, line_type=line_type,
+                                     i2r_ratio=self.i2r_ratio, catalogue=self.catalogue),
+            _node=node,
+            _geometry=LineString([start, chosen.point.coords[0]]),
+        )
+        out.update(self._costs(level, connected, length, line_type))
+        out["_connected_kw"] = connected
+        return out
+
+    def _costs(self, level, p_ac_kw, length_m, line_type):
+        if level == "HV_out_of_scope":
+            value = float(self.hv_connection_eur)
+            return {"connection_eur": value, "connection_eur_low": value,
+                    "connection_eur_high": value}
+        values = {case: connection_cost(level, p_ac_kw, length_m, self.rules,
+                                        line_type=line_type or "overhead", case=case)
+                  for case in CASES}
+        return {"connection_eur": values["central"], "connection_eur_low": values["low"],
+                "connection_eur_high": values["high"]}
+
+
+# ============================================================
+# SEQUENTIAL CAPACITY
+# ============================================================
+
+def allocate_sequential(sites, connector, *, p_ac_column="p_ac_kw", site="parcel",
+                        key_column=None):
+    """
+    Connect ``sites`` (a GeoDataFrame, in the order they claim capacity -
+    best first) one after another, each taking its connected power off its
+    node's published room, so that no node takes more than it publishes.
+
+    With ``"least_cost"`` a site whose cheapest node is full moves to the
+    next cheapest with room; with the other methods it keeps its node and
+    is cut to what is left there (``grid_capacity_exceeded``).
+
+    Returns ``(connections, remaining)``: one row per site with
+    ``CONNECTION_COLUMNS`` (index as ``sites``), and the room left
+    (``{node_id: kW}``).
+    """
+    remaining = connector.initial_capacity()
+    rows = []
+    for index, row in sites.iterrows():
+        key = row[key_column] if key_column else None
+        choice = connector.connect(row.geometry, float(row[p_ac_column]), site=site, key=key,
+                                   remaining=remaining)
+        node = choice["_node"]
+        if node is not None and node in remaining:
+            remaining[node] = max(0.0, remaining[node] - choice["_connected_kw"])
+        rows.append(choice)
+    connections = pd.DataFrame(rows, index=sites.index)
+    left = {connector.nodes["node_id"].iat[node]: kw for node, kw in remaining.items()}
+    return connections, left
+
+
+# ============================================================
+# MAPS
+# ============================================================
+
+def voronoi_cells(connector, area=None):
+    """
+    The Voronoi cells of the medium-voltage substations ``connector`` would
+    connect to, clipped to ``area``: what ``method="voronoi"`` assigns. One
+    row per substation, with its nodes' ids, name and published room.
+    """
+    rows = connector._mv
+    if not len(rows):
+        return gpd.GeoDataFrame({"node_id": []}, geometry=[], crs=connector.crs)
+    nodes = connector.nodes.iloc[rows]
+    groups = {}
+    for row, (_, node) in zip(rows, nodes.iterrows()):
+        groups.setdefault(node.geometry.wkb, []).append(row)
+    points = [connector.nodes.geometry.values[members[0]] for members in groups.values()]
+    extent = area if area is not None else shapely.MultiPoint(points).buffer(
+        connector.rules["mv_search_radius_m"].central)
+    if len(points) > 1:
+        cells = list(shapely.voronoi_polygons(shapely.MultiPoint(points),
+                                              extend_to=extent).geoms)
+    else:
+        cells = [extent]
+    out = []
+    for members, point in zip(groups.values(), points):
+        cell = next(c for c in cells if c.intersects(point))
+        room = connector.available_kw[members]
+        out.append({
+            "node_id": ";".join(connector.nodes["node_id"].iat[m] for m in members),
+            "name": connector.nodes["name"].iat[members[0]],
+            "available_mw": float(np.nansum(room)) / 1000.0 if np.isfinite(room).any()
+            else np.nan,
+            "geometry": cell.intersection(extent),
+        })
+    return gpd.GeoDataFrame(out, geometry="geometry", crs=connector.crs)
+
+
+def connection_lines(table, geometries, crs):
+    """
+    The ``connection_lines`` layer: the straight line from each site to its
+    connection point (``geometries``, aligned with ``table``), with the
+    connection columns of ``table``. Rows without a line are left out.
+    """
+    keep = [g is not None for g in geometries]
+    columns = [c for c in table.columns if c in CONNECTION_COLUMNS or not c.startswith("_")]
+    frame = table.loc[keep, columns].copy()
+    return gpd.GeoDataFrame(frame, geometry=[g for g in geometries if g is not None], crs=crs)

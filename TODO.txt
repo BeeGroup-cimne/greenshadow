@@ -43,7 +43,8 @@
     railings are missed (the DSM barely sees them). Label some and measure.
 - Calibrate the parcel_pv defaults (capex, crop margins, SIGPAC_USE_MARGIN_EUR_HA, shade response) against
   regional data; add grid-connection cost by distance to substation
-  [F3a done: grid nodes, lines and capacities in greenshadow.grid_data; F3b connects to them]
+  [F3a done: grid nodes, lines and capacities in greenshadow.grid_data; F3b done: grid_connection
+  costs it by level and distance - calibrate its costs and routing factor with distributors' budgets]
 - Derive leaf_type per tree (species layer or NDVI seasonality) instead of the
   single global deciduous/evergreen switch.
 

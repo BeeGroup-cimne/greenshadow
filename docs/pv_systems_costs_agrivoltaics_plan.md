@@ -1,9 +1,10 @@
 # Plan: catálogo de sistemas FV, pérdidas, costes, conexión a red y selección agrivoltaica con límite de pérdida de cosecha
 
-**Estado:** revisión 4 (2026-11-09). **F0, F1, F2 y F3a hechas (2026-11-09)**;
-F3b–F7 pendientes. F1 documentada en `docs/pv_losses.md`; F2 en
-`docs/parcel_pv.md` §5, `docs/rooftop_pv.md` §5 y `docs/pv_catalogue_table.md`
-(generada); F3a en `docs/grid_data.md`. Actualizar el *Estado* al cerrar cada fase, como en
+**Estado:** revisión 4 (2026-11-09). **F0, F1, F2 y F3a hechas (2026-11-09);
+F3b hecha (2026-11-10)**; F4–F7 pendientes. F1 documentada en
+`docs/pv_losses.md`; F2 en `docs/parcel_pv.md` §5, `docs/rooftop_pv.md` §5 y
+`docs/pv_catalogue_table.md` (generada); F3a en `docs/grid_data.md`; F3b en
+`docs/grid_connection.md`. Actualizar el *Estado* al cerrar cada fase, como en
 `docs/pv_tracking_irradiance_plan.md`.
 
 **Desviaciones respecto al plan (F0):**
@@ -103,6 +104,66 @@ F3b–F7 pendientes. F1 documentada en `docs/pv_losses.md`; F2 en
   energía +2–5 % frente a 0.80; el mejor escenario por VAN cambia en el 4.5 %
   de las parcelas. Con `performance_ratio=0.80`, tejados y parcelas idénticos
   a la versión anterior (test 6).
+
+**Desviaciones respecto al plan (F3b):**
+
+* `GridConnector` (en `grid_connection.py`) en vez de una función
+  `assign_connection_nodes`: guarda los árboles espaciales y la caché de
+  candidatos por sitio, y lo usan los dos planificadores
+  (`plan_parcel_pv_scenarios(grid=...)`, `value_rooftop_scenarios(grid=...)`).
+  Sin `grid`, nada cambia (test 6 intacto).
+* **"La capacidad insuficiente limita la potencia"** se implementa como
+  `connected_share`: con cualquier método, la planta se recorta a lo que
+  admite su nudo, y la parte no construida de la parcela sigue como hoy
+  (mezcla lineal: potencia, energía, vallado y área monitorizada × s; el
+  margen agrario `s · escenario + (1 − s) · base`; los costes fijos no
+  bajan). Un escenario con s = 0 (nudo 0) no se valora (`grid_connectable`
+  False, economía NaN) y no entra en el ranking. La planta recortada conserva
+  nivel y línea de la planta entera.
+* `least_cost` sin ningún candidato con sitio: elige el de más capacidad
+  disponible (y, a igualdad, el más barato) y recorta.
+* Candidatos MT: barras MT de subestaciones primarias **con capacidad
+  publicada** (si alguna del entorno la tiene; las de OSM sin cruce son de
+  cliente o de generación), y derivaciones en líneas MT de OSM **solo si su
+  red llega a una subestación** (a < 200 m), de la que heredan capacidad. Una
+  línea suelta no es candidata.
+* BT: CT de OSM a < 500 m; sin ninguno, longitud supuesta (edificio 30 m,
+  parcela 150 m; `connection_distance_assumed`). Capacidad BT siempre
+  desconocida.
+* Voronoi = subestación más cercana (es la misma asignación); las celdas se
+  dibujan aparte (`voronoi_cells`, `grid/voronoi_cells.gpkg`).
+  `service_area` admite polígonos propios (`node_id`); en España no hay
+  fuente, recae en Voronoi. `feeder` recae en Voronoi donde la MT de OSM es
+  incompleta.
+* `mv_topology_incomplete` por sitio: densidad de MT en un círculo de 5 km
+  (mismo umbral 0.5 km/km² que `osm_quality` por municipio), no el municipio.
+* Pérdida de la línea de conexión (`line_loss`): aluminio trifásico (BT
+  240 mm² a 400 V; MT LA-110 aéreo o 240 mm² subterráneo a 25 kV) × razón
+  I²R anual del sitio. Sustituye la constante `mv_line` de F1 y añade la de BT
+  (`loss_grid_line`). Con `performance_ratio` no se toca la energía.
+* Líneas MT: aéreas en parcelas, subterráneas en edificios. Los edificios
+  hasta 15 kW AC usan su propio suministro (`LV_internal`).
+* Modo secuencial solo sobre el mejor escenario de cada parcela, por orden del
+  criterio, revalorado con la conexión que obtiene (columnas `seq_*` de
+  `parcel_pv_best`). Los tejados, solo independientes. No se pasa al segundo
+  mejor escenario de la parcela, solo al siguiente nudo.
+* Nuevas reglas en `grid.ES`: radios de búsqueda, `routing_factor` 1.3,
+  longitudes BT supuestas, tensión y secciones de las líneas. La garantía de
+  acceso (40 €/kW) es un depósito devuelto: no se costea.
+* `Economics.fixed_project_cost_eur` se suma a la conexión calculada (por
+  defecto 0).
+
+* Resultados en Alpicat (parcelas 2023, cadena de pérdidas, `least_cost`):
+  los 30,338 escenarios MT conectan a Lleida Est 25 kV (16.44 MW) a
+  8–13.5 km (mediana 0.84 M€ de conexión): los nudos de e-distribución más
+  cercanos publican 0 MW. Ningún CT de OSM a < 500 m: BT siempre supuesta
+  (150 m). Parcelas con mejor escenario de VAN > 0: 801 sin red → 291 con red
+  independiente (269 BT, 22 MT; 795 → 161 MWp) → 272 en secuencial (49 MWp);
+  el mejor cambia en el 52 %; la agrivoltaica gana en 417 (antes 354). En
+  secuencial Lleida Est se llena con 3 parcelas. Tejados: 706 dentro del
+  edificio, 545 BT, 87 MT (> 100 kW AC, línea enterrada a Lleida Est, LCOE
+  mediano 48 → 559 €/MWh): falta dimensionar a la red (limitación de
+  vertido), anotado como limitación.
 
 **Desviaciones respecto al plan (F3a):**
 

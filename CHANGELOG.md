@@ -58,6 +58,32 @@ detail.
   `site_loss_factors_{roofs,parcels}.csv`.
 
 ### Added
+- **Grid connection** (`greenshadow.grid_connection`,
+  [docs/grid_connection.md](docs/grid_connection.md)): each rooftop and
+  parcel scenario gets a level by AC power (`grid_level`: inside the
+  building up to 15 kW, LV up to 100 kW, MV up to `mv_max_kw`, HV out of
+  scope), a connection point (`GridConnector`, methods `least_cost`,
+  `nearest`, `voronoi`, `service_area`, `feeder`), its cost by level and
+  distance (`connection_cost`, in `capex_grid_eur`, low/central/high), the
+  line's Joule loss (`line_loss`, replacing the constant MV line loss), and
+  `connected_share`: the part of the plant its node's published capacity
+  takes; the rest of the parcel stays as it is, and a plant at a node
+  without capacity is not ranked. `allocate_sequential` lets the parcels'
+  best claim capacity in turn (`seq_*` columns of `parcel_pv_best`); no node
+  takes more than it publishes. `plan_parcel_pv_scenarios(grid=...,
+  grid_assignment=..., grid_capacity_mode=...)` and
+  `value_rooftop_scenarios(grid=...)`; layers `connection_lines` and
+  `grid/voronoi_cells.gpkg`; `PipelineConfig.grid_assignment`,
+  `grid_capacity_mode` (`--grid-assignment`, `--grid-capacity-mode`). New
+  `grid.ES` rules: search radii, routing factor, assumed LV lengths, line
+  voltages and sections. Without a grid nothing changes.
+  Alpicat (parcels, 2023): every MV scenario connects to Lleida Est 25 kV,
+  8-13.5 km away (the e-distribución nodes nearer publish 0 MW; median
+  0.84 M EUR); parcels whose best has NPV > 0 fall from 801 (795 MWp)
+  without grid to 291 (161 MWp) independent and 272 (49 MWp) sequential;
+  the best changes on 52 % of parcels. The 87 roofs above 100 kW AC pay a
+  buried MV line (median LCOE 48 -> 559 EUR/MWh): export limitation is not
+  modelled yet.
 - **Grid data** (`greenshadow.grid_data`, [docs/grid_data.md](docs/grid_data.md)):
   OSM substations, transformers and lines from the Geofabrik extract read
   once with pyrosm (`load_subregion_power`, reusing hypercadaster_ES's

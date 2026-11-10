@@ -134,7 +134,7 @@ use (`SIGPAC_USE_SHADE_RESPONSE`).
 | `discount_rate` | 0.06 |
 | `lifetime_years` | 30 |
 | `degradation_per_year` | 0.004 (n-type TOPCon; 0.005 before the catalogue) |
-| `fixed_project_cost_eur` | 0 (the grid connection, from phase F3; reported as `capex_grid_eur`) |
+| `fixed_project_cost_eur` | 0 (a lump sum added to `capex_grid_eur`; the connection itself comes from the grid data) |
 
 **Costs** (`cost_model="catalogue"`, the default; `pv_catalogue.estimate_capex`,
 `estimate_opex`). Each scenario's plant is costed item by item from the PV
@@ -186,6 +186,12 @@ once the displaced crop is counted.
   `agrivoltaic_*`, `existing_rows_*`). **`best_viable`** says whether the best
   actually beats leaving the parcel as it is (NPV > 0): a ranking names a
   winner even among losers.
+* With a grid (`grid=`, [grid_connection.md](grid_connection.md)): the
+  connection columns on every scenario (`grid_level`, `connection_node_id`,
+  `connection_distance_m`, `connected_share`, `grid_capacity_exceeded` ...,
+  `layout_peak_kwp`, `layout_energy_mwh`), the best's on `parcel_pv_best`
+  (`best_grid_level` ...) with its sequential connection and value
+  (`seq_*`), and the layer `connection_lines`.
 * `tables_gdf` / layers `ppv_<scenario>`: one polygon per table - each
   continuous stretch of modules down a row, at its plan width - or per
   dual-axis tracker, plus `ppv_best`, `ppv_best_pv_field`,
@@ -211,7 +217,9 @@ light. Details in
   crop margins, `SIGPAC_USE_MARGIN_EUR_HA`, shade responses - to be
   calibrated against regional data; pass your own catalogue, `systems`,
   `crops`, `economics` and `baseline_margin_eur_ha`.
-* No grid-connection cost by distance to a substation yet (phase F3).
+* The grid connection ([grid_connection.md](grid_connection.md)) is a
+  straight line times a routing factor, to published capacities that are
+  indicative; without a grid it is not costed.
 * The electrical BOS is a cost per Wp: cable lengths and sections are not
   laid out per plant.
 * Single-axis trackers are horizontal and North-South only; East-West or

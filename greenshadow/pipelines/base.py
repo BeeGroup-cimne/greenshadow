@@ -156,6 +156,11 @@ class PipelineConfig:
     grid_sources: Optional[Sequence[str]] = None
     grid_buffer_m: float = 15_000.0
     grid_data_dir: Optional[str] = None         # default: {wd}/grid_capacity
+    # How the roofs and parcels connect to that grid (greenshadow.
+    # grid_connection): the method that picks each one's connection point,
+    # and whether the parcels' best also claim capacity one after another.
+    grid_assignment: str = "least_cost"
+    grid_capacity_mode: str = "sequential"
 
     # Caching: every product on disk is reused unless one of these says not to.
     recalculate_digital_models: bool = False
@@ -441,6 +446,7 @@ class SolarPipeline:
 
     def _grid(self, aoi):
         """The region's grid data, written under ``grid/``; None when it fails."""
+        from ..grid_connection import GridConnector, voronoi_cells
         from ..grid_data import write_grid_data
 
         try:
@@ -452,6 +458,13 @@ class SolarPipeline:
             info("No grid data for this region")
             return None
         write_grid_data(grid, self.path("grid"))
+        # What method="voronoi" assigns, for the map.
+        area = gpd.GeoSeries([aoi], crs=4326).to_crs(grid.nodes.crs).iloc[0]
+        cells = voronoi_cells(GridConnector(grid),
+                              area=area.buffer(self.config.grid_buffer_m))
+        if len(cells):
+            cells.to_file(self.path("grid", "voronoi_cells.gpkg"), driver="GPKG",
+                          layer="voronoi_cells")
         summary(grid.summary())
         if grid.quality is not None and grid.quality["mv_topology_incomplete"].all():
             warning("OSM's medium-voltage grid is incomplete in every municipality around")
@@ -1027,7 +1040,8 @@ class SolarPipeline:
             pv_summary = value_rooftop_scenarios(
                 modules, pv_summary,
                 building_uses=self.building_uses(result.roofs.planes),
-                economics=cfg.economics)
+                economics=cfg.economics, grid=result.grid,
+                grid_assignment=cfg.grid_assignment)
             if summary_path is not None:
                 pv_summary.to_csv(summary_path, index=False)
             result.roof_pv_modules, result.roof_pv_summary = modules, pv_summary
@@ -1065,6 +1079,9 @@ class SolarPipeline:
                 tracking_basis_path=bare["tracking_basis"],
                 economics=cfg.economics,
                 criterion=cfg.criterion,
+                grid=result.grid,
+                grid_assignment=cfg.grid_assignment,
+                grid_capacity_mode=cfg.grid_capacity_mode,
                 latitude_deg=aoi.centroid.y,
                 output_path=self.path("parcel_pv.gpkg"),
                 output_summary_path=self.path("parcel_pv_scenarios.csv"),
@@ -1088,6 +1105,11 @@ class SolarPipeline:
                 if tables is not None and len(tables):
                     info(f"  {tables.scenario.nunique()} scenario layers, "
                          f"{(tables.scenario == 'best').sum()} tables in ppv_best")
+                if "seq_peak_kwp" in best:
+                    info(f"  grid: the parcels' best add up to "
+                         f"{best.best_peak_kwp.sum() / 1000:.1f} MWp on their own, "
+                         f"{best.seq_peak_kwp.sum() / 1000:.1f} MWp claiming capacity "
+                         f"in turn")
             else:
                 warning("No parcel could be laid out")
 

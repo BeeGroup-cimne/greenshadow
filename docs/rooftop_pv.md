@@ -150,6 +150,13 @@ There is no self-consumption in this iteration - no load profiles, no
 avoided purchases, no NPV: capacity, cost and LCOE. The LCOE uses the
 discount rate, life and degradation of `parcel_pv.Economics`.
 
+With a grid (`grid=`; the pipeline passes its own) each scenario is
+connected as a building ([grid_connection.md](grid_connection.md)):
+through the building's supply up to 15 kW AC, then a low-voltage run to the
+network, and above 100 kW a step-up substation and a buried 25 kV line. The
+connection is costed in `capex_grid_eur`, its line loss taken off the
+energy, and the connection columns added.
+
 ## 6. Limitations
 
 * Coplanar modules take the plane's irradiation as sampled from the `total`
@@ -157,7 +164,8 @@ discount rate, life and degradation of `parcel_pv.Economics`.
   module of the same orientation class, not of each module's own hours.
 * Racks face South, tents East-West, both aligned with grid North rather
   than with the building; ballast loads are not checked.
-* Costs without self-consumption or grid connection: LCOE, not NPV.
+* Costs without self-consumption: LCOE, not NPV. Without a grid the
+  connection is not costed.
 * Without `buildable_areas`, clutter removal depends on the refined roof
   DSM, which has flattened most of it; regularized facets
   (`regularize_roof_planes`) are optional and not used by the pipeline.

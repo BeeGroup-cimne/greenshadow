@@ -285,6 +285,23 @@ grid:
     mv_line_overhead: {low: 35000.0, central: 50000.0, high: 70000.0, unit: EUR/km, source: estimate, date: "2026-11"}
     mv_line_underground: {low: 80000.0, central: 110000.0, high: 150000.0, unit: EUR/km, source: estimate, date: "2026-11"}
     mv_connection_point: {low: 20000.0, central: 40000.0, high: 60000.0, unit: EUR, source: estimate, date: "2026-11"}
+    # Where greenshadow.grid_connection looks for a connection point, and
+    # how it measures the way there: candidates within the search radius of
+    # each level, the straight line times routing_factor. Without a secondary
+    # substation mapped within the LV radius a building is taken to be
+    # lv_length_building_m from the low-voltage network (it is on a street),
+    # a parcel lv_length_parcel_m.
+    lv_search_radius_m: {central: 500.0, unit: m, source: estimate, date: "2026-11"}
+    mv_search_radius_m: {central: 15000.0, unit: m, source: estimate, date: "2026-11"}
+    routing_factor: {central: 1.3, unit: "-", source: estimate, date: "2026-11"}
+    lv_length_building_m: {central: 30.0, unit: m, source: estimate, date: "2026-11"}
+    lv_length_parcel_m: {central: 150.0, unit: m, source: estimate, date: "2026-11"}
+    # The connection line's Joule loss: LV aluminium 3x240+150 at 400 V;
+    # 25 kV overhead LA-110 (116.2 mm2 aluminium) or underground 240 mm2.
+    lv_voltage_v: {central: 400.0, unit: V, source: rebt_itc_bt_40, date: "2026-11"}
+    lv_cable_section_mm2: {central: 240.0, unit: mm2, source: estimate, date: "2026-11"}
+    mv_overhead_section_mm2: {central: 116.2, unit: mm2, source: estimate, date: "2026-11"}
+    mv_underground_section_mm2: {central: 240.0, unit: mm2, source: estimate, date: "2026-11"}
   IT: null
   PT: null
   GR: null
