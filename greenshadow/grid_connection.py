@@ -721,3 +721,88 @@ def connection_lines(table, geometries, crs):
     columns = [c for c in table.columns if c in CONNECTION_COLUMNS or not c.startswith("_")]
     frame = table.loc[keep, columns].copy()
     return gpd.GeoDataFrame(frame, geometry=[g for g in geometries if g is not None], crs=crs)
+
+
+# ============================================================
+# SCREENING WITHOUT IRRADIATION
+# ============================================================
+
+def screen_parcels(parcels, connector, *, kwp_per_ha=1000.0, dc_ac_ratio=1.25, setback_m=5.0,
+                   min_area_m2=2000.0, max_kwp=None, sizing="max_production",
+                   id_column="parcel_id"):
+    """
+    Where a region's parcels would connect, before any irradiation is
+    computed: each parcel of at least ``min_area_m2`` gets a nominal plant
+    of ``kwp_per_ha`` on its area inside ``setback_m`` (a fixed PV field
+    is about 1,000 kWp/ha, an agrivoltaic layout 430-860), at most
+    ``max_kwp`` - by default the largest plant medium voltage takes
+    (``mv_max_kw`` times ``dc_ac_ratio``), so a large pasture is screened as
+    one such plant on part of it (``nominal_capped``) - and is connected
+    three ways:
+
+    * on its own (``connector`` as given): level, node, distance, cost per
+      kW, connected share;
+    * claiming capacity in turn, the cheapest connection per kW first
+      (``seq_*``);
+    * unconstrained - capacity limiting nothing - for the demand per node
+      (``connection_demand``): where new capacity would be taken up.
+
+    ``sizing`` is ``"max_production"`` or ``"export_cap"`` (the cap of the
+    level below for every plant above low voltage).
+
+    Returns ``(sites, lines, demand)``: the parcels with those columns, the
+    straight connection lines of the independent pass, and the per-node
+    demand of the unconstrained one. Every parcel built at once is a
+    ceiling, not a forecast: the demand says where the room would run out
+    first.
+    """
+    if sizing not in ("max_production", "export_cap"):
+        raise ValueError("sizing must be 'max_production' or 'export_cap'")
+    sites = parcels.to_crs(connector.crs)
+    sites = sites[sites.geometry.area >= min_area_m2].copy()
+    buildable = sites.geometry.buffer(-setback_m).area
+    sites["buildable_area_m2"] = buildable.to_numpy()
+    if max_kwp is None:
+        max_kwp = connector.rules["mv_max_kw"].central * dc_ac_ratio
+    nominal = buildable.to_numpy() / 10_000.0 * kwp_per_ha
+    sites["nominal_capped"] = nominal > max_kwp
+    sites["peak_kwp"] = np.minimum(nominal, max_kwp)
+    sites["p_ac_kw"] = sites["peak_kwp"] / dc_ac_ratio
+    sites = sites[sites["p_ac_kw"] > 0]
+    capped = sizing == "export_cap"
+    keys = sites[id_column] if id_column in sites else pd.Series(sites.index, index=sites.index)
+
+    rows, lines = [], []
+    for (index, site), key in zip(sites.iterrows(), keys):
+        choice = connector.connect(site.geometry, site["p_ac_kw"], key=key, export_cap=capped)
+        rows.append({k: v for k, v in choice.items() if not k.startswith("_")}
+                    | {"connected_kw": choice["_connected_kw"]})
+        if choice["_geometry"] is not None:
+            lines.append({id_column: key, **{c: choice[c] for c in CONNECTION_COLUMNS},
+                          "geometry": choice["_geometry"]})
+    independent = pd.DataFrame(rows, index=sites.index)
+    sites = pd.concat([sites, independent], axis=1)
+    sites["connection_eur_per_kw"] = sites["connection_eur"] / sites["grid_requested_kw"]
+
+    order = sites.assign(_cost=sites["connection_eur_per_kw"].fillna(np.inf)) \
+        .sort_values("_cost", kind="stable")
+    order["_cap"] = capped
+    order["_key"] = keys.reindex(order.index).to_numpy()
+    sequential, _ = allocate_sequential(order, connector, key_column="_key",
+                                        export_cap_column="_cap")
+    for column in ("connection_node_id", "connected_share", "grid_capacity_exceeded",
+                   "_connected_kw"):
+        name = "seq_connected_kw" if column == "_connected_kw" else f"seq_{column}"
+        sites[name] = sequential[column].reindex(sites.index)
+
+    free = GridConnector.__new__(GridConnector)
+    free.__dict__.update(connector.__dict__)
+    free.respect_capacity = False
+    unconstrained = pd.DataFrame(
+        [free.connect(site.geometry, site["p_ac_kw"], key=key, export_cap=capped)
+         for (_, site), key in zip(sites.iterrows(), keys)], index=sites.index)
+    unconstrained["connected_kw"] = unconstrained["_connected_kw"]
+    demand = connection_demand(unconstrained, connector)
+    line_frame = gpd.GeoDataFrame(lines, geometry="geometry", crs=connector.crs) if lines \
+        else gpd.GeoDataFrame({id_column: []}, geometry=[], crs=connector.crs)
+    return gpd.GeoDataFrame(sites, geometry="geometry", crs=connector.crs), line_frame, demand

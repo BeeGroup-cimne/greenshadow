@@ -1,10 +1,10 @@
 # Plan: catálogo de sistemas FV, pérdidas, costes, conexión a red y selección agrivoltaica con límite de pérdida de cosecha
 
 **Estado:** revisión 4 (2026-11-09). **F0, F1, F2 y F3a hechas (2026-11-09);
-F3b y F4 hechas (2026-11-10)**; F4b–F7 pendientes. F1 documentada en
+F3b, F4 y F4b hechas (2026-11-10)**; F5–F7 pendientes. F1 documentada en
 `docs/pv_losses.md`; F2 en `docs/parcel_pv.md` §5, `docs/rooftop_pv.md` §5 y
 `docs/pv_catalogue_table.md` (generada); F3a en `docs/grid_data.md`; F3b en
-`docs/grid_connection.md`; F4 en `docs/crop_light.md`. Actualizar el *Estado* al cerrar cada fase, como en
+`docs/grid_connection.md`; F4 en `docs/crop_light.md`; F4b en `docs/parcel_sources.md`. Actualizar el *Estado* al cerrar cada fase, como en
 `docs/pv_tracking_irradiance_plan.md`.
 
 **Desviaciones respecto al plan (F0):**
@@ -104,6 +104,36 @@ F3b y F4 hechas (2026-11-10)**; F4b–F7 pendientes. F1 documentada en
   energía +2–5 % frente a 0.80; el mejor escenario por VAN cambia en el 4.5 %
   de las parcelas. Con `performance_ratio=0.80`, tejados y parcelas idénticos
   a la versión anterior (test 6).
+
+**Desviaciones respecto al plan (F4b):**
+
+* `parcel_sources.py` (no `rural_parcels.py`): esquema `PARCEL_COLUMNS`
+  alineado con fiboa y adaptadores `SigpacAdapter`, `FiboaAdapter`,
+  `PortugalAdapter`. Correspondencia HCAT → cultivo por **prefijo más
+  largo** en `crop_mappings/hcat.csv` (montado de encina/alcornoque →
+  pastoreo). No se reindexan `SIGPAC_USE_MARGIN_EUR_HA` ni
+  `SIGPAC_USE_SHADE_RESPONSE` por `crop_group`: el planificador toma
+  `crop_group` cuando no hay declaración española, y fuera de SIGPAC el
+  margen de base es el del cultivo en `crops.yaml`. Alpicat idéntico.
+* Portugal, parcelas: IFAP iSIP vía el espejo GeoParquet de Fields of the
+  World en source.coop, leído en remoto con DuckDB por la columna `bbox`
+  (Avis en 11 s). Regadío desconocido.
+* Portugal, red: `capacidade-rececao-rnd` de E-REDES **no tiene coordenadas
+  ni áreas de influencia** (el plan las suponía): solo nombre y concelho.
+  Cada subestación se sitúa en la subestación OSM de nombre más parecido a
+  < 5 km de su concelho (similitud ≥ 0.75; polígonos de concelho de
+  E-REDES). Los 72,434 postos de transformação de E-REDES, con coordenadas,
+  sustituyen a los CT de OSM. Asignación por distancia, como en España.
+* **"Ejecuta parcelas y red de punta a punta"**: sin pipeline de terreno
+  para Portugal (aplazado por el usuario), las parcelas no se trazan sobre
+  irradiación. `grid_connection.screen_parcels` y
+  `helpers/screen_parcels_grid.py` conectan una planta nominal por parcela
+  (1 MWp/ha, tope en la mayor planta de MT) sola, en secuencia y sin
+  restricción. Avis: 11,146 campos agrícolas, 8,321 cribados; Maranhão
+  (4 MVA en 30 kV) es la única capacidad publicada y toda la demanda de MT
+  converge en ella.
+* La red de Portugal usa las reglas de conexión españolas
+  (`grid_rules_assumed`), pendientes de verificar con el socio (pregunta 4).
 
 **Desviaciones respecto al plan (F4):**
 

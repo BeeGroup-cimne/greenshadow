@@ -42,6 +42,8 @@ OPTIONAL_REQUIRES = {
     'weather': ['hypercadaster_ES>=1.2.3', 'zarr>=2.18', 'fsspec>=2023.1.0', 'aiohttp>=3.8'],
     # grid topology from Geofabrik OSM extracts, read with pyrosm as hypercadaster_ES does
     'grid': ['hypercadaster_ES>=1.2.3', 'pyrosm>=0.6'],
+    # fiboa GeoParquet parcels read in place by bounding box (Portugal and others)
+    'parcels': ['duckdb>=1.0'],
     'cuda': ['numba-cuda[cu13]'],  # pip CUDA toolkit (libNVVM) for numba
     'dev': ['pytest>=7.0.0', 'black>=22.0.0', 'flake8>=4.0.0'],
     'viz3d': ['plotly>=5.0.0'],

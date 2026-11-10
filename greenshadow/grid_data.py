@@ -861,7 +861,7 @@ def load_spanish_capacity(grid_sources=None, *, crs="EPSG:25831", municipalities
 
 _NAME_NOISE = re.compile(
     r"\b(SET|ST|SE|S E|STR|SUBESTACION|SUBESTACIO|SUBESTACIÓN|SUBESTACIÓ|ESTACION|ESTACIO|"
-    r"TRANSFORMADORA|TRANSFORMACION|TRANSFORMACIO|ET|E T|KV|SUB)\b")
+    r"TRANSFORMADORA|TRANSFORMACION|TRANSFORMACIO|ET|E T|KV|SUB|SUBESTACAO|POSTO|CORTE)\b")
 
 
 def normalise_name(name):
@@ -991,6 +991,228 @@ def merge_nodes(osm_nodes, capacity, substations):
     out = pd.concat([capacity[list(NODE_COLUMNS)], osm_nodes[keep][list(NODE_COLUMNS)]],
                     ignore_index=True)
     return gpd.GeoDataFrame(out, geometry="geometry", crs=osm_nodes.crs)
+
+
+# ------------------------------------------------------------------ Portugal
+
+def _eredes_api(sources=None):
+    sources = sources or load_grid_sources()
+    return sources["PT"]["eredes"]
+
+
+def _eredes_export(dataset, *, cache_dir=None, where=None, sources=None, refresh=False,
+                   tag=None):
+    """All records of an E-REDES Opendatasoft dataset (JSON export), cached by month."""
+    import requests
+
+    api = _eredes_api(sources)
+    cache = None
+    if cache_dir is not None:
+        stamp = dt.date.today().strftime("%Y-%m")
+        cache = Path(cache_dir) / f"eredes_{dataset}_{tag or 'all'}_{stamp}.json"
+        if cache.exists() and not refresh:
+            return json.loads(cache.read_text(encoding="utf-8"))
+    params = {"where": where} if where else {}
+    response = requests.get(f"{api['service']}/{dataset}/exports/json", params=params,
+                            timeout=300)
+    response.raise_for_status()
+    records = response.json()
+    if cache is not None:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_text(json.dumps(records), encoding="utf-8")
+    return records
+
+
+def _eredes_number(value):
+    """E-REDES writes "-" where a substation has no such voltage."""
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return np.nan
+
+
+def _quarter(text):
+    """``"3T2026"`` -> ``"2026-Q3"``; a year stays a year."""
+    match = re.fullmatch(r"\s*(\d)T(\d{4})\s*", str(text or ""))
+    return f"{match.group(2)}-Q{match.group(1)}" if match else (str(text) if text else None)
+
+
+def portuguese_municipalities(*, crs="EPSG:3763", cache_dir=None, sources=None):
+    """Portugal's municipalities (concelhos) as E-REDES publishes them, with ``municipality``."""
+    records = _eredes_export(_eredes_api(sources)["municipalities"], cache_dir=cache_dir,
+                             sources=sources)
+    shapes, names, codes = [], [], []
+    for record in records:
+        shape = record.get("geo_shape") or {}
+        geometry = shape.get("geometry", shape)
+        if not geometry:
+            continue
+        shapes.append(shapely.geometry.shape(geometry))
+        names.append(record.get("con_name"))
+        codes.append(record.get("con_code"))
+    return gpd.GeoDataFrame({"municipality_code": codes, "municipality": names},
+                            geometry=shapes, crs=4326).to_crs(crs)
+
+
+def eredes_capacity_nodes(records, substations, municipalities, *, search_m=5000.0,
+                          min_name_similarity=0.75):
+    """
+    E-REDES's reception capacity (``capacidade-rececao-rnd``) as grid nodes.
+
+    The dataset gives no coordinates, only each substation's name and
+    municipality, so it is placed on the OSM substation (primary or
+    transmission) of the most similar name within ``search_m`` of its
+    municipality; a substation without one at ``min_name_similarity`` is
+    left out, and listed in the report. One node per voltage it publishes:
+    the 30, 15 and 10 kV busbars and the HV side, each with its room in
+    MVA taken as MW (unit power factor) - the latest quarter's, the yearly
+    report's (RARI) where the quarter is blank.
+
+    Returns ``(nodes, report)``.
+    """
+    candidates = substations[substations["kind"].isin(["primary_substation",
+                                                       "transmission_substation"])]
+    candidates = candidates.to_crs(municipalities.crs).reset_index(drop=True)
+    by_name = {normalise_name(n): g for n, g in zip(municipalities["municipality"],
+                                                    municipalities.geometry)}
+    rows, report = [], []
+    for record in records:
+        name, town = record.get("instalacao"), record.get("concelho")
+        zone = by_name.get(normalise_name(town))
+        entry = {"code": record.get("codigo"), "name": name, "municipality": town,
+                 "kind": record.get("tipo_de_instalacao"), "matched": False, "osm_id": None,
+                 "osm_name": None, "name_similarity": np.nan}
+        best = None
+        if zone is not None and len(candidates):
+            near = candidates[candidates.intersects(zone.buffer(search_m))]
+            scored = [(name_similarity(name, other), j) for j, other in
+                      zip(near.index, near["name"])]
+            scored = [item for item in scored if item[0] >= min_name_similarity]
+            if scored:
+                best = max(scored)
+        if best is None:
+            report.append(entry)
+            continue
+        similarity, j = best
+        osm = candidates.loc[j]
+        entry.update(matched=True, osm_id=osm["osm_id"], osm_name=osm["name"],
+                     name_similarity=similarity)
+        report.append(entry)
+
+        def pick(field):
+            # The latest quarter's; the yearly report's where the quarter is
+            # blank - not where it says "-", no such busbar.
+            quarter = record.get(f"{field}_ultimo_trimestre")
+            if quarter is None or str(quarter).strip() == "":
+                return _eredes_number(record.get(f"{field}_rari"))
+            return _eredes_number(quarter)
+
+        date = _quarter(record.get("data_ultimo_trimestre") or record.get("data_rari"))
+        connected = pick("potencia_de_ligacao_ligado_mva")
+        pending = np.nansum([pick("potencia_de_ligacao_comprometido_mva"),
+                             pick("potencia_de_ligacao_em_confirmacao_mva")])
+        voltages = (("capacidade_de_recepcao_mt_30kv_mva", 30.0),
+                    ("capacidade_de_recepcao_mt_15kv_mva", 15.0),
+                    ("capacidade_de_recepcao_mt_10kv_mva", 10.0),
+                    ("capacidade_de_recepcao_at_mva", 60.0))
+        for field, kv in voltages:
+            room = pick(field)
+            if not np.isfinite(room):
+                continue
+            node = dict.fromkeys(NODE_COLUMNS)
+            node.update(
+                node_id=f"EREDES:{record.get('codigo')}@{kv:g}", kind="primary_substation",
+                voltage_kv=kv, voltage_level=voltage_level(kv), name=name,
+                operator="E-REDES", available_mw=room, occupied_mw=connected,
+                admitted_pending_mw=pending, zero_node=bool(room <= 0), dso_code="E-REDES",
+                dso_id=record.get("codigo"), municipality=town,
+                capacity_source="e-redes:capacidade-rececao-rnd", capacity_date=date,
+                osm_id=osm["osm_id"], match_distance_m=0.0, match_score=similarity,
+                geometry=osm.geometry.centroid)
+            rows.append(node)
+    nodes = gpd.GeoDataFrame(rows, columns=list(NODE_COLUMNS), crs=municipalities.crs) \
+        if rows else _empty_nodes(municipalities.crs)
+    return nodes, pd.DataFrame(report)
+
+
+def eredes_secondary_nodes(area, *, crs="EPSG:3763", buffer_m=0.0, cache_dir=None,
+                           sources=None):
+    """
+    E-REDES's MV/LV transformer stations (``postos-transformacao-distribuicao``)
+    within ``buffer_m`` of ``area`` (in ``crs``): secondary-substation nodes
+    with their rating (``transformer_kva``); OSM maps few of them.
+    """
+    zone = gpd.GeoSeries([area.buffer(buffer_m) if buffer_m else area], crs=crs).to_crs(4326)
+    x0, y0, x1, y1 = zone.total_bounds
+    where = f"in_bbox(coordenadas_geo, {y0}, {x0}, {y1}, {x1})"
+    tag = _hash_tag(where)
+    records = _eredes_export(_eredes_api(sources)["transformer_stations"], cache_dir=cache_dir,
+                             where=where, sources=sources, tag=tag)
+    rows = []
+    for record in records:
+        point = record.get("coordenadas_geo") or {}
+        if "lon" not in point:
+            continue
+        node = dict.fromkeys(NODE_COLUMNS)
+        node.update(node_id=f"EREDES:{record.get('cod_instalacao')}",
+                    kind="secondary_substation", voltage_kv=np.nan, voltage_level="MV/LV",
+                    name=record.get("cod_instalacao"), operator="E-REDES",
+                    municipality=record.get("con_name"),
+                    capacity_source="e-redes:postos-transformacao-distribuicao",
+                    geometry=shapely.Point(point["lon"], point["lat"]))
+        node["transformer_kva"] = _eredes_number(record.get("potencia_transformacao_kva"))
+        rows.append(node)
+    if not rows:
+        return _empty_nodes(crs)
+    nodes = gpd.GeoDataFrame(rows, crs=4326).to_crs(crs)
+    return nodes[nodes.intersects(zone.to_crs(crs).iloc[0])].reset_index(drop=True)
+
+
+def _hash_tag(text):
+    import hashlib
+    return hashlib.sha1(text.encode()).hexdigest()[:10]
+
+
+def load_portuguese_grid(area, *, crs="EPSG:3763", osm_dir, cache_dir=None, buffer_m=15_000.0,
+                         min_mv_km_per_km2=0.5, sources=None, update_osm=False):
+    """
+    The grid around ``area`` (a polygon in ``crs``) in mainland Portugal:
+    OSM's topology (the Geofabrik extract ``europe/portugal``), E-REDES's
+    reception capacity placed on OSM's substations by name and municipality
+    (``eredes_capacity_nodes``), E-REDES's MV/LV transformer stations as the
+    secondary substations, and OSM's coverage per municipality.
+    """
+    sources = sources or load_grid_sources()
+    power = load_subregion_power(osm_subregion(pilot="ALT", sources=sources), osm_dir,
+                                 crs_out=crs, update=update_osm)
+    power = clip_to_area(power, area, buffer_m)
+    osm_nodes, lines, substations, solar = osm_grid_layers(power)
+    municipalities = portuguese_municipalities(crs=crs, cache_dir=cache_dir, sources=sources)
+    near = clip_to_area(municipalities, area, buffer_m)
+    records = _eredes_export(_eredes_api(sources)["capacity"], cache_dir=cache_dir,
+                             sources=sources)
+    capacity, report = eredes_capacity_nodes(records, substations, municipalities)
+    capacity = clip_to_area(capacity, area, buffer_m)
+    nodes = merge_nodes(osm_nodes, capacity, substations)
+    secondary = eredes_secondary_nodes(area, crs=crs, buffer_m=buffer_m, cache_dir=cache_dir,
+                                       sources=sources)
+    if len(secondary):
+        # E-REDES's transformer stations replace OSM's few.
+        nodes = nodes[nodes["kind"] != "secondary_substation"]
+        nodes = gpd.GeoDataFrame(pd.concat([nodes, secondary[list(NODE_COLUMNS)]],
+                                           ignore_index=True), geometry="geometry", crs=crs)
+    quality = osm_quality(osm_nodes, lines, near, min_mv_km_per_km2=min_mv_km_per_km2) \
+        if len(near) else None
+    extract = power["osm_extract_date"].iloc[0] if "osm_extract_date" in power and len(power) \
+        else None
+    labels = [f"E-REDES capacidade-rececao-rnd ({_quarter(records[0].get('data_ultimo_trimestre'))}"
+              f", CC BY 4.0), placed on OSM substations by name" if records else "E-REDES: none",
+              f"E-REDES postos-transformacao-distribuicao: {len(secondary)} within "
+              f"{buffer_m / 1000:g} km"]
+    nodes = nodes.sort_values(["kind", "node_id"]).reset_index(drop=True)
+    return GridData(nodes=nodes, lines=lines.reset_index(drop=True), substations=substations,
+                    solar=solar, quality=quality, match_report=report,
+                    osm_extract_date=extract, sources=labels)
 
 
 # ------------------------------------------------------------------ assembly

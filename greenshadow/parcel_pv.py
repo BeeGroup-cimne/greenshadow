@@ -114,6 +114,7 @@ try:
         write_scenario_layers,
     )
     from .rural_parcels import filter_agricultural_parcels, sigpac_parcel_id
+    from .parcel_sources import agricultural_parcels
     from .shader import reconstruct_poa_from_basis, read_sun_table
     from .site_factors import LOSS_TERMS, LossModel, resolve_energy_factors, weighted_chain
     from .pv_catalogue import (default_module_efficiency, estimate_capex, estimate_opex,
@@ -132,6 +133,7 @@ except ImportError:  # running from a checkout without the package installed
         write_scenario_layers,
     )
     from greenshadow.rural_parcels import filter_agricultural_parcels, sigpac_parcel_id
+    from greenshadow.parcel_sources import agricultural_parcels
     from greenshadow.shader import reconstruct_poa_from_basis, read_sun_table
     from greenshadow.site_factors import LOSS_TERMS, LossModel, resolve_energy_factors, weighted_chain
     from greenshadow.pv_catalogue import (default_module_efficiency, estimate_capex,
@@ -1207,15 +1209,30 @@ def _crop_effect(system, crop, cross, pitch):
     return area, reduction, float(np.clip(1.0 - loss, 0.0, 1.0))
 
 
+def _land_use(parcel):
+    """The parcel's land use: its SIGPAC use, or the source's code (parcel schema)."""
+    use = parcel.get("uso_sigpac")
+    return use if use is not None else parcel.get("land_use_code")
+
+
 def _declared_crop(parcel, crop_catalogue):
     """
     ``(crop, source)`` of one parcel: its declared crop when the parcel
-    carries the declarations (``rural_parcels.attach_declared_crops``), the
-    crop of its SIGPAC use otherwise (``CropCatalogue.declared``).
+    carries the Spanish declarations (``rural_parcels.attach_declared_crops``),
+    its ``crop_group`` when it comes in the parcel schema
+    (``parcel_sources``), the crop of its SIGPAC use otherwise
+    (``CropCatalogue.declared``).
     """
     def value(column):
         item = parcel.get(column)
         return None if item is None or (isinstance(item, float) and np.isnan(item)) else item
+
+    group = value("crop_group")
+    if value("declared_product") is None and group in crop_catalogue.crops:
+        return crop_catalogue.crops[group], value("crop_source") or "declaration"
+    if "uso_sigpac" not in parcel and group is None:
+        # A schema parcel whose crop has no profile: the pessimistic default.
+        return crop_catalogue.by_use(_land_use(parcel)), "land_use"
 
     irrigated = value("declared_irrigated")
     if irrigated is None and value("coef_regadio") is not None:
@@ -2669,9 +2686,11 @@ def plan_parcel_pv_scenarios(
     Parameters
     ----------
     parcels : GeoDataFrame or str
-        SIGPAC recintos. Only the agricultural uses are laid out
-        (``filter_agricultural_parcels``); they are reprojected to the basis
-        raster's CRS.
+        SIGPAC recintos, or parcels in the common schema of
+        ``parcel_sources`` (any region: ``parcel_id``, ``land_use_code``,
+        ``crop_group``, ``is_agricultural`` ...). Only the agricultural ones
+        are laid out (``parcel_sources.agricultural_parcels``); they are
+        reprojected to the basis raster's CRS.
     poa_basis_path : str
         Raster written by ``compute_surface_solar_energy(mode="fourier_poa")``,
         built on hillshades of the DSM **without vegetation**: the scenarios
@@ -2869,10 +2888,11 @@ def plan_parcel_pv_scenarios(
     if isinstance(parcels, str):
         parcels = gpd.read_file(parcels)
 
-    parcels = filter_agricultural_parcels(parcels).copy()
+    parcels = agricultural_parcels(parcels).copy()
 
     if parcel_id_column is None:
-        parcels["parcel_id"] = sigpac_parcel_id(parcels)
+        if "parcel_id" not in parcels:
+            parcels["parcel_id"] = sigpac_parcel_id(parcels)
         parcel_id_column = "parcel_id"
 
     if agronomy not in ("traced", "legacy"):
@@ -3025,7 +3045,7 @@ def plan_parcel_pv_scenarios(
             if planted is not None:
                 more, more_layouts = _evaluate_existing_rows(
                     geometry, planted,
-                    use=parcel.get("uso_sigpac"),
+                    use=_land_use(parcel),
                     declared=declared,
                     basis_src=basis_src,
                     vegetated_src=vegetated_src,
@@ -3041,7 +3061,11 @@ def plan_parcel_pv_scenarios(
                 continue
 
             area = float(geometry.area)
-            baseline = margins.get(parcel.get("uso_sigpac"), 0.0) * area / 10_000.0
+            margin_ha = margins.get(_land_use(parcel))
+            if margin_ha is None and "uso_sigpac" not in parcel and declared is not None:
+                # Outside SIGPAC the declared crop's own margin is the baseline.
+                margin_ha = declared.gross_margin_eur_ha
+            baseline = (margin_ha or 0.0) * area / 10_000.0
 
             connections = [None] * len(records)
             if connector is None:
@@ -3068,7 +3092,7 @@ def plan_parcel_pv_scenarios(
                 + table.agri_share
 
             table.insert(0, parcel_id_column, parcel[parcel_id_column])
-            table.insert(1, "uso_sigpac", parcel.get("uso_sigpac"))
+            table.insert(1, "uso_sigpac", _land_use(parcel))
             table["parcel_area_m2"] = area
             for column in ("declared_product_name", "declared_secondary_name"):
                 if column in parcel:
@@ -3081,7 +3105,7 @@ def plan_parcel_pv_scenarios(
 
             best = _rank(table, criterion)
             summary = {parcel_id_column: parcel[parcel_id_column],
-                       "uso_sigpac": parcel.get("uso_sigpac"),
+                       "uso_sigpac": _land_use(parcel),
                        "parcel_area_m2": area,
                        "criterion": criterion,
                        "geometry": geometry}

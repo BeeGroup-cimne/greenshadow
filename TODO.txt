@@ -57,6 +57,8 @@ Catalonia uses: administrative limits (hypercadaster/INE), cadastral building fo
 and agricultural parcels with their declared use (SIGPAC).
 
 - Generalise the Catalan-specific parts before adding regions:
+  - [F4b done for the PV planner: greenshadow.parcel_sources (SIGPAC, fiboa/HCAT, Portugal); detect_crop_rows
+    still keys on uso_sigpac]
   - Parcel adapter: plan_parcel_pv_scenarios, detect_crop_rows and filter_agricultural_parcels key on
     uso_sigpac and the SIGPAC 7-tuple id. Map each region's LPIS crop codes to the SIGPAC use groups (or to
     the HCAT taxonomy that fiboa/EuroCrops already provide) so SIGPAC_USE_MARGIN_EUR_HA,

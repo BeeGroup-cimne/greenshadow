@@ -13,6 +13,8 @@ disk; repeat calls are offline.
 | Municipal boundary, buildings | Spanish cadastre and INE census tracts, via `hypercadaster_ES` | Spain | `hc.download`, `hc.mergers.*` | `hypercadaster_dir` |
 | Agricultural parcels | SIGPAC recintos (FEGA) | Spain | `load_spanish_sigpac_parcels` | `{area}/rural_parcels` |
 | Declared crops | SIGC "cultivo declarado" (FEGA, CC BY 4.0) | Spain | `load_spanish_declared_crops` | `{area}/rural_parcels` |
+| Agricultural parcels and crops | IFAP iSIP, via Fields of the World (fiboa, HCAT) | Portugal | `parcel_sources.PortugalAdapter` | `--out/parcels` |
+| Grid capacity, transformer stations | E-REDES open data (CC BY 4.0) | Portugal | `grid_data.load_portuguese_grid` | `--out/grid_capacity` |
 | Protected areas | Natura 2000 and ENP (MITECO) | Spain | `load_spanish_preserved_regions` | `preserved_areas_dir` |
 | Hourly weather | ERA5-Land (Copernicus), via `hypercadaster_ES` | Global | `load_ERA5Land` | `weather_data_dir` |
 | Direct radiation, cloud cover | ERA5 single levels (Copernicus) | Global | `load_ERA5_radiation` | `weather_data_dir` |

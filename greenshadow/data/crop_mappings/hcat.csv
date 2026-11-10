@@ -1,0 +1,42 @@
+hcat_prefix,crop,agricultural,permanent,note
+33,,1,0,agriculture without a more specific row: the default profile
+3301,,1,0,arable land not listed below
+330101,cereal,1,0,cereals
+3301010600,maize,1,0,grain maize
+3301010900,maize,1,0,millet and sorghum (summer C4)
+330102,grain_legumes,1,0,dry pulses
+3301020100,soy,1,0,beans (summer legume)
+330103,vegetables,1,0,potatoes
+330104,vegetables,1,0,sweet potatoes
+3301060400,cereal,1,0,winter rapeseed
+330109,forage,1,0,fodder crops and temporary grassland
+330111,,1,0,fallow: no crop this year
+330113,berries,1,0,strawberries
+330114,vegetables,1,0,cucurbits (melon pumpkin watermelon cucumber)
+330121,vegetables,1,0,brassicas
+330122,vegetables,1,0,bulbs (onion garlic leek)
+330123,vegetables,1,0,vegetables
+330124,vegetables,1,0,vegetables
+330125,vegetables,1,0,vegetables
+330126,vegetables,1,0,aubergine
+330127,vegetables,1,0,vegetables
+330128,vegetables,1,0,tomato
+330129,vegetables,1,0,vegetables
+330130,vegetables,1,0,peppers
+330131,vegetables,1,0,salads and leaf vegetables
+3302,grazing,1,0,permanent pasture and meadow
+3303,,1,1,permanent crops not listed below
+330301,stone_fruit,1,1,orchards: stone fruit unless listed
+3303010200,apple_pear,1,1,apples
+3303010300,apple_pear,1,1,pears
+3303011500,apple_pear,1,1,quinces
+330303,almond,1,1,nuts
+330304,,1,1,citrus: no profile yet
+330305,olive,1,1,olive groves
+330306,vineyard,1,1,vineyards
+330307,,1,1,nurseries
+330308,,0,0,shrubland
+330399,,1,1,other permanent crops (prickly pear ...)
+3306,,0,0,trees and forest
+3306060000,grazing,1,0,oak (montado / dehesa): grazed pasture under the trees
+3399,,1,0,not known

@@ -34,3 +34,14 @@ ES:
       generation_distribution: Generacion_en_Distribucion/FeatureServer/4
       generation_transmission: Generacion_en_Transporte/FeatureServer/0
       demand_distribution: Demanda_en_Distribucion/FeatureServer/4
+
+PT:
+  # E-REDES open data (Opendatasoft, CC BY 4.0), checked 2026-11-10. The
+  # capacity is per HV/MV substation, by name and municipality, without
+  # coordinates (placed on OSM's substations by name); the transformer
+  # stations and municipalities carry their geometry.
+  eredes:
+    service: https://e-redes.opendatasoft.com/api/explore/v2.1/catalog/datasets
+    capacity: capacidade-rececao-rnd
+    transformer_stations: postos-transformacao-distribuicao
+    municipalities: municipalities-portugal

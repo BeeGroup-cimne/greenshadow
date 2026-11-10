@@ -167,6 +167,20 @@ Every e-distribución node around Alpicat publishes no free capacity for generat
 
 OSM maps no medium-voltage line in Alpicat. Lleida has 0.19 km/km², and all 22 secondary substations within the buffer are in the city. Every municipality around is `mv_topology_incomplete`.
 
+## 4b. Capacity: Portugal
+
+`load_portuguese_grid(area, crs="EPSG:3763", osm_dir=..., cache_dir=...)` builds the same `GridData` for mainland Portugal (phase F4b). The E-REDES datasets are listed under `PT` in `grid_sources.yaml`.
+
+- **Topology.** OSM's Geofabrik extract `europe/portugal`: 408 MB, parsed once in about 6 minutes into 181,176 power features. It is much denser than Catalonia's, with 65,325 minor lines.
+- **Capacity.** E-REDES's open data (Opendatasoft, CC BY 4.0), dataset `capacidade-rececao-rnd`. It covers 470 HV/MV substations, updated quarterly, with the room for generation at each MV busbar (30, 15, 10 kV) and on the HV side. Each value comes from the latest quarter, or from the yearly report (RARI) where the quarter is blank; a "-" means the substation has no such busbar.
+  - The dataset has **no coordinates**, only each substation's name and municipality. `eredes_capacity_nodes` therefore places each one on the OSM substation with the most similar name within 5 km of its municipality, which needs a similarity of at least 0.75. E-REDES's own municipality polygons are used for this (`portuguese_municipalities`).
+  - A substation without a match is left out and listed in `capacity_match_report.csv`.
+  - Room is in MVA and is taken as MW (unit power factor).
+- **Secondary substations.** E-REDES publishes its 72,434 MV/LV transformer stations with coordinates and rating (`postos-transformacao-distribuicao`). `eredes_secondary_nodes` takes those within the buffer, and they replace OSM's few. Their capacity is not published.
+- The plan expected E-REDES to publish its MV lines' service areas. It does not, so assignment goes by distance as in Spain.
+
+Around Avis (15 km): 745 nodes, 738 of them transformer stations, and 1,827 km of lines. Three E-REDES substations are matched. Maranhão publishes 4 MVA at 30 kV and 6.9 at HV; Alter do Chão publishes 0. The run is described in [parcel_sources.md](parcel_sources.md) §4.
+
 ## 5. Node columns
 
 | Column | Meaning |
@@ -185,7 +199,7 @@ OSM maps no medium-voltage line in Alpicat. Lleida has 0.19 km/km², and all 22 
 ## 6. Limitations
 
 * **Indicative capacities.** The published capacities are neither additive nor simultaneous: connecting one generator reduces the capacity of the nodes around it. F3b assigns them in sequence (`capacity_mode="sequential"`) for that reason. They also expire monthly; the date is on every node.
-* **Spain only.** Only Spain has a capacity reader so far. Italy (cabine primarie of the GSE, Terna), Portugal (E-REDES `capacidade-rececao-rnd`, phase F4b) and Greece (HEDNO, nothing open for Crete) wait for the partners (plan §6.2.3).
+* **Spain and Portugal.** Italy (cabine primarie of the GSE, Terna) and Greece (HEDNO, nothing open for Crete) wait for the partners (plan §6.2.3). Portugal's substations are placed by name, so a substation OSM names differently, or does not map, is missing.
 * **No CTs in the capacity files.** The capacity files list substations, not MV/LV transformers. Low-voltage connections in F3b go to OSM's secondary substations, which are rare outside cities.
 * **No feeder topology.** OSM lines are not split into feeders, and lines are not snapped to substations. The `feeder` method of F3b needs both, and the MV coverage above makes it moot around Alpicat.
 * **Map data:** © OpenStreetMap contributors, ODbL 1.0. The attribution is in `SOURCES.txt`.

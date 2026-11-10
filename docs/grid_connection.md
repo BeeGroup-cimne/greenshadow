@@ -151,7 +151,19 @@ Parcels with the loss chain on the 2023 weather, `least_cost`, sequential, grid 
 
 With `grid_sizing="max_production"`, the 87 roofs above 100 kW AC pay a buried 25 kV line of about 13 km. A real one would limit its export to 100 kW or self-consume, which the max-production tree alone does not model; with `grid_sizing="best"` they do (below).
 
-## 9. Limitations
+## 9. Screening without irradiation
+
+`screen_parcels(parcels, connector, kwp_per_ha=1000, sizing=...)` shows where a region's parcels would connect before any irradiation is computed, for regions without a terrain pipeline (Portugal, [parcel_sources.md](parcel_sources.md) §4).
+- **Nominal plant.** Each parcel of at least 2,000 m² gets a nominal plant of `kwp_per_ha` on its area inside a 5 m setback. A fixed PV field is about 1,000 kWp/ha; agrivoltaic layouts are 430–860 in Alpicat.
+- **Cap.** The plant is capped at the largest plant medium voltage takes (`nominal_capped`).
+- **Three ways to connect:**
+  - each on its own;
+  - claiming capacity in turn, the cheapest connection per kW first (`seq_*`);
+  - unconstrained, for `connection_demand`.
+
+With every parcel built, the totals are a ceiling, not a forecast. They show where the room runs out first.
+
+## 10. Limitations
 
 - **Distances are straight lines** times a routing factor, not routes along roads or field edges.
 - **Taps are approximate.**

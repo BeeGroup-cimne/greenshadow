@@ -58,6 +58,24 @@ detail.
   `site_loss_factors_{roofs,parcels}.csv`.
 
 ### Added
+- **Parcels from any region; Portugal** (`greenshadow.parcel_sources`,
+  [docs/parcel_sources.md](docs/parcel_sources.md)): a fiboa-aligned parcel
+  schema (`PARCEL_COLUMNS`) filled by a `CropSourceAdapter` per source -
+  `SigpacAdapter` (SIGPAC + FEGA declarations) and `FiboaAdapter` (any fiboa
+  GeoParquet with HCAT, queried in place with DuckDB by bounding box);
+  `PortugalAdapter` reads IFAP's declared fields from the Fields of the
+  World mirror. HCAT codes map to the crop catalogue by longest prefix
+  (`crop_mappings/hcat.csv`; montado oak is grazing). The parcel planner
+  takes schema parcels (`agricultural_parcels`, `parcel_id`, `crop_group`,
+  the crop's own margin as baseline); Alpicat is identical.
+  `grid_data.load_portuguese_grid`: OSM Portugal, E-REDES reception
+  capacity placed on OSM substations by name and municipality, E-REDES
+  transformer stations as secondary substations.
+  `grid_connection.screen_parcels` and `helpers/screen_parcels_grid.py`:
+  every parcel's nominal plant connected on its own, in turn and
+  unconstrained, without irradiation. Avis: 11,146 agricultural fields,
+  8,321 screened; Maranhão's 4 MVA at 30 kV is the only published room,
+  and every medium-voltage plant converges on it.
 - **Light on the crop and the 40 % rule** (`greenshadow.crop_light`,
   [docs/crop_light.md](docs/crop_light.md); `plan_parcel_pv_scenarios(agronomy="traced")`,
   the default). The light each layout leaves the crop is traced across the

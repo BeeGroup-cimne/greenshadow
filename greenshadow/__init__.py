@@ -36,6 +36,7 @@ from . import rooftop_economics
 from . import grid_data
 from . import grid_connection
 from . import crop_light
+from . import parcel_sources
 from . import pipelines
 
 # Import commonly used functions for convenience
@@ -127,12 +128,21 @@ from .crop_light import (
     hourly_sun,
     compliance_flags
 )
+from .parcel_sources import (
+    PARCEL_COLUMNS,
+    SigpacAdapter,
+    FiboaAdapter,
+    PortugalAdapter,
+    agricultural_parcels,
+    hcat_crop
+)
 from .grid_connection import (
     GridConnector,
     grid_level,
     connection_cost,
     allocate_sequential,
-    voronoi_cells
+    voronoi_cells,
+    screen_parcels
 )
 from .site_factors import (
     LossModel,
@@ -385,6 +395,12 @@ __all__ = [
 
     # Light on the crop, crop catalogue, frameworks
     'crop_light',
+    'parcel_sources',
+    'SigpacAdapter',
+    'FiboaAdapter',
+    'PortugalAdapter',
+    'agricultural_parcels',
+    'hcat_crop',
     'CropCatalogue',
     'load_crop_catalogue',
     'ground_light',
@@ -398,6 +414,7 @@ __all__ = [
     'connection_cost',
     'allocate_sequential',
     'voronoi_cells',
+    'screen_parcels',
 
     # Losses
     'site_factors',
