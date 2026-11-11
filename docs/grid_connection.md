@@ -21,7 +21,7 @@ It is phase F3b of the [plan](pv_systems_costs_agrivoltaics_plan.md) (§6.1, §6
 | ≤ `mv_max_kw` (7.5 MW; 5-10 MW) | `MV` | Step-up substation (70 k€ for the first MVA, 30 k€ per MVA more) + 25 kV line (overhead 50 k€/km, underground 110 k€/km) + switchgear at the connection point (40 k€) |
 | above | `HV_out_of_scope` | Not modelled: not connected, unless a cost of one's own is given (`hv_connection_eur`) |
 
-Each limit is inclusive: 15 kW is `LV_internal`, 100 kW is `LV`. A parcel has no building supply, so a 10 kW parcel is `LV`. Every cost has a low, central and high value; the planners cost the connection in the three variants with the rest of the plant (`capex_grid_eur`, and the `_low`/`_high` totals).
+Each limit is inclusive: 15 kW is `LV_internal`, 100 kW is `LV`. A parcel has no building supply, so a 10 kW parcel is `LV`. Every cost has a low, central and high value, reported as `connection_eur` and its `_low`/`_high` ends; none of them enters the plant's capex.
 
 ## 2. Candidates
 

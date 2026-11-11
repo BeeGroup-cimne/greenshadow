@@ -332,11 +332,13 @@ class Economics:
 
     The defaults are Spanish utility-scale values for 2025: solar captured just
     under 40 EUR/MWh on the spot market, and PPAs closed between 32 and 37.
-    ``fixed_project_cost_eur`` is a lump sum added to the grid item. The
-    connection itself - which does not scale with the plant and is what
-    makes a small parcel a poor project - is costed from the grid data when
-    the planners are given it (``grid_connection``), and is otherwise zero.
-    Permitting and fencing are costed by the catalogue. Degradation is that
+    ``fixed_project_cost_eur`` is a lump sum, the capex's only grid item.
+    The connection itself - which does not scale with the plant and is what
+    makes a small parcel a poor project - is precomputed beside each
+    scenario from the grid data when the planners are given it
+    (``grid_connection.connection_columns``), but never enters its value:
+    assessing it belongs to whoever selects the sites. Permitting and
+    fencing are costed by the catalogue. Degradation is that
     of n-type TOPCon (0.4 %/year; 0.5 % before the catalogue).
     """
 

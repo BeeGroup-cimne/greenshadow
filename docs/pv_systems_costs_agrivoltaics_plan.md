@@ -1,7 +1,8 @@
 # Plan: catálogo de sistemas FV, pérdidas, costes, conexión a red y selección agrivoltaica con límite de pérdida de cosecha
 
 **Estado:** revisión 4 (2026-11-09). **F0, F1, F2 y F3a hechas (2026-11-09);
-F3b, F4, F4b, F5 y F6 hechas (2026-11-10)**; F7 pendiente. F1 documentada en
+F3b, F4, F4b, F5 y F6 hechas (2026-11-10); F7 hecha (2026-11-11): el plan
+está completo.** El manual está en `docs/manual/`. F1 documentada en
 `docs/pv_losses.md`; F2 en `docs/parcel_pv.md` §5, `docs/rooftop_pv.md` §5 y
 `docs/pv_catalogue_table.md` (generada); F3a en `docs/grid_data.md`; F3b en
 `docs/grid_connection.md`; F4 en `docs/crop_light.md`; F4b en `docs/parcel_sources.md`; F5 en `docs/crop_light.md` §7; F6 en `docs/parcel_pv.md` §5. Actualizar el *Estado* al cerrar cada fase, como en
@@ -104,6 +105,57 @@ F3b, F4, F4b, F5 y F6 hechas (2026-11-10)**; F7 pendiente. F1 documentada en
   energía +2–5 % frente a 0.80; el mejor escenario por VAN cambia en el 4.5 %
   de las parcelas. Con `performance_ratio=0.80`, tejados y parcelas idénticos
   a la versión anterior (test 6).
+
+**Desviaciones respecto al plan (F7):**
+
+* Manual en `docs/manual/` (15 ficheros, en inglés), 62 figuras en
+  `docs/images/manual/` y 40 tablas generadas, todas por
+  `helpers/build_manual.py`. `--check` (y `tests/test_manual.py`) falla si:
+  - un capítulo enlaza una figura que no existe, o una función
+    (`[`modulo.funcion`](../../greenshadow/modulo.py)`) que ya no existe;
+  - una tabla generada no coincide con los catálogos y el código;
+  - un sistema de `ROOFTOP_SYSTEMS` o `DEFAULT_SYSTEMS` no tiene ficha
+    (título, sección, planta y tabla).
+* **Sin la ejecución de Alpicat**, las figuras y tablas `_alpicat` se dejan
+  como están, en vez de rehacerse con los casos sintéticos de los tests:
+  están en el repositorio, y `--check` solo las compara cuando la ejecución
+  está en disco (`--alpicat`, `GREENSHADOW_ALPICAT`). El resto sale solo de
+  los catálogos y la librería, así que el check corre en integración
+  continua.
+* **Luz al cultivo:** figuras y ejemplo numérico de `R` con un año de cielo
+  despejado en Alpicat (`hourly_sun` sin meteorología), reproducible sin
+  datos. Sobrestima el haz y por tanto la sombra respecto a la meteorología
+  ERA5 que usa el planificador.
+* **Secciones:** inclinaciones ilustrativas en las cubiertas (teja 30°,
+  chapa 10°, rack 30°, tienda 10°). Los sistemas sobre filas se dibujan
+  sobre un frutal a 4 m o con calles de 6.5 m. La envolvente del tractor es
+  de 2.5 × 3 m, en rojo si no cabe (cabe bajo 4.5 m, no bajo 2.75 m). Sin
+  tractor en pastoreo ni en calles de plantación.
+* **Esquemas en mermaid en vez de imagen:** la cadena (capítulo 1 y
+  `docs/README.md`) y el esquema de salidas.
+* **Respuesta a la sombra:** la figura dibuja tres variantes (optimista,
+  central, pesimista) desde el YAML. El planificador solo usa la central y
+  la pesimista.
+* **Figuras del plan no dibujadas o sustituidas:**
+  - autoconsumo frente a potencia: no hay autoconsumo (decisión del
+    2026-11-09);
+  - mapa de calidad de OSM: barras por municipio, porque la ejecución no
+    guarda los contornos de los municipios vecinos;
+  - mapa de cobertura por piloto: tabla;
+  - ejemplo de reparto secuencial en un nudo: demanda, capacidad publicada
+    y lo que cabe por nudo en Alpicat;
+  - razones frente a las guías italianas: tabla.
+* **Razones de capex frente a las guías italianas** (1.6 : 1.25 : 1): el
+  orden se mantiene, pero salen 2.19 : 1.56 : 1. Las estructuras y la obra
+  son las de las guías, mientras que los módulos de 2026 cuestan mucho menos
+  que los de 2022.
+* **Versión en castellano:** no hecha (era opcional).
+* Al escribir el manual se corrigieron frases anteriores al precálculo de la
+  conexión:
+  - `crop_light.md` §4: la red ya no recorta `S_build`;
+  - `crop_light.md` §6 y §9: `win_rate` ya no figura como "pendiente de F6";
+  - `grid_connection.md` §1: la conexión no entra en `capex_grid_eur`;
+  - docstring de `Economics`.
 
 **Desviaciones respecto al plan (F6):**
 

@@ -101,7 +101,7 @@ The parcel's relative agricultural production is over the **whole parcel** (deci
 R = [ (S_tot − S_build) + S_build · crop_area_frac · y_rel ] / S_tot
 ```
 
-- `S_build` is the built area: the buildable area, cut to the share the grid takes when there is one ([grid_connection.md](grid_connection.md) §4).
+- `S_build` is the built area: the buildable area the layout covers. The grid never cuts it; the connection is precomputed information ([grid_connection.md](grid_connection.md)).
 - `relative_agri_production` uses the central yield; `relative_agri_production_low` the pessimistic one.
 - **`agri_loss_limit_ok`**: `relative_agri_production_low ≥ 0.60`, at most 40 % of the production lost. This is also the Catalan criterion.
 - A PV field keeps only the ground outside it.
@@ -140,7 +140,7 @@ The parcel's ranking is unchanged (`best`, and the best of each kind), and its b
 - `n_compliant` counts the parcel's feasible scenarios;
 - `pareto` marks the scenarios no other beats on energy, pessimistic `R` and NPV at once.
 
-The robustness of plan §7.6 holds by construction: the best feasible scenario is chosen with central costs and must keep the farm on the pessimistic response. The Monte Carlo `win_rate` is phase F6.
+The robustness of plan §7.6 holds by construction: the best feasible scenario is chosen with central costs and must keep the farm on the pessimistic response. How often each choice would still win when costs, price and crop response move together is the Monte Carlo `win_rate` ([parcel_pv.md](parcel_pv.md) §5).
 
 **The crop × system matrix** (`crop_system_matrix`, written to `parcel_pv_crop_system_matrix.csv` and `parcels_gdf.attrs["crop_system_matrix"]`) takes every crop of the catalogue under every agrivoltaic system, direction and pitch it lists. Each row gives:
 - the traced light lost and the yields;
@@ -226,5 +226,5 @@ Parcels with the 2025 declarations, 2023 weather, the grid connection precompute
 - **The declared crop** is the previous campaign's (FEGA publishes one year behind), and the dominant line of each recinto. Where nothing is declared, the land use stands in (FY is stone fruit, TA cereal). The product table maps codes to 14 crops; citrus, tropical fruit, aromatic herbs and the rest fall back to the land use until they get a profile.
 - **Agricultural-priority tracking** chooses its hours by the beam on the ground, not by the crop's light saturation hour by hour. Its energy loss comes from a simple plane-of-array model, not from the tracking basis. The policy targets the parcel's buildable share, a little above the built one.
 - **Semi-transparent modules** are costed at an estimate (0.25–0.50 €/Wp); no hail-net saving is counted.
-- **Monte Carlo** `win_rate` is phase F6.
+- **Monte Carlo** `win_rate` moves each draw's NPV linearly (costs, price, crop response); the layouts and the energy are not redrawn.
 - **`fv_standard`** needs the parcel's own South-facing fixed field. Without it, `fv_ratio` is NaN and `it_2022` fails.

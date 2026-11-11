@@ -70,6 +70,18 @@ detail.
   `site_loss_factors_{roofs,parcels}.csv`.
 
 ### Added
+- **The PV and agrivoltaics manual** (phase F7, [docs/manual/](docs/manual/README.md)):
+  fourteen chapters and an appendix, from module technologies to worked
+  examples. There is a card for each of the 18 systems, with a to-scale
+  section (solstice shadows, cropped strip, tractor) and its layout on a
+  real Alpicat roof or parcel. `helpers/build_manual.py` generates all 62
+  figures and the 40 tables between `BEGIN/END GENERATED` markers, from the
+  catalogues, the library's functions and the Alpicat run. `--check` (run
+  by `tests/test_manual.py`) fails on a missing figure, a stale table, a
+  link to a function that no longer exists, or a system without a card.
+  `docs/README.md`'s chain diagram now shows the catalogues, the loss
+  chain, the crop model, the economics, the selection and the precomputed
+  connection.
 - **Monte Carlo win rates** (phase F6, [docs/parcel_pv.md](docs/parcel_pv.md)
   §5): `monte_carlo_draws` and `win_rates` give each scenario its
   `win_rate` - the share of 200 joint draws of costs, electricity price and

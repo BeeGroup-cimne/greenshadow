@@ -90,6 +90,7 @@ One document per computation, in [docs/](docs/README.md):
 | [Grid connection](docs/grid_connection.md) | Where each roof and parcel connects, at what cost, within what capacity |
 | [Light on the crop](docs/crop_light.md) | Light under the rows, the declared crop, the 40 % rule and the agrivoltaic frameworks |
 | [Parcels from any region](docs/parcel_sources.md) | One parcel schema for SIGPAC and fiboa (Portugal), HCAT crops, the parcels-and-grid screening |
+| [PV and agrivoltaics manual](docs/manual/README.md) | Every PV system with its section and a real layout, losses, costs, grid connection, crop light and the 40 % rule, selection, economics, worked examples |
 
 [CHANGELOG.md](CHANGELOG.md) lists what changed and when;
 [usecase.md](usecase.md) walks through Alpicat step by step.
