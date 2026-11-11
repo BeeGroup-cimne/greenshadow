@@ -1,10 +1,10 @@
 # Plan: catálogo de sistemas FV, pérdidas, costes, conexión a red y selección agrivoltaica con límite de pérdida de cosecha
 
 **Estado:** revisión 4 (2026-11-09). **F0, F1, F2 y F3a hechas (2026-11-09);
-F3b, F4, F4b y F5 hechas (2026-11-10)**; F6–F7 pendientes. F1 documentada en
+F3b, F4, F4b, F5 y F6 hechas (2026-11-10)**; F7 pendiente. F1 documentada en
 `docs/pv_losses.md`; F2 en `docs/parcel_pv.md` §5, `docs/rooftop_pv.md` §5 y
 `docs/pv_catalogue_table.md` (generada); F3a en `docs/grid_data.md`; F3b en
-`docs/grid_connection.md`; F4 en `docs/crop_light.md`; F4b en `docs/parcel_sources.md`; F5 en `docs/crop_light.md` §7. Actualizar el *Estado* al cerrar cada fase, como en
+`docs/grid_connection.md`; F4 en `docs/crop_light.md`; F4b en `docs/parcel_sources.md`; F5 en `docs/crop_light.md` §7; F6 en `docs/parcel_pv.md` §5. Actualizar el *Estado* al cerrar cada fase, como en
 `docs/pv_tracking_irradiance_plan.md`.
 
 **Desviaciones respecto al plan (F0):**
@@ -104,6 +104,33 @@ F3b, F4, F4b y F5 hechas (2026-11-10)**; F6–F7 pendientes. F1 documentada en
   energía +2–5 % frente a 0.80; el mejor escenario por VAN cambia en el 4.5 %
   de las parcelas. Con `performance_ratio=0.80`, tejados y parcelas idénticos
   a la versión anterior (test 6).
+
+**Desviaciones respecto al plan (F6):**
+
+* `win_rate` sin revalorar: el VAN es lineal en cada incertidumbre, así que
+  cada muestra lo mueve entre los VAN a costes altos, centrales y bajos
+  (cuantil común a todas las partidas), por el precio (triangular 30–40–54
+  €/MWh por defecto) sobre la energía descontada, y por la respuesta del
+  cultivo (triangular, moda en la central) sobre el margen agrario. Muestras
+  comunes a todos los escenarios y parcelas (mismo mercado). Ganador por VAN
+  (no por el `criterion`); `win_rate_compliant` entre los factibles.
+* **Decisión del usuario (2026-11-10): la conexión se precalcula, no se
+  evalúa.** greenshadow calcula para cada edificio y parcela toda la
+  información de conexión (nivel, nudo, distancia, coste en tres variantes,
+  pérdida de línea, capacidad publicada, `connected_share`, variante con
+  límite de vertido `cap_*`), pero nada de ello cambia el valor del
+  escenario ni la elección del mejor: lo evaluará la web, donde el usuario
+  selecciona una parcela y todas las suyas (o las que le interesen), traza
+  la conexión desde ahí y calcula el sistema óptimo para esa selección. Por
+  eso se **descarta la agregación de parcelas (§6.4)** y se retiran de la
+  valoración el recorte por capacidad, la elección `grid_sizing` y la
+  revaloración secuencial (F3b): el modo secuencial solo registra el nudo
+  que obtendría cada mejor escenario (`seq_*`) y la factibilidad ya no
+  depende de la red.
+* Alpicat con la conexión fuera de la valoración: 764 parcelas con el mejor
+  de VAN > 0 (813 MWp, campo FV en 812); 363 con un escenario factible de
+  VAN > 0 (242 MWp); `win_rate` mediano del mejor 0.83. La ejecución
+  completa del pipeline queda en `docs/example_run_alpicat.md`.
 
 **Desviaciones respecto al plan (F5):**
 

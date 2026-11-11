@@ -8,6 +8,18 @@ detail.
 ## Unreleased
 
 ### Changed
+- **The grid connection is precomputed, never assessed** (decision of
+  2026-11-10): every roof and parcel scenario carries its connection -
+  level, node, distance, cost in three variants, line loss, published room,
+  `connected_share`, and above low voltage the export-capped variant
+  (`export_cap_kw`, `export_kept`, `cap_*`; `grid_connection.connection_columns`)
+  - but none of it changes the scenario's costs, energy or value, nor the
+  parcel's best: the capex's grid item is `Economics.fixed_project_cost_eur`
+  only. The plant is no longer cut to its node's capacity, the
+  `grid_sizing` choice is gone (both variants are reported), the sequential
+  mode only records the node each parcel's best would get (`seq_*`), and
+  feasibility no longer depends on the grid. Assessing a selection of sites
+  with its connection is left to the web viewer that selects them.
 - **Itemised costs from the PV catalogue** for the parcel scenarios
   (`plan_parcel_pv_scenarios(cost_model="catalogue")`, the default;
   `pv_catalogue.estimate_capex` / `estimate_opex`): modules of each system's
@@ -58,6 +70,14 @@ detail.
   `site_loss_factors_{roofs,parcels}.csv`.
 
 ### Added
+- **Monte Carlo win rates** (phase F6, [docs/parcel_pv.md](docs/parcel_pv.md)
+  §5): `monte_carlo_draws` and `win_rates` give each scenario its
+  `win_rate` - the share of 200 joint draws of costs, electricity price and
+  crop response in which it has the parcel's highest NPV - and
+  `win_rate_compliant` among the feasible ones (`best_win_rate`,
+  `best_compliant_win_rate`). Alpicat: the best wins a median 83 % of the draws, the best that keeps the
+  farm a median 100 % among the feasible ones. With the grid out of the
+  value, 764 parcels have a best with positive NPV and 363 a feasible one.
 - **Semi-transparent modules, low overhead and agricultural-priority
   tracking** (phase F5, [docs/crop_light.md](docs/crop_light.md) §7): new
   systems `apv_overhead_st` and `apv_rows_overhead_st` (30 % transmittance;
@@ -123,7 +143,8 @@ detail.
   median 124 k EUR of NPV less than their best PV field; parcels whose
   best has NPV > 0 fall from 424 to 297, since a switch to vegetables or
   berries is no longer valued.
-- **Grid sizing and unconstrained capacity** ([docs/grid_connection.md](docs/grid_connection.md) §4-5):
+- **Grid sizing and unconstrained capacity** (the choice between the two sizings is
+  superseded: both are now precomputed, see the first entry) ([docs/grid_connection.md](docs/grid_connection.md) §4-5):
   a plant above a level's limit connects at full power (`max_production`)
   or caps its inverters and export at the level below's limit
   (`export_cap`: 100 kW, or `mv_max_kw` above it), losing the energy above
@@ -137,7 +158,8 @@ detail.
   > 0, 291 (161 MWp) at full power -> 424 (207 MWp) with `best`; 491
   (412 MWp) unconstrained, asking Segrià 199 MW, Raimat 82 MW and Lleida
   27 MW, all publishing 0.
-- **Grid connection** (`greenshadow.grid_connection`,
+- **Grid connection** (its effect on the value is superseded: see the first
+  entry; `greenshadow.grid_connection`,
   [docs/grid_connection.md](docs/grid_connection.md)): each rooftop and
   parcel scenario gets a level by AC power (`grid_level`: inside the
   building up to 15 kW, LV up to 100 kW, MV up to `mv_max_kw`, HV out of

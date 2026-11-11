@@ -129,8 +129,9 @@ The farm's margin follows the same rule: today's margin per hectare on the open 
 
 A scenario is **feasible** when all of these hold:
 - it is agrivoltaic and meets the 40 % rule on the pessimistic response;
-- its land loss is within `land_loss_framework`'s limit (`cat_2024` by default);
-- the grid takes it (`grid_connectable`).
+- its land loss is within `land_loss_framework`'s limit (`cat_2024` by default).
+
+The grid does not decide it: its connection is precomputed information ([grid_connection.md](grid_connection.md)).
 
 The parcel's ranking is unchanged (`best`, and the best of each kind), and its best feasible scenario is added:
 - **`best_compliant_*`** on `parcel_pv_best`, with its tables in the layer `ppv_best_compliant`;
@@ -167,10 +168,10 @@ Phase F5 adds four systems ([parcel_pv.md](parcel_pv.md) §2). All four are laid
 
 ## 8. Alpicat (2023)
 
-Parcels with the 2025 declarations, 2023 weather, grid connection with `least_cost`, sequential, `grid_sizing="best"`. The comparison is the same run before F4: every crop of the catalogue at its own margin, light from the cover.
+Parcels with the 2025 declarations, 2023 weather, the grid connection precomputed beside the scenarios (it changes no value). The comparison is the run before F4: every crop of the catalogue at its own margin, light from the cover.
 
 **Scenarios.**
-- 7,081 scenarios on 823 parcels, against 39,934 when every crop was tried.
+- 8,513 scenarios on 823 parcels, F5's systems included, against 39,934 when every crop was tried.
 - The crop comes from the 2025 declarations on 372 parcels and from the land use on 377: cereal 231, grazing 174, olive 63, almond 18, barley then maize 15, forage 13 ..., and the plantations already there.
 - 14 small parcels (0.2–0.56 ha), mostly PR, now have no scenario. Only vertical fences at cereal or forage pitches fitted them, and grazing lists none.
 
@@ -190,22 +191,12 @@ Parcels with the 2025 declarations, 2023 weather, grid connection with `least_co
 - Interspace rows take little light from the strip between them, but their land loss lowers `R`.
 - Tables down the alleys stand below mid-canopy and do not shade it.
 
-**Frameworks.** Of the 7,081 scenarios:
-
-| Framework | Scenarios that meet it |
-|---|---|
-| `user_40` | 3,309 |
-| `cat_2024` | 2,303 (these are the feasible ones) |
-| `din_91434` | 2,006 |
-| `it_2022` | 1,035 (644 advanced) |
-
 **Choice.**
-- The unconstrained best is a PV field on 730 parcels and agrivoltaics on 93.
-- 297 parcels have a best with NPV > 0 (185 MWp), against 424 before F4. The catalogue mode valued a switch to vegetables or berries at their margins; the declared crop earns what the parcel earns today.
-- The unconstrained best keeps the farm (`R_low ≥ 0.6`) on 152 parcels and is feasible on 25.
-- 728 parcels have a feasible scenario, mostly over existing rows (276), interspace (175), grazing (167) and vertical fences (90). Only 69 of them have NPV > 0 (9.4 MWp: 62 TA, 7 PR).
-- Keeping the farm costs a median 124 k€ of NPV against the best PV field (`npv_sacrificed_eur`).
-- Against the run with the land use alone, the declarations change the best feasible scenario on 28 % of the parcels.
+- The best is a PV field on 812 parcels and agrivoltaics on 11.
+- 764 parcels have a best with positive NPV (813 MWp). It keeps the farm (`R_low ≥ 0.6`) on 70 of them and is feasible on 11.
+- 730 parcels have a feasible scenario, mostly over existing rows (276), interspace (177), grazing (174) and vertical fences (89). 363 of them have a positive NPV (242 MWp: what keeping the farm leaves viable before any connection is paid).
+- Keeping the farm costs a median 101 k€ of NPV against the best PV field (`npv_sacrificed_eur`).
+- The declarations change the best feasible scenario on 28 % of the parcels, against the run with the land use alone.
 
 **Matrix** (typical parcel, 71 % built):
 - Vertical fences keep `R_low` at 0.80–0.89 for every field crop.
@@ -217,16 +208,16 @@ Parcels with the 2025 declarations, 2023 weather, grid connection with `least_co
 
 | System | `R_low` | Meet the rule | LCOE €/MWh | NPV, median |
 |---|---|---|---|---|
-| Overhead, opaque | 0.66 | 59 % | 86 | −388 k€ |
-| Overhead, semi-transparent | 0.76 | 88 % | 101 | −339 k€ |
-| Overhead tracker, agricultural priority | 0.72 | 100 % | 75 | −211 k€ |
-| Low overhead | 0.82 | 100 % | 70 | −114 k€ |
-| Over existing rows, opaque | 0.82 | 95 % | 103 | −769 k€ |
-| Over existing rows, semi-transparent | 0.89 | 99 % | 127 | −668 k€ |
+| Overhead, opaque | 0.66 | 59 % | 60 | −164 k€ |
+| Overhead, semi-transparent | 0.76 | 88 % | 76 | −225 k€ |
+| Overhead tracker, agricultural priority | 0.72 | 100 % | 56 | −106 k€ |
+| Low overhead | 0.82 | 100 % | 45 | −22 k€ |
+| Over existing rows, opaque | 0.82 | 95 % | 61 | −300 k€ |
+| Over existing rows, semi-transparent | 0.89 | 99 % | 77 | −386 k€ |
 
-- **Semi-transparent tables over the orchards** take 0.39 of the trees' light instead of 0.55. They become the best feasible scenario on 185 parcels, 93 keeping the opaque ones.
+- **Semi-transparent tables over the orchards** take 0.39 of the trees' light instead of 0.55. That is a third less, at a quarter more LCOE.
 - **The tracker** meets the rule by tracking alone on all but 19 of its 534 scenarios. A single portrait module 5 m up at 7–9 m pitch takes 0.37 of the light, and the policy turns edge-on for at most 12 % of the crop's hours.
-- **None of the F5 systems has a positive NPV** at 40 €/MWh. The parcels with a feasible scenario of positive NPV stay at 69 (9.4 MWp).
+- **None of the F5 systems has a positive NPV** at 40 €/MWh, even before any grid connection.
 
 ## 9. Limitations
 

@@ -163,17 +163,15 @@ class PipelineConfig:
     grid_sources: Optional[Sequence[str]] = None
     grid_buffer_m: float = 15_000.0
     grid_data_dir: Optional[str] = None         # default: {wd}/grid_capacity
-    # How the roofs and parcels connect to that grid (greenshadow.
-    # grid_connection): the method that picks each one's connection point;
-    # whether the parcels' best also claim capacity one after another
-    # ("sequential"), each sees all of it ("independent"), or capacity limits
-    # nothing ("unconstrained": the demand on each node, where new capacity
-    # would be taken up); and whether a plant above a level's limit connects
-    # at full power, caps its export at the level below, or ("best") which
-    # of the two is better.
+    # How each roof and parcel scenario's connection is precomputed (greenshadow.
+    # grid_connection) - information beside the scenarios, never part of their
+    # value: the method that picks the connection point; and whether the
+    # parcels' best also claim capacity one after another ("sequential"),
+    # each sees all of it ("independent"), or capacity limits nothing
+    # ("unconstrained": the demand on each node, where new capacity would be
+    # taken up).
     grid_assignment: str = "least_cost"
     grid_capacity_mode: str = "sequential"
-    grid_sizing: str = "best"
 
     # Caching: every product on disk is reused unless one of these says not to.
     recalculate_digital_models: bool = False
@@ -1054,7 +1052,7 @@ class SolarPipeline:
                 modules, pv_summary,
                 building_uses=self.building_uses(result.roofs.planes),
                 economics=cfg.economics, grid=result.grid,
-                grid_assignment=cfg.grid_assignment, grid_sizing=cfg.grid_sizing)
+                grid_assignment=cfg.grid_assignment)
             if summary_path is not None:
                 pv_summary.to_csv(summary_path, index=False)
             result.roof_pv_modules, result.roof_pv_summary = modules, pv_summary
@@ -1095,7 +1093,6 @@ class SolarPipeline:
                 grid=result.grid,
                 grid_assignment=cfg.grid_assignment,
                 grid_capacity_mode=cfg.grid_capacity_mode,
-                grid_sizing=cfg.grid_sizing,
                 latitude_deg=aoi.centroid.y,
                 crop_assignment=cfg.crop_assignment,
                 output_path=self.path("parcel_pv.gpkg"),
@@ -1127,11 +1124,10 @@ class SolarPipeline:
                          f"{best.best_compliant_scenario.notna().sum()} parcels have a "
                          f"feasible scenario, {len(compliant)} with positive NPV "
                          f"({compliant.best_compliant_peak_kwp.sum() / 1000:.1f} MWp)")
-                if "seq_peak_kwp" in best:
-                    info(f"  grid: the parcels' best add up to "
-                         f"{best.best_peak_kwp.sum() / 1000:.1f} MWp on their own, "
-                         f"{best.seq_peak_kwp.sum() / 1000:.1f} MWp claiming capacity "
-                         f"in turn")
+                if "seq_connected_kw" in best:
+                    info(f"  grid: the parcels' best ask "
+                         f"{best.seq_grid_requested_kw.sum() / 1000:.1f} MW; claiming "
+                         f"capacity in turn, {best.seq_connected_kw.sum() / 1000:.1f} MW fits")
                 demand = best.attrs.get("connection_demand")
                 if demand is not None and len(demand) and demand.unmet_mw.sum() > 0:
                     top = demand.iloc[0]

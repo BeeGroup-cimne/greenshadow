@@ -41,14 +41,18 @@ each one's power off its node, which answers how much fits in an area. With
 would have to be - and ``connection_demand`` totals, per node, what the
 sites ask of it against what it publishes: where new capacity would pay.
 
-A plant above a level's limit can connect at full power (``grid_sizing``
-``"max_production"``) or keep its modules and cap its inverters and export
-at the limit of the level below (``"export_cap"``: 100 kW for a
-medium-voltage plant, ``mv_max_kw`` for a high-voltage one), connecting
-there and losing the energy above the cap (``export_kept``).
+A plant above a level's limit can connect at full power or keep its
+modules and cap its inverters and export at the limit of the level below
+(``export_cap``: 100 kW for a medium-voltage plant, ``mv_max_kw`` for a
+high-voltage one), connecting there and losing the energy above the cap
+(``export_kept``); ``grid_sizing`` on a result says which.
 
-The connection line's Joule loss (``line_loss``) grows with its length and
-replaces the catalogue's constant medium-voltage line loss.
+The connection line's Joule loss (``line_loss``) grows with its length.
+
+All of it is precomputed information (``connection_columns``): the
+planners report it beside each scenario and never let it change a
+scenario's value or the choice of the best one - assessing a selection of
+sites with its connection is left to whoever selects them.
 """
 
 from dataclasses import dataclass
@@ -70,7 +74,6 @@ except ImportError:  # running from a checkout without the package installed
 LEVELS = ("LV_internal", "LV", "MV", "HV_out_of_scope")
 METHODS = ("least_cost", "nearest", "voronoi", "service_area", "feeder")
 CAPACITY_MODES = ("independent", "sequential", "unconstrained")
-GRID_SIZINGS = ("best", "max_production", "export_cap")
 SITE_KINDS = ("building", "parcel")
 
 #: What ``GridConnector.connect`` adds to a scenario.
@@ -599,6 +602,48 @@ class GridConnector:
                   for case in CASES}
         return {"connection_eur": values["central"], "connection_eur_low": values["low"],
                 "connection_eur_high": values["high"]}
+
+
+# ============================================================
+# PRECOMPUTED COLUMNS
+# ============================================================
+
+#: Columns of the export-capped variant, as ``cap_<column>``.
+CAP_COLUMNS = ("grid_level", "connection_node_id", "connection_distance_m", "connection_eur",
+               "connection_eur_low", "connection_eur_high", "node_available_mw",
+               "connected_share", "grid_capacity_exceeded", "loss_grid_line")
+
+
+def connection_columns(connector, geometry, p_ac_kw, peak_kwp=None, *, site="parcel",
+                       key=None):
+    """
+    Everything a site's connection is precomputed with, for whoever assesses
+    it later - the planners never let it change a scenario's value or the
+    choice of the best one:
+
+    * at full power: ``CONNECTION_COLUMNS`` (level, node, distance and
+      length, cost in its three variants, line loss, published room,
+      ``connected_share`` and the capacity flags), ``connected_kw`` and
+      ``connection_eur_per_kwp``;
+    * above low voltage, the export-capped variant (``export_cap_kw``,
+      ``export_kept``, ``cap_<column>`` of ``CAP_COLUMNS``).
+
+    Returns ``(columns, choice)``, ``choice`` being the full-power
+    ``connect`` result (with its connection line).
+    """
+    full = connector.connect(geometry, p_ac_kw, site=site, key=key)
+    columns = {name: value for name, value in full.items()
+               if not name.startswith("_") and name not in ("export_cap_kw", "export_kept",
+                                                            "grid_sizing")}
+    columns["connected_kw"] = full["_connected_kw"]
+    columns["connection_eur_per_kwp"] = (full["connection_eur"] / peak_kwp
+                                         if peak_kwp and peak_kwp > 0 else np.nan)
+    if connector.export_cap_kw(p_ac_kw, site) is not None:
+        capped = connector.connect(geometry, p_ac_kw, site=site, key=key, export_cap=True)
+        columns["export_cap_kw"] = capped["export_cap_kw"]
+        columns["export_kept"] = capped["export_kept"]
+        columns.update({f"cap_{name}": capped[name] for name in CAP_COLUMNS})
+    return columns, full
 
 
 # ============================================================

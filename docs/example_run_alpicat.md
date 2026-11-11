@@ -161,6 +161,18 @@ Every reused product says so in the log, as `Using existing ...` with its
 path, or with the count of files kept for a set such as the hillshades of a
 day.
 
+### Rerun of 2026-11-10 (phases F0–F6)
+
+With everything above on disk - the roof planes and obstacles too - the
+same script ran in **5:39** (16:06–16:11). Computed again:
+- the grid data (OSM, e-distribución, CNMC), in under a minute;
+- the FEGA crop declarations;
+- the rooftop PV and its costs;
+- the parcel PV with the traced crop light, the declared crops, the 40 %
+  rule, the Monte Carlo win rates and the precomputed grid connections.
+
+Everything else was `Using existing ...`.
+
 ## 4. What it produced
 
 | Product | Result |
@@ -168,10 +180,16 @@ day.
 | Crop rows | 8866 rows over 345 planted parcels; median spacing 4.41 m, canopy 2.16 m tall and 2.27 m wide |
 | Roof planes | 10976 facets on 1528 roofs |
 | Roof obstacles | 7461 obstacles; usable area 382,807 of 481,391 m² (80 %) |
-| Rooftop PV (best per building) | 114443 modules, 49.53 MWp, 61.38 GWh/year over 1333 buildings |
-| Parcel scenarios | 39941 scenarios over 837 parcels; 803 parcels with a positive-NPV scenario |
-| Best is a PV field | 609 parcels, 701.0 MWp, 1104.7 GWh/year |
-| Best is agrivoltaic | 194 parcels, 15.1 MWp, 23.0 GWh/year |
+| Rooftop PV (best per building) | 116,658 modules, 54.45 MWp, 69.32 GWh/year over 1,338 buildings; median LCOE 65 €/MWh |
+| Parcel scenarios | 8,513 scenarios over 823 parcels (declared crops); 764 parcels with a positive-NPV best |
+| Best is a PV field | 758 viable parcels, 787.7 MWp, 1,289.8 GWh/year |
+| Best is agrivoltaic | 6 viable parcels, 25.6 MWp, 35.8 GWh/year |
+| Keeping the farm (40 % rule) | 730 parcels with a feasible scenario, 363 with positive NPV (242.1 MWp) |
+| Grid (precomputed) | 37 nodes, 14 with capacity; the parcels' best ask 655 MW, 25 MW fit claiming capacity in turn; 539 MW asked beyond the published room, most at Segrià (355 MW) |
+
+The earlier figures, before the catalogue, the crop light and the declared
+crops (2026-11-05): 114,443 modules, 49.53 MWp and 61.38 GWh/year on roofs;
+39,941 parcel scenarios, 803 parcels with a positive-NPV scenario.
 
 Disk use under `{wd}/Alpicat/`: **112 GB**. Most of it is hillshades:
 

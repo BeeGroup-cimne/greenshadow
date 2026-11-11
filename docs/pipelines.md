@@ -70,8 +70,9 @@ A region subclasses `SolarPipeline` and implements its hooks:
    substations, lines and access capacities within `grid_buffer_m`, written
    to `grid/` with the substations' Voronoi cells. A failure (a download) is
    reported and the run goes on without a grid. With one, the rooftop and
-   parcel PV stages connect every scenario to it
-   ([grid_connection.md](grid_connection.md)).
+   parcel PV stages precompute every scenario's connection to it
+   ([grid_connection.md](grid_connection.md)), without letting it change
+   any value.
 5. **Terrain** (`build_terrain`), then the **sky view factors**: `svf.tif`
    on the DSM, and `svf_no_vegetation.tif` on the DSM without vegetation
    when the terrain has one.
@@ -133,7 +134,7 @@ A terrain without a separate surface without vegetation (a bare DEM in both
 | `roof_pv_options`, `parcel_pv_options` | `{}` | Passed to the planners over the pipeline's defaults |
 | `grid`, `grid_sources`, `grid_buffer_m`, `grid_data_dir` | True, None, 15000, `{wd}/grid_capacity` | Grid data around the area ([grid_data.md](grid_data.md)); the capacity sources (None: the region's defaults) and their download cache |
 | `crop_assignment`, `declared_crops` | `"declared"`, True | The crop the agrivoltaic scenarios keep - the declared one, or every crop of the catalogue - and whether to read the CAP declarations (FEGA's declared crops in Spain; the land use stands in without them) ([crop_light.md](crop_light.md) §3) |
-| `grid_assignment`, `grid_capacity_mode`, `grid_sizing` | `"least_cost"`, `"sequential"`, `"best"` | How roofs and parcels pick their connection point; whether the parcels' best claim capacity in turn, each see all of it, or ignore it (`"unconstrained"`: the demand per node); and whether a plant above a level's limit connects at full power, caps its export at the level below, or the better of the two ([grid_connection.md](grid_connection.md)) |
+| `grid_assignment`, `grid_capacity_mode` | `"least_cost"`, `"sequential"` | How each roof and parcel scenario's connection is precomputed - information, never part of its value: the method that picks the connection point; whether the parcels' best claim capacity in turn, each see all of it, or ignore it (`"unconstrained"`: the demand per node) ([grid_connection.md](grid_connection.md)) |
 | `roof_obstacles` | `ObstacleConfig()` | Roof obstacles, setbacks and usable area ([roof_obstacles.md](roof_obstacles.md)); None skips them and the PV planner uses its own setback |
 | `recalculate_digital_models` | False | Rebuild DSMs, DEM, SVF, crop rows and roofs |
 | `recalculate_solar_exposure` | False | Rebuild the irradiation rasters from the existing hillshades |

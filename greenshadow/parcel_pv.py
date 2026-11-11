@@ -70,13 +70,14 @@ one GeoPackage layer per scenario so they can be compared side by side, plus
 Grid connection
 ---------------
 Given the grid around the parcels (``grid_data.GridData``), every scenario
-is connected on its own (``grid_connection.GridConnector``): its level by AC
-power, its connection point, the cost of getting there, the line's loss and
-the share of the plant the node's published capacity takes. A plant cut to
-that share is the scenario built on that share of the layout, the rest of
-the parcel left as it is. Then, in the sequential mode, each parcel's best
-claims its node's capacity in order of merit and is valued again with what
-it gets (``seq_*`` columns): how much really fits.
+gets its connection precomputed (``grid_connection.connection_columns``):
+its level by AC power, its connection point, what getting there costs, the
+line's loss, the node's published room - at full power and capped at the
+level below. It is information for whoever assesses a selection of sites
+(a web viewer where someone picks their fields): it changes neither the
+scenario's value nor the parcel's best. In the sequential mode each
+parcel's best also claims its node's capacity in order of merit (``seq_*``
+columns): how much really fits.
 
 Agronomy and economics
 ----------------------
@@ -119,8 +120,8 @@ try:
     from .site_factors import LOSS_TERMS, LossModel, resolve_energy_factors, weighted_chain
     from .pv_catalogue import (default_module_efficiency, estimate_capex, estimate_opex,
                                inverter_replacement, load_catalogue)
-    from .grid_connection import (CAPACITY_MODES, CONNECTION_COLUMNS, GRID_SIZINGS,
-                                  GridConnector, allocate_sequential, connection_demand)
+    from .grid_connection import (CAPACITY_MODES, CONNECTION_COLUMNS, GridConnector,
+                                  allocate_sequential, connection_columns, connection_demand)
     from . import crop_light
 except ImportError:  # running from a checkout without the package installed
     from greenshadow.dimensionate import (
@@ -138,8 +139,8 @@ except ImportError:  # running from a checkout without the package installed
     from greenshadow.site_factors import LOSS_TERMS, LossModel, resolve_energy_factors, weighted_chain
     from greenshadow.pv_catalogue import (default_module_efficiency, estimate_capex,
                                           estimate_opex, inverter_replacement, load_catalogue)
-    from greenshadow.grid_connection import (CAPACITY_MODES, CONNECTION_COLUMNS, GRID_SIZINGS,
-                                             GridConnector, allocate_sequential,
+    from greenshadow.grid_connection import (CAPACITY_MODES, CONNECTION_COLUMNS, GridConnector,
+                                             allocate_sequential, connection_columns,
                                              connection_demand)
     from greenshadow import crop_light
 
@@ -2347,8 +2348,7 @@ def _costs(system, record, catalogue, economics, case):
     items = system.cost_items(catalogue)
     peak_kwp = record["peak_kwp"]
     area_ha = record["buildable_area_m2"] / 10_000.0
-    suffix = "" if case == "central" else f"_{case}"
-    grid_eur = economics.fixed_project_cost_eur + record.get(f"connection_eur{suffix}", 0.0)
+    grid_eur = economics.fixed_project_cost_eur
     capex = estimate_capex(
         catalogue, peak_kwp=peak_kwp, p_ac_kw=record["p_ac_kw"],
         module=items["module"], structure=items["structure"], bos="bos_ground",
@@ -2363,52 +2363,6 @@ def _costs(system, record, catalogue, economics, case):
     year, cost = inverter_replacement(catalogue, capex["capex_inverter_eur"], case)
     columns = {**capex, **opex, "inverter_replacement_eur": cost}
     return capex["capex_eur"], opex["opex_eur_year"], {year: cost}, columns
-
-
-#: What a scenario the grid cannot take is left without.
-_UNCONNECTED = ("capex_eur", "opex_eur_year", "electricity_revenue_eur_year",
-                "agri_margin_eur_year", "agri_share", "specific_yield_kwh_kwp", "npv_eur",
-                "irr", "roi", "payback_years", "lcoe_eur_mwh")
-
-
-def _connect(record, connection):
-    """
-    Put ``connection`` (``GridConnector.connect``) on ``record``: the plant
-    is cut to the share of it the node takes - power, energy, fenced and
-    monitored area - and the connection line's loss replaces the catalogue's
-    constant line loss. Under an export cap the inverters are the cap's and
-    the energy above it is lost; a plant capped below medium voltage has no
-    transformer. Returns the share.
-    """
-    record.update({key: value for key, value in connection.items()
-                   if not key.startswith("_")})
-    share = float(connection["connected_share"])
-    record["layout_peak_kwp"] = record["peak_kwp"]
-    record["layout_energy_mwh"] = record["energy_mwh"]
-    for key in ("peak_kwp", "p_ac_kw", "energy_mwh", "buildable_area_m2", "fence_m"):
-        if key in record:
-            record[key] = record[key] * share
-    if connection.get("grid_sizing") == "export_cap":
-        record["p_ac_kw"] = connection["export_cap_kw"] * share
-        record["energy_mwh"] *= connection["export_kept"]
-    record["connected_kw"] = record["p_ac_kw"]
-    transformer = record.get("loss_transformer", np.nan)
-    if connection["grid_level"] != "MV" and np.isfinite(transformer) and transformer > 0:
-        record["energy_mwh"] /= 1.0 - transformer
-        if "pr_equivalent" in record:
-            record["pr_equivalent"] /= 1.0 - transformer
-        record["loss_transformer"] = 0.0
-    constant = record.get("loss_mv_line", np.nan)
-    line = connection["loss_grid_line"]
-    if np.isfinite(constant) and np.isfinite(line):
-        # The loss chain is on: the line worked out from its length
-        # replaces the constant one (zero below medium voltage).
-        factor = (1.0 - line) / (1.0 - constant)
-        record["energy_mwh"] *= factor
-        record["loss_mv_line"] = line if connection["grid_level"] == "MV" else 0.0
-        if "pr_equivalent" in record:
-            record["pr_equivalent"] *= factor
-    return share
 
 
 def _agri_legacy(record, crop, parcel_area_m2, baseline_margin, share):
@@ -2449,7 +2403,7 @@ def _agri_traced(record, crop, parcel_area_m2, baseline_margin):
     base_ha = baseline_margin / (parcel_area_m2 / 10_000.0) if parcel_area_m2 > 0 else 0.0
     if crop is None:
         production = production_low = open_m2 / parcel_area_m2
-        agri_margin = base_ha * open_m2 / 10_000.0
+        agri_margin = agri_margin_low = base_ha * open_m2 / 10_000.0
     else:
         cropped = built * record["crop_area_frac"]
         crop_ha = (crop.gross_margin_eur_ha if record.get("crop_source") == "catalogue"
@@ -2458,13 +2412,15 @@ def _agri_traced(record, crop, parcel_area_m2, baseline_margin):
         production_low = (open_m2 + cropped * record["relative_crop_yield_low"]) / parcel_area_m2
         agri_margin = (base_ha * open_m2
                        + crop_ha * cropped * record["relative_crop_yield"]) / 10_000.0
+        agri_margin_low = (base_ha * open_m2
+                           + crop_ha * cropped * record["relative_crop_yield_low"]) / 10_000.0
+    record["agri_margin_low_eur_year"] = agri_margin_low
     record["relative_agri_production"] = production
     record["relative_agri_production_low"] = production_low
     return agri_margin, production
 
 
-def _value(record, *, parcel_area_m2, baseline_margin, economics, catalogue=None,
-           connection=None):
+def _value(record, *, parcel_area_m2, baseline_margin, economics, catalogue=None):
     """
     Price one scenario: what it costs, earns and leaves of the farm.
 
@@ -2473,29 +2429,19 @@ def _value(record, *, parcel_area_m2, baseline_margin, economics, catalogue=None
     high ones the ``_low`` / ``_high`` ends of its capex, NPV and LCOE;
     without, at the system's flat ``capex_eur_wp`` and ``opex_eur_kwp_year``.
 
-    With a grid ``connection`` the connection is costed and the plant cut
-    to the share of it the node takes (``_connect``); the share not built
-    leaves the parcel as it is. A scenario the grid takes none of is not
-    valued (``grid_connectable`` False, NaN economics), so it is never
-    ranked.
+    The grid connection is not part of it: it is precomputed beside it
+    (``grid_connection.connection_columns``) for whoever assesses a
+    selection of sites, and the grid item is only
+    ``economics.fixed_project_cost_eur``.
     """
     system, crop = record.pop("_system"), record.pop("_crop")
-
     share = 1.0
-    if connection is not None:
-        share = _connect(record, connection)
-        record["grid_connectable"] = share > 0.0
-        if not share > 0.0:
-            record.update(dict.fromkeys(_UNCONNECTED, np.nan))
-            record["baseline_margin_eur_year"] = baseline_margin
-            return record
 
     peak_kwp = record["peak_kwp"]
     if catalogue is not None and system.structure_cost_key is None:
         catalogue = None  # a system of the caller's own, without catalogue keys
     if catalogue is None:
-        capex = (peak_kwp * 1000.0 * system.capex_eur_wp + economics.fixed_project_cost_eur
-                 + record.get("connection_eur", 0.0))
+        capex = peak_kwp * 1000.0 * system.capex_eur_wp + economics.fixed_project_cost_eur
         opex = peak_kwp * system.opex_eur_kwp_year
         one_off, columns = {}, {}
     else:
@@ -2554,15 +2500,14 @@ def _value(record, *, parcel_area_m2, baseline_margin, economics, catalogue=None
 
 #: Connection columns carried into ``parcels_gdf`` as ``best_<column>``.
 _BEST_GRID_COLUMNS = ("grid_level", "connection_node_id", "connection_distance_m",
+                      "connection_eur", "connection_eur_per_kwp", "node_available_mw",
                       "connected_share", "grid_capacity_exceeded", "grid_capacity_unknown",
-                      "capex_grid_eur", "layout_peak_kwp", "grid_sizing", "export_kept",
-                      "grid_requested_kw", "connected_kw")
+                      "grid_requested_kw", "connected_kw", "export_cap_kw", "export_kept",
+                      "cap_grid_level", "cap_connection_eur", "cap_connection_node_id")
 
-#: Columns of a parcel's best valued again in the sequential mode, as ``seq_<column>``.
-_SEQUENTIAL_COLUMNS = ("grid_level", "connection_node_id", "connection_distance_m",
-                       "connected_share", "grid_capacity_exceeded", "peak_kwp", "energy_mwh",
-                       "capex_grid_eur", "npv_eur", "lcoe_eur_mwh", "grid_sizing",
-                       "grid_requested_kw", "connected_kw")
+#: Connection columns of a parcel's best in the sequential mode, as ``seq_<column>``.
+_SEQUENTIAL_COLUMNS = ("connection_node_id", "connection_distance_m", "connected_share",
+                       "connected_kw", "grid_capacity_exceeded", "grid_requested_kw")
 
 
 def _i2r_ratio(factors):
@@ -2578,38 +2523,6 @@ def _score_column(criterion):
             "npv": "npv_eur"}.get(criterion, criterion)
 
 
-def _sizing_score(record, criterion):
-    """What decides between two sizings of one scenario: higher is better, NaN worst."""
-    column = "energy_mwh" if criterion in ("energy", "ler") else _score_column(criterion)
-    value = float(record.get(column, np.nan))
-    if not np.isfinite(value):
-        return -np.inf
-    return value if CRITERIA[criterion] else -value
-
-
-def _value_sized(record, connector, geometry, *, key, sizing, criterion, **value_options):
-    """
-    Connect and value one scenario in the grid ``sizing`` asked for - with
-    ``"best"``, at full power and capped at the level below, keeping the
-    better. Returns ``(record, connection)``.
-    """
-    p_ac = record["p_ac_kw"]
-    options = []
-    if sizing in ("best", "max_production") or connector.export_cap_kw(p_ac) is None:
-        options.append(connector.connect(geometry, p_ac, site="parcel", key=key))
-    if sizing in ("best", "export_cap") and connector.export_cap_kw(p_ac) is not None:
-        options.append(connector.connect(geometry, p_ac, site="parcel", key=key,
-                                         export_cap=True))
-    results = [_value(dict(record), connection=option, **value_options) for option in options]
-    chosen = int(np.argmax([_sizing_score(r, criterion) for r in results]))
-    out = results[chosen]
-    if len(results) > 1:
-        column = "energy_mwh" if criterion in ("energy", "ler") else _score_column(criterion)
-        for result, option in zip(results, options):
-            out[f"{column}_{option['grid_sizing']}"] = result.get(column, np.nan)
-    return out, options[chosen]
-
-
 def _connection_record(row, parcel_id_column, mode, line):
     record = {parcel_id_column: row[parcel_id_column], "scenario": row["scenario"],
               "capacity_mode": mode}
@@ -2620,13 +2533,13 @@ def _connection_record(row, parcel_id_column, mode, line):
     return record
 
 
-def _claim_sequentially(claims, best_rows, connector, *, criterion, economics, catalogue,
-                        parcel_id_column, crs):
+def _claim_sequentially(claims, best_rows, connector, *, criterion, parcel_id_column, crs):
     """
     The sequential mode: each parcel's best, in order of ``criterion``,
     takes its connection off what its node has left
-    (``grid_connection.allocate_sequential``) and is valued again with it;
-    the result goes into ``best_rows`` as ``seq_<column>``. Returns the
+    (``grid_connection.allocate_sequential``). Precomputed information - the
+    node each would get and how much of it fits - written into
+    ``best_rows`` as ``seq_<column>``; nothing is valued again. Returns the
     connection lines.
     """
     order = gpd.GeoDataFrame(claims, geometry="geometry", crs=crs)
@@ -2635,18 +2548,16 @@ def _claim_sequentially(claims, best_rows, connector, *, criterion, economics, c
                                        scores if CRITERIA[criterion] else -scores, -np.inf))
     order = order.sort_values("_key", ascending=False, kind="stable")
     connections, _ = allocate_sequential(order, connector, site="parcel",
-                                         key_column=parcel_id_column,
-                                         export_cap_column="_export_cap")
+                                         key_column=parcel_id_column)
     lines = []
     for index, claim in order.iterrows():
         connection = connections.loc[index].to_dict()
-        record = _value(dict(claim["_raw"]), parcel_area_m2=claim["_area"],
-                        baseline_margin=claim["_baseline"], economics=economics,
-                        catalogue=catalogue, connection=connection)
-        best_rows[claim["_row"]].update({f"seq_{column}": record.get(column)
+        connection["connected_kw"] = connection.get("_connected_kw")
+        best_rows[claim["_row"]].update({f"seq_{column}": connection.get(column)
                                          for column in _SEQUENTIAL_COLUMNS})
         if isinstance(connection["_geometry"], LineString):
-            record[parcel_id_column] = claim[parcel_id_column]
+            record = {parcel_id_column: claim[parcel_id_column], "scenario": claim["_scenario"],
+                      **{c: connection.get(c) for c in CONNECTION_COLUMNS}}
             lines.append(_connection_record(record, parcel_id_column, "sequential",
                                             connection["_geometry"]))
     return lines
@@ -2675,7 +2586,7 @@ def _agronomic_flags(table, parcel_area_m2, *, frameworks, rules, land_loss_fram
     South-facing fixed field at the standard efficiency) and ``fv_ratio``,
     ``compliant_<framework>``, ``agri_loss_limit_ok`` (pessimistic ``R`` at
     least 0.60), ``cap_eligible`` (the same, for now), ``feasible`` (that,
-    the land-loss limit of ``land_loss_framework`` and the grid) and
+    agrivoltaic, and within the land-loss limit of ``land_loss_framework``) and
     ``pareto`` (not beaten on energy, pessimistic ``R`` and NPV at once).
     """
     built = table["buildable_area_m2"].astype(float)
@@ -2702,9 +2613,7 @@ def _agronomic_flags(table, parcel_area_m2, *, frameworks, rules, land_loss_fram
     limits = np.array([_land_loss_limit(land_loss_framework, rules, c)
                        for c in table["clearance_m"].astype(float)])
     land_ok = table["land_loss_parcel_frac"].astype(float).to_numpy() <= limits
-    grid_ok = (table["grid_connectable"].astype("boolean").fillna(True).to_numpy(dtype=bool)
-               if "grid_connectable" in table else True)
-    table["feasible"] = table["agri_loss_limit_ok"].to_numpy() & land_ok & grid_ok \
+    table["feasible"] = table["agri_loss_limit_ok"].to_numpy() & land_ok \
         & (table["kind"] == "agrivoltaic").to_numpy()
     table["pareto"] = crop_light.pareto_front(table)
 
@@ -2761,6 +2670,79 @@ def crop_system_matrix(scenarios, crop_catalogue, systems, module, config):
     return pd.DataFrame(rows)
 
 
+def monte_carlo_draws(n, economics, *, price_range_eur_mwh=None, seed=0):
+    """
+    ``n`` joint draws of what a scenario's value is uncertain about (plan
+    §7.6), common to every scenario and parcel, as one market would be:
+
+    * ``cost``: a quantile of every cost range at once, uniform from all
+      low (0) through all central (0.5) to all high (1);
+    * ``price``: the electricity price, triangular over
+      ``price_range_eur_mwh`` (low, mode, high; by default 0.75, 1 and 1.35
+      times ``economics.electricity_price_eur_mwh``);
+    * ``response``: how far the crop's response goes from its central
+      towards its pessimistic variant, triangular with the mode at central.
+    """
+    rng = np.random.default_rng(seed)
+    price = economics.electricity_price_eur_mwh
+    low, mode, high = price_range_eur_mwh or (0.75 * price, price, 1.35 * price)
+    return {"cost": rng.uniform(0.0, 1.0, n),
+            "price": rng.triangular(low, mode, high, n) if high > low else np.full(n, mode),
+            "response": rng.triangular(0.0, 0.0, 1.0, n)}
+
+
+def _annuities(economics):
+    """``(A, A_energy)``: the discounted sum of a constant yearly euro, and of
+    a yearly MWh sold at a price of 1 that degrades and escalates."""
+    years = np.arange(1, economics.lifetime_years + 1)
+    discount = (1.0 + economics.discount_rate) ** -years
+    sold = ((1.0 - economics.degradation_per_year) ** (years - 1)
+            * (1.0 + economics.price_escalation) ** (years - 1))
+    return float(discount.sum()), float((sold * discount).sum())
+
+
+def win_rates(table, draws, economics):
+    """
+    ``(win_rate, win_rate_compliant)``: in what share of the Monte Carlo
+    ``draws`` (``monte_carlo_draws``) each scenario of one parcel has the
+    highest NPV - among all of them, and among the feasible ones.
+
+    NPV is linear in each draw: the cost quantile interpolates between the
+    scenario's NPV at all-high, central and all-low costs
+    (``npv_eur_low`` / ``npv_eur`` / ``npv_eur_high``); the price moves its
+    revenue over the discounted energy; the response moves its farm margin
+    from ``agri_margin_eur_year`` towards ``agri_margin_low_eur_year``.
+    """
+    annuity, energy_annuity = _annuities(economics)
+    npv = table["npv_eur"].to_numpy(dtype=float)
+    dear = table["npv_eur_low"].to_numpy(dtype=float) if "npv_eur_low" in table else npv
+    cheap = table["npv_eur_high"].to_numpy(dtype=float) if "npv_eur_high" in table else npv
+    u = draws["cost"][None, :]
+    by_cost = np.where(u < 0.5, cheap[:, None] + (npv - cheap)[:, None] * (u / 0.5),
+                       npv[:, None] + (dear - npv)[:, None] * ((u - 0.5) / 0.5))
+    energy = table["energy_mwh"].to_numpy(dtype=float)
+    price = (draws["price"] - economics.electricity_price_eur_mwh)[None, :]
+    value = by_cost + price * energy[:, None] * energy_annuity
+    if "agri_margin_low_eur_year" in table:
+        loss = (table["agri_margin_low_eur_year"].to_numpy(dtype=float)
+                - table["agri_margin_eur_year"].to_numpy(dtype=float))
+        value = value + np.nan_to_num(loss)[:, None] * annuity * draws["response"][None, :]
+    value = np.where(np.isfinite(value), value, -np.inf)
+
+    def rates(mask):
+        out = np.full(len(table), np.nan)
+        rows = np.flatnonzero(mask & np.isfinite(npv))
+        if not len(rows):
+            return out
+        winners = rows[np.argmax(value[rows], axis=0)]
+        out[rows] = np.bincount(winners, minlength=len(table))[rows] / value.shape[1]
+        return out
+
+    feasible = (table["feasible"].to_numpy(dtype=bool) if "feasible" in table
+                else np.zeros(len(table), dtype=bool))
+    return rates(np.ones(len(table), dtype=bool)), rates(feasible)
+
+
 def _rank(table, criterion):
     """
     Index of the best row of ``table`` by ``criterion``, or None.
@@ -2798,13 +2780,15 @@ def plan_parcel_pv_scenarios(
     crop_catalogue=None,
     frameworks=crop_light.FRAMEWORKS,
     land_loss_framework="cat_2024",
+    monte_carlo=200,
+    price_range_eur_mwh=None,
+    monte_carlo_seed=0,
     economics=None,
     cost_model="catalogue",
     catalogue=None,
     grid=None,
     grid_assignment="least_cost",
     grid_capacity_mode="sequential",
-    grid_sizing="best",
     grid_options=None,
     baseline_margin_eur_ha=None,
     criterion="npv",
@@ -2908,9 +2892,17 @@ def plan_parcel_pv_scenarios(
         (``crop_light.compliance_flags``: ``compliant_<name>``), and the one
         whose land-loss limit decides feasibility. A scenario is
         **feasible** when its pessimistic ``R`` is at least 0.60
-        (``agri_loss_limit_ok``, the 40 % rule), its land loss within that
-        framework's limit and the grid takes it; ``best_compliant`` is the
-        best feasible one.
+        (``agri_loss_limit_ok``, the 40 % rule) and its land loss within that
+        framework's limit; ``best_compliant`` is the best feasible one. The
+        grid does not decide it.
+    monte_carlo, price_range_eur_mwh, monte_carlo_seed
+        With the traced agronomy, ``monte_carlo`` joint draws of costs,
+        electricity price and crop response (``monte_carlo_draws``; the
+        price triangular over ``price_range_eur_mwh``, by default 0.75, 1 and
+        1.35 times the economics' price) give each scenario its
+        ``win_rate``: the share of draws in which it has the parcel's highest
+        NPV - and ``win_rate_compliant`` among the feasible ones (plan §7.6).
+        0 skips it.
     economics : Economics, optional
         Prices, discount rate and life. ``Economics()`` when omitted.
     cost_model : {"catalogue", "flat"}, default="catalogue"
@@ -2924,35 +2916,27 @@ def plan_parcel_pv_scenarios(
         ``_high``). ``"flat"`` uses each system's ``capex_eur_wp`` and
         ``opex_eur_kwp_year``, as before the catalogue.
     grid : GridData or GridConnector, optional
-        The grid around the parcels (``grid_data.GridData``). Each scenario
-        is then connected by ``grid_assignment`` (``grid_connection.METHODS``,
-        ``GridConnector`` options in ``grid_options``): ``grid_level``,
-        ``connection_node_id``, ``connection_distance_m``, the connection's
-        cost in the grid item, the line loss, and ``connected_share``, the
-        part of the plant the node's published capacity takes. ``peak_kwp``
-        and ``energy_mwh`` are then what is connected, ``layout_peak_kwp``
-        and ``layout_energy_mwh`` what the layout holds. Without it, the
-        grid item is ``economics.fixed_project_cost_eur``, as before.
+        The grid around the parcels (``grid_data.GridData``). Every scenario
+        gets its connection precomputed by ``grid_assignment``
+        (``grid_connection.METHODS``, ``GridConnector`` options in
+        ``grid_options``; ``grid_connection.connection_columns``): level,
+        node, distance, the connection's cost in its three variants, line
+        loss, the node's published room, ``connected_share`` and the
+        capacity flags at full power, and, above low voltage, the
+        export-capped variant (``export_cap_kw``, ``export_kept``,
+        ``cap_*``). It is information for whoever assesses a selection of
+        parcels: it changes neither the scenario's value nor the parcel's
+        best.
     grid_capacity_mode : {"sequential", "independent", "unconstrained"}, default="sequential"
-        ``"independent"``: every scenario sees each node's whole published
-        capacity, as a capacity map does. ``"sequential"`` adds, for each
-        parcel's best, the connection it gets when the parcels claim
-        capacity one after another in order of ``criterion``, and its value
-        then (``seq_*`` columns of ``parcels_gdf``). ``"unconstrained"``:
-        capacity limits nothing - the grid as the parcels would need it.
-        Each node's demand against its published room goes to
-        ``parcels_gdf.attrs["connection_demand"]`` and the
-        ``connection_demand`` layer (from the sequential claims in that
-        mode).
-    grid_sizing : {"best", "max_production", "export_cap"}, default="best"
-        A plant above low voltage connects at full power
-        (``"max_production"``), or keeps its modules and caps its inverters
-        and export at the level below's limit, connecting there and losing
-        the energy above it (``"export_cap"``, 100 kW for a medium-voltage
-        plant). ``"best"`` values both and keeps the better by
-        ``criterion`` (by energy for ``"energy"`` and ``"ler"``), with the
-        other's figure in ``<column>_max_production`` /
-        ``<column>_export_cap``.
+        ``"independent"``: each scenario's connection sees its node's whole
+        published capacity, as a capacity map does. ``"sequential"`` adds,
+        for each parcel's best, the node it would get when the parcels
+        claim capacity one after another in order of ``criterion``, and how
+        much of it fits (``seq_*`` columns of ``parcels_gdf``).
+        ``"unconstrained"``: capacity limits no connection - the grid as the
+        parcels would need it. Each node's demand against its published room
+        goes to ``parcels_gdf.attrs["connection_demand"]`` and the
+        ``connection_demand`` layer.
     baseline_margin_eur_ha : dict, optional
         Margin per hectare each ``uso_sigpac`` earns today, defaulting to
         ``SIGPAC_USE_MARGIN_EUR_HA``. Every scenario is valued as the change
@@ -3049,8 +3033,6 @@ def plan_parcel_pv_scenarios(
                else baseline_margin_eur_ha)
     if grid_capacity_mode not in CAPACITY_MODES:
         raise ValueError(f"grid_capacity_mode must be one of {CAPACITY_MODES}")
-    if grid_sizing not in GRID_SIZINGS:
-        raise ValueError(f"grid_sizing must be one of {GRID_SIZINGS}")
 
     if isinstance(parcels, str):
         parcels = gpd.read_file(parcels)
@@ -3077,6 +3059,9 @@ def plan_parcel_pv_scenarios(
         crops = tuple(crop_catalogue_.crops.values()) if crops is None else crops
     scenarios = _scenarios(systems, crops)
     declared_scenarios = {}
+    draws = (monte_carlo_draws(monte_carlo, economics, price_range_eur_mwh=price_range_eur_mwh,
+                               seed=monte_carlo_seed)
+             if agronomy == "traced" and monte_carlo else None)
 
     if isinstance(crop_rows, str):
         crop_rows = gpd.read_file(crop_rows, layer="crop_rows")
@@ -3240,24 +3225,22 @@ def plan_parcel_pv_scenarios(
                 margin_ha = declared.gross_margin_eur_ha
             baseline = (margin_ha or 0.0) * area / 10_000.0
 
-            connections = [None] * len(records)
-            if connector is None:
-                table = pd.DataFrame([
-                    _value(record, parcel_area_m2=area,
-                           baseline_margin=baseline, economics=economics,
-                           catalogue=catalogue)
-                    for record in records
-                ])
-            else:
-                raw = [dict(record) for record in records]
-                valued = []
-                for i, record in enumerate(records):
-                    out, connections[i] = _value_sized(
-                        record, connector, geometry, key=parcel[parcel_id_column],
-                        sizing=grid_sizing, criterion=criterion, parcel_area_m2=area,
-                        baseline_margin=baseline, economics=economics, catalogue=catalogue)
-                    valued.append(out)
-                table = pd.DataFrame(valued)
+            table = pd.DataFrame([
+                _value(record, parcel_area_m2=area,
+                       baseline_margin=baseline, economics=economics,
+                       catalogue=catalogue)
+                for record in records
+            ])
+            connections = [None] * len(table)
+            if connector is not None:
+                # Precomputed beside the scenarios, never part of their value.
+                columns = []
+                for i in table.index:
+                    values, connections[i] = connection_columns(
+                        connector, geometry, table.at[i, "p_ac_kw"], table.at[i, "peak_kwp"],
+                        site="parcel", key=parcel[parcel_id_column])
+                    columns.append(values)
+                table = pd.concat([table, pd.DataFrame(columns, index=table.index)], axis=1)
 
             fields = table[table.kind == "pv_field"]
             reference = fields.energy_mwh.max() if len(fields) else table.energy_mwh.max()
@@ -3275,6 +3258,9 @@ def plan_parcel_pv_scenarios(
                                  rules=crop_catalogue_.frameworks,
                                  land_loss_framework=land_loss_framework,
                                  module_efficiency=module_efficiency)
+                if draws is not None:
+                    table["win_rate"], table["win_rate_compliant"] = win_rates(
+                        table, draws, economics)
 
             best = _rank(table, criterion)
             summary = {parcel_id_column: parcel[parcel_id_column],
@@ -3305,11 +3291,11 @@ def plan_parcel_pv_scenarios(
                     if line is not None:
                         line_records.append(_connection_record(
                             table.loc[best], parcel_id_column, "independent", line))
-                    claims.append({"_row": len(best_rows), "_score": table.at[best, _score_column(criterion)],
-                                   "_raw": raw[best], "_area": area, "_baseline": baseline,
+                    claims.append({"_row": len(best_rows),
+                                   "_score": table.at[best, _score_column(criterion)],
+                                   "_scenario": table.at[best, "scenario"],
                                    parcel_id_column: parcel[parcel_id_column],
-                                   "p_ac_kw": raw[best]["p_ac_kw"], "geometry": geometry,
-                                   "_export_cap": connections[best]["grid_sizing"] == "export_cap"})
+                                   "p_ac_kw": table.at[best, "p_ac_kw"], "geometry": geometry})
 
             for kind in ("pv_field", "agrivoltaic", "existing_rows"):
                 subset = (table[table.direction == "rows"] if kind == "existing_rows"
@@ -3343,8 +3329,11 @@ def plan_parcel_pv_scenarios(
                             - table.at[index, "npv_eur"])
                 if best is not None:
                     for column in ("relative_agri_production_low", "agri_loss_limit_ok",
-                                   "feasible"):
-                        summary[f"best_{column}"] = table.at[best, column]
+                                   "feasible", "win_rate"):
+                        if column in table:
+                            summary[f"best_{column}"] = table.at[best, column]
+                if index is not None and "win_rate_compliant" in table:
+                    summary["best_compliant_win_rate"] = table.at[index, "win_rate_compliant"]
 
             best_rows.append(summary)
             all_records.append(table)
@@ -3389,8 +3378,8 @@ def plan_parcel_pv_scenarios(
 
         if claims and grid_capacity_mode == "sequential":
             line_records += _claim_sequentially(
-                claims, best_rows, connector, criterion=criterion, economics=economics,
-                catalogue=catalogue, parcel_id_column=parcel_id_column, crs=crs)
+                claims, best_rows, connector, criterion=criterion,
+                parcel_id_column=parcel_id_column, crs=crs)
         demand = None
         if claims:
             prefix = "seq_" if grid_capacity_mode == "sequential" else "best_"

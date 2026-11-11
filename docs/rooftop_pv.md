@@ -150,12 +150,13 @@ There is no self-consumption in this iteration - no load profiles, no
 avoided purchases, no NPV: capacity, cost and LCOE. The LCOE uses the
 discount rate, life and degradation of `parcel_pv.Economics`.
 
-With a grid (`grid=`; the pipeline passes its own) each scenario is
-connected as a building ([grid_connection.md](grid_connection.md)):
+With a grid (`grid=`; the pipeline passes its own) each scenario's
+connection is precomputed as a building ([grid_connection.md](grid_connection.md)):
 through the building's supply up to 15 kW AC, then a low-voltage run to the
-network, and above 100 kW a step-up substation and a buried 25 kV line. The
-connection is costed in `capex_grid_eur`, its line loss taken off the
-energy, and the connection columns added.
+network, and above 100 kW a step-up substation and a buried 25 kV line -
+and, beside it, the export capped at 100 kW (`cap_*`). The columns are
+information for whoever assesses a selection of buildings; the costs and
+the LCOE stay the plant's.
 
 ## 6. Limitations
 

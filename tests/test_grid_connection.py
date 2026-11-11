@@ -259,33 +259,25 @@ def _record():
             "pr_equivalent": 0.83, "scenario": "pv_fixed_NS_8m"}
 
 
-def test_value_with_a_connection():
+def test_connection_columns_are_information_only():
+    from greenshadow.grid_connection import connection_columns
+
+    connector = GridConnector(_example(), export_curve=lambda c: 0.9)
+    columns, choice = connection_columns(connector, SITE, 2000.0, 2500.0, key="p")
+    assert columns["grid_level"] == "MV" and columns["connection_node_id"] == "far@25"
+    assert columns["connection_eur_per_kwp"] == pytest.approx(choice["connection_eur"] / 2500)
+    assert columns["connected_kw"] == 2000.0
+    # The export-capped variant beside it.
+    assert columns["export_cap_kw"] == 100.0 and columns["export_kept"] == 0.9
+    assert columns["cap_grid_level"] == "LV"
+    assert columns["cap_connection_eur"] < columns["connection_eur"]
+    small, _ = connection_columns(connector, SITE, 80.0, 100.0)
+    assert "cap_grid_level" not in small
+    # The plant's value takes none of it.
     catalogue = load_catalogue()
-    economics = Economics()
     plain = _value(_record(), parcel_area_m2=50_000, baseline_margin=1000.0,
-                   economics=economics, catalogue=catalogue)
-    connector = GridConnector(_example())
-    choice = connector.connect(SITE, 2000.0)
-    connected = _value(_record(), parcel_area_m2=50_000, baseline_margin=1000.0,
-                       economics=economics, catalogue=catalogue, connection=choice)
-    assert connected["capex_grid_eur"] == pytest.approx(choice["connection_eur"])
-    assert connected["capex_eur"] > plain["capex_eur"]
-    # The line's loss replaces the constant one.
-    expected = 4000.0 * (1 - choice["loss_grid_line"]) / (1 - 0.003)
-    assert connected["energy_mwh"] == pytest.approx(expected)
-    assert connected["loss_mv_line"] == pytest.approx(choice["loss_grid_line"])
-
-    # Half the room: half the plant, the other half of the parcel as it is.
-    half = dict(choice, connected_share=0.5)
-    cut = _value(_record(), parcel_area_m2=50_000, baseline_margin=1000.0,
-                 economics=economics, catalogue=catalogue, connection=half)
-    assert cut["peak_kwp"] == pytest.approx(1250) and cut["layout_peak_kwp"] == 2500
-    assert cut["agri_margin_eur_year"] == pytest.approx(500.0)
-
-    none = dict(choice, connected_share=0.0)
-    out = _value(_record(), parcel_area_m2=50_000, baseline_margin=1000.0,
-                 economics=economics, catalogue=catalogue, connection=none)
-    assert not out["grid_connectable"] and np.isnan(out["npv_eur"])
+                   economics=Economics(), catalogue=catalogue)
+    assert plain["capex_grid_eur"] == 0.0 and plain["energy_mwh"] == 4000.0
 
 
 def test_rooftop_connection():
@@ -298,24 +290,15 @@ def test_rooftop_connection():
                             "energy_kwh": [14_000.0, 290_000.0],
                             "loss_mv_line": [0.0, 0.003]})
     plain = value_rooftop_scenarios(modules, summary)
-    out = value_rooftop_scenarios(modules, summary, grid=_example(),
-                                  grid_sizing="max_production")
+    out = value_rooftop_scenarios(modules, summary, grid=_example())
     assert out.grid_level.tolist() == ["LV_internal", "MV"]
-    assert out.capex_grid_eur.iat[0] == 0.0
-    assert out.capex_eur.iat[0] == pytest.approx(plain.capex_eur.iat[0])
     assert out.line_type.iat[1] == "underground"
-    assert out.capex_grid_eur.iat[1] > 100_000
-    assert out.lcoe_eur_mwh.iat[1] > plain.lcoe_eur_mwh.iat[1]
+    assert out.connection_eur.iat[1] > 100_000
+    assert out.cap_grid_level.iat[1] == "LV" and out.export_cap_kw.iat[1] == 100.0
+    # Costs, energy and LCOE are the plant's alone.
+    for column in ("capex_eur", "energy_kwh", "peak_kw", "lcoe_eur_mwh"):
+        assert out[column].tolist() == pytest.approx(plain[column].tolist())
     assert list(out.columns[:6]) == list(summary.columns)
-
-    # Capped at 100 kW the big roof stays at low voltage, and that is cheaper.
-    best = value_rooftop_scenarios(modules, summary, grid=_example())
-    assert best.grid_sizing.tolist() == ["max_production", "export_cap"]
-    assert best.grid_level.iat[1] == "LV" and best.p_ac_kw.iat[1] == 100.0
-    assert best.peak_kw.iat[1] == 200.0
-    assert best.energy_kwh.iat[1] < out.energy_kwh.iat[1]
-    assert best.lcoe_eur_mwh.iat[1] == pytest.approx(best.lcoe_eur_mwh_export_cap.iat[1])
-    assert best.lcoe_eur_mwh_export_cap.iat[1] < best.lcoe_eur_mwh_max_production.iat[1]
 
 
 def test_connection_lines_layer():
@@ -334,19 +317,17 @@ def test_parcels_claim_capacity_in_order_of_merit():
     claims, best_rows = [], []
     for i, npv in enumerate((1e5, 3e5)):
         best_rows.append({"parcel_id": f"p{i}"})
-        claims.append({"_row": i, "_score": npv, "_raw": _record(), "_area": 50_000.0,
-                       "_baseline": 1000.0, "parcel_id": f"p{i}", "p_ac_kw": 2000.0,
-                       "geometry": box(i * 200, 500, i * 200 + 100, 600),
-                       "_export_cap": False})
+        claims.append({"_row": i, "_score": npv, "_scenario": "pv_fixed_NS_8m",
+                       "parcel_id": f"p{i}", "p_ac_kw": 2000.0,
+                       "geometry": box(i * 200, 500, i * 200 + 100, 600)})
     lines = _claim_sequentially(claims, best_rows, connector, criterion="npv",
-                                economics=Economics(), catalogue=load_catalogue(),
                                 parcel_id_column="parcel_id", crs=CRS)
     # The better parcel (p1) claims first and gets all it asks for.
     assert best_rows[1]["seq_connected_share"] == 1.0
     assert best_rows[0]["seq_connected_share"] == pytest.approx(0.5)
     assert best_rows[0]["seq_grid_capacity_exceeded"]
-    connected = sum(row["seq_peak_kwp"] for row in best_rows) / 1.25
-    assert connected == pytest.approx(3000.0)
+    assert sum(row["seq_connected_kw"] for row in best_rows) == pytest.approx(3000.0)
+    assert "seq_npv_eur" not in best_rows[0]          # nothing is valued again
     assert [line["capacity_mode"] for line in lines] == ["sequential"] * 2
 
 
@@ -396,27 +377,3 @@ def test_unconstrained_and_demand():
     row = demand.set_index("node_id").loc["near@25"]
     assert row.n_sites == 2 and row.requested_mw == pytest.approx(5.0)
     assert row.available_mw == 0.0 and row.unmet_mw == pytest.approx(5.0)
-
-
-def test_parcel_sizing_keeps_the_better():
-    from greenshadow.parcel_pv import _value_sized
-
-    connector = GridConnector(_example(), export_curve=lambda c: 0.2)
-    options = dict(parcel_area_m2=50_000, baseline_margin=1000.0, economics=Economics(),
-                   catalogue=load_catalogue())
-    best, chosen = _value_sized(_record(), connector, SITE, key="p", sizing="best",
-                                criterion="npv", **options)
-    assert {"npv_eur_max_production", "npv_eur_export_cap"} <= set(best)
-    assert best["npv_eur"] == max(best["npv_eur_max_production"], best["npv_eur_export_cap"])
-    assert chosen["grid_sizing"] == best["grid_sizing"]
-    capped, _ = _value_sized(_record(), connector, SITE, key="p", sizing="export_cap",
-                             criterion="npv", **options)
-    assert capped["p_ac_kw"] == 100.0 and capped["peak_kwp"] == 2500.0
-    # The capped plant has no transformer: its energy is 0.2 of the layout's,
-    # with the transformer's and MV line's losses given back and the LV line's taken.
-    assert capped["loss_transformer"] == 0.0 and capped["loss_mv_line"] == 0.0
-    assert capped["energy_mwh"] == pytest.approx(
-        4000.0 * 0.2 / (1 - 0.0125) * (1 - capped["loss_grid_line"]) / (1 - 0.003))
-    energy, _ = _value_sized(_record(), connector, SITE, key="p", sizing="best",
-                             criterion="energy", **options)
-    assert energy["grid_sizing"] == "max_production"

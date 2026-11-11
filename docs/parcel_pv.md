@@ -155,7 +155,7 @@ use (`SIGPAC_USE_SHADE_RESPONSE`).
 | `discount_rate` | 0.06 |
 | `lifetime_years` | 30 |
 | `degradation_per_year` | 0.004 (n-type TOPCon; 0.005 before the catalogue) |
-| `fixed_project_cost_eur` | 0 (a lump sum added to `capex_grid_eur`; the connection itself comes from the grid data) |
+| `fixed_project_cost_eur` | 0 (a lump sum in `capex_grid_eur`; the connection itself is precomputed apart, never costed into the plant) |
 
 **Costs** (`cost_model="catalogue"`, the default; `pv_catalogue.estimate_capex`,
 `estimate_opex`). Each scenario's plant is costed item by item from the PV
@@ -189,6 +189,26 @@ therefore pays for the orchard. Results: `npv_eur`, `irr`, `roi`,
 energy always picks the densest field, which is rarely the best investment
 once the displaced crop is counted.
 
+**How robust the winner is** (`monte_carlo`, 200 draws; plan §7.6). Each
+draw takes one value of each uncertainty for every scenario and parcel, as
+one market would (`monte_carlo_draws`):
+- costs: a quantile of every cost range at once;
+- the electricity price: triangular 30–40–54 €/MWh by default
+  (`price_range_eur_mwh`);
+- the crop's response: from central towards pessimistic, mode at central.
+
+NPV is linear in each, so it is moved, not recomputed (`win_rates`):
+- between the scenario's NPV at high, central and low costs;
+- by the price difference times its discounted energy;
+- by the farm margin's move towards its pessimistic value.
+
+`win_rate` is the share of draws in which a scenario has the parcel's
+highest NPV, and `win_rate_compliant` the same among the feasible ones;
+`parcel_pv_best` carries `best_win_rate` and `best_compliant_win_rate`. In
+Alpicat the best wins a median 83 % of the draws (under 30 % on 0.1 % of
+the parcels), and the best that keeps the farm a median 100 % among the
+feasible ones.
+
 ## 6. Outputs
 
 * `scenarios_df` / `parcel_pv_scenarios.csv`: one row per parcel and
@@ -214,11 +234,15 @@ once the displaced crop is counted.
   actually beats leaving the parcel as it is (NPV > 0): a ranking names a
   winner even among losers.
 * With a grid (`grid=`, [grid_connection.md](grid_connection.md)): the
-  connection columns on every scenario (`grid_level`, `connection_node_id`,
-  `connection_distance_m`, `connected_share`, `grid_capacity_exceeded` ...,
-  `layout_peak_kwp`, `layout_energy_mwh`), the best's on `parcel_pv_best`
-  (`best_grid_level` ...) with its sequential connection and value
-  (`seq_*`), and the layer `connection_lines`.
+  precomputed connection of every scenario (`grid_level`,
+  `connection_node_id`, `connection_distance_m`, `connection_eur` and its
+  `_low`/`_high`, `connection_eur_per_kwp`, `node_available_mw`,
+  `connected_share`, `grid_capacity_exceeded` ..., and above low voltage the
+  export-capped variant `export_cap_kw`, `export_kept`, `cap_*`), the
+  best's on `parcel_pv_best` (`best_grid_level` ...) with the node it gets
+  claiming capacity in turn (`seq_*`), and the layer `connection_lines`.
+  They are information for the assessment of a selection of parcels: none
+  changes a scenario's value or the parcel's best.
 * `tables_gdf` / layers `ppv_<scenario>`: one polygon per table - each
   continuous stretch of modules down a row, at its plan width - or per
   dual-axis tracker, plus `ppv_best`, `ppv_best_pv_field`,
@@ -244,9 +268,9 @@ light. Details in
   crop margins, `SIGPAC_USE_MARGIN_EUR_HA`, shade responses - to be
   calibrated against regional data; pass your own catalogue, `systems`,
   `crops`, `economics` and `baseline_margin_eur_ha`.
-* The grid connection ([grid_connection.md](grid_connection.md)) is a
-  straight line times a routing factor, to published capacities that are
-  indicative; without a grid it is not costed.
+* The grid connection ([grid_connection.md](grid_connection.md)) is
+  precomputed, not part of the value: a straight line times a routing
+  factor, to published capacities that are indicative.
 * The electrical BOS is a cost per Wp: cable lengths and sections are not
   laid out per plant.
 * Single-axis trackers are horizontal and North-South only; East-West or
