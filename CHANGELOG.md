@@ -70,6 +70,22 @@ detail.
   `site_loss_factors_{roofs,parcels}.csv`.
 
 ### Added
+- **Electricity prices and capture prices** (`greenshadow.prices`; plan F8):
+  the price stays a fixed, configured one by default
+  (`Economics.electricity_price_eur_mwh`, `--price`). With
+  `Economics(price_mode="capture")` (`--price-mode capture`) each parcel
+  scenario is valued at what its own hourly output captures of a bidding
+  zone's day-ahead prices (`price_eur_mwh`, `capture_price_eur_mwh`). The
+  capture price is worked out per orientation class with the site factors
+  (`compute_site_loss_factors(prices=)`, columns `capture_price_eur_mwh`
+  and `baseload_price_eur_mwh`). The prices come from the ENTSO-E
+  Transparency Platform, with the token in `ENTSOE_API_KEY`
+  (`download_entsoe_prices`, cached in `{wd}/prices`), or from a CSV
+  exported from its website (`read_price_csv`, `--price-csv`). There are
+  zones for Spain, Portugal, Italy North (Friuli-Venezia Giulia) and Greece.
+  15-minute periods are averaged to the hour. A price draw of the win rates
+  now scales each scenario's own price. With the fixed price, results do
+  not change.
 - **The PV and agrivoltaics manual** (phase F7, [docs/manual/](docs/manual/README.md)):
   fourteen chapters and an appendix, from module technologies to worked
   examples. There is a card for each of the 18 systems, with a to-scale

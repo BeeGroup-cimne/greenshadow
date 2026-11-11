@@ -1786,6 +1786,15 @@ def table_economics(ctx):
     return _md_table(("Parameter", "Default"), rows)
 
 
+@table("price_zones")
+def table_price_zones(ctx):
+    from greenshadow.prices import BIDDING_ZONES
+    pilots = {"ES": "Catalonia (Alpicat)", "PT": "Alto Alentejo", "IT_NORD": "Friuli-Venezia Giulia",
+              "GR": "Crete (through the mainland zone)"}
+    rows = [(f"`{zone}`", f"`{eic}`", pilots.get(zone, "")) for zone, eic in BIDDING_ZONES.items()]
+    return _md_table(("Zone", "EIC code", "Pilot"), rows)
+
+
 @table("cashflow_example")
 def table_cashflow(ctx):
     result, economics, capex, opex, (year, cost) = _cashflow_example(ctx)

@@ -75,7 +75,10 @@ market would:
 - a crop response, from central towards pessimistic.
 
 NPV is linear in each, so it is moved, not recomputed
-([`parcel_pv.win_rates`](../../greenshadow/parcel_pv.py)). `win_rate` is the
+([`parcel_pv.win_rates`](../../greenshadow/parcel_pv.py)). A price draw
+scales every scenario's own price by the draw over the fixed price, so
+under capture prices the market moves but each profile keeps its value
+relative to the others. `win_rate` is the
 share of draws in which a scenario has the parcel's highest NPV.
 `win_rate_compliant` is the same among the feasible scenarios.
 

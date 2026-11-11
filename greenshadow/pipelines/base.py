@@ -22,6 +22,7 @@ hook                        returns
 ``svf_options(...)``        extra arguments for ``calculate_sky_view_factor``
 ``load_weather(aoi)``       hourly weather; ERA5-Land by default, which is global
 ``load_grid(aoi)``          the grid around the AOI (``grid_data.GridData``), or None
+``load_prices()``           hourly day-ahead prices of the region's bidding zone
 ==========================  ====================================================
 
 A pipeline built on a bare DEM (no LiDAR) fills only ``dsm`` and ``dem`` - the
@@ -173,6 +174,18 @@ class PipelineConfig:
     grid_assignment: str = "least_cost"
     grid_capacity_mode: str = "sequential"
 
+    # Electricity prices (greenshadow.prices). By default every scenario sells
+    # at economics.electricity_price_eur_mwh. With economics.price_mode=
+    # "capture" each parcel scenario is valued at what its own hourly output
+    # captures of the day-ahead prices of the analysed year: read from
+    # price_csv (an export of the ENTSO-E platform's day-ahead prices, or
+    # several) or downloaded for price_zone (a key of prices.BIDDING_ZONES;
+    # None takes the region's) with the token in ENTSOE_API_KEY, and kept in
+    # price_data_dir.
+    price_zone: Optional[str] = None
+    price_csv: Optional[Any] = None
+    price_data_dir: Optional[str] = None        # default: {wd}/prices
+
     # Caching: every product on disk is reused unless one of these says not to.
     recalculate_digital_models: bool = False
     # Rebuild the irradiation rasters from the existing hillshades. The
@@ -192,6 +205,8 @@ class PipelineConfig:
             self.weather_data_dir = os.path.join(self.wd, "weather")
         if self.grid_data_dir is None:
             self.grid_data_dir = os.path.join(self.wd, "grid_capacity")
+        if self.price_data_dir is None:
+            self.price_data_dir = os.path.join(self.wd, "prices")
 
     @property
     def simulated_year(self) -> int:
@@ -292,7 +307,12 @@ class SolarPipeline:
     ``run()`` executes every stage and returns a ``PipelineResult``. Every
     product lands under ``out_dir`` (``{wd}/{name}``) and is reused on the next
     run, so a run that stops part-way resumes where it stopped.
+
+    ``price_zone`` is the region's day-ahead bidding zone
+    (``prices.BIDDING_ZONES``), unless the config names one.
     """
+
+    price_zone: Optional[str] = None
 
     def __init__(self, name: str, config: PipelineConfig):
         self._name = name
@@ -400,6 +420,39 @@ class SolarPipeline:
         this region.
         """
         return None
+
+    def load_prices(self):
+        """
+        Hourly day-ahead prices (``pd.Series``, EUR/MWh, UTC) of the
+        analysed year: ``config.price_csv``, or the ENTSO-E prices of
+        ``config.price_zone`` (else the region's ``price_zone``). None when
+        there is neither.
+        """
+        from ..prices import load_prices
+        cfg = self.config
+        zone = cfg.price_zone or self.price_zone
+        if not cfg.price_csv and zone is None:
+            return None
+        return load_prices(zone=zone, years=[cfg.simulated_year], csv=cfg.price_csv,
+                           cache_dir=cfg.price_data_dir)
+
+    def _prices(self):
+        """The prices, when the economics ask for them; a failure only warns."""
+        if self.config.economics.price_mode != "capture":
+            return None
+        try:
+            prices = self.load_prices()
+        except Exception as e:
+            error(f"Could not load the electricity prices: {e}")
+            warning("Valuing every scenario at the fixed price")
+            return None
+        if prices is None:
+            warning("No electricity prices for this region: valuing every scenario "
+                    "at the fixed price")
+        else:
+            success(f"Loaded {len(prices)} hourly prices, mean "
+                    f"{prices.mean():.1f} EUR/MWh")
+        return prices
 
     # ------------------------------------------------------------------ run
 
@@ -1099,6 +1152,7 @@ class SolarPipeline:
                 output_summary_path=self.path("parcel_pv_scenarios.csv"),
                 output_matrix_path=self.path("parcel_pv_crop_system_matrix.csv"),
                 progress=True,
+                prices=self._prices(),
                 **self._loss_options("parcels", result),
             )
             options.update(cfg.parcel_pv_options)

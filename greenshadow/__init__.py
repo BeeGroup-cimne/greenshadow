@@ -151,6 +151,13 @@ from .site_factors import (
     cable_loss,
     size_cable
 )
+from .prices import (
+    BIDDING_ZONES,
+    capture_price,
+    download_entsoe_prices,
+    load_prices,
+    read_price_csv
+)
 
 from .pipelines import (
     run_catalonia_municipalities,
@@ -420,6 +427,11 @@ __all__ = [
     'site_factors',
     'LossModel',
     'compute_site_loss_factors',
+    'BIDDING_ZONES',
+    'capture_price',
+    'download_entsoe_prices',
+    'load_prices',
+    'read_price_csv',
     'loss_chain',
     'cable_loss',
     'size_cable',

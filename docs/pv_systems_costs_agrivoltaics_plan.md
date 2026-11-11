@@ -1,8 +1,10 @@
 # Plan: catálogo de sistemas FV, pérdidas, costes, conexión a red y selección agrivoltaica con límite de pérdida de cosecha
 
-**Estado:** revisión 4 (2026-11-09). **F0, F1, F2 y F3a hechas (2026-11-09);
-F3b, F4, F4b, F5 y F6 hechas (2026-11-10); F7 hecha (2026-11-11): el plan
-está completo.** El manual está en `docs/manual/`. F1 documentada en
+**Estado:** revisión 5 (2026-11-11). **F0, F1, F2 y F3a hechas (2026-11-09);
+F3b, F4, F4b, F5 y F6 hechas (2026-11-10); F7 y F8 hechas (2026-11-11).
+Pendientes: F9 (Friuli-Venezia Giulia) y F10 (Creta), §14.** La revisión 5
+cierra las preguntas 3 y 4 (§12) y añade F8–F10. El manual está en
+`docs/manual/`; F8 en su capítulo 11. F1 documentada en
 `docs/pv_losses.md`; F2 en `docs/parcel_pv.md` §5, `docs/rooftop_pv.md` §5 y
 `docs/pv_catalogue_table.md` (generada); F3a en `docs/grid_data.md`; F3b en
 `docs/grid_connection.md`; F4 en `docs/crop_light.md`; F4b en `docs/parcel_sources.md`; F5 en `docs/crop_light.md` §7; F6 en `docs/parcel_pv.md` §5. Actualizar el *Estado* al cerrar cada fase, como en
@@ -105,6 +107,38 @@ está completo.** El manual está en `docs/manual/`. F1 documentada en
   energía +2–5 % frente a 0.80; el mejor escenario por VAN cambia en el 4.5 %
   de las parcelas. Con `performance_ratio=0.80`, tejados y parcelas idénticos
   a la versión anterior (test 6).
+
+**Desviaciones respecto al plan (F8):**
+
+* **Sin token de ENTSO-E todavía:** la API responde 401 sin él. El código
+  está probado con documentos A44 sintéticos (resolución horaria y
+  cuartohoraria, curva A03, acuse sin datos) y con el formato de exportación
+  CSV de la web; falta una descarga real. Con `ENTSOE_API_KEY` definido,
+  `download_entsoe_prices("ES", 2023)` la hace y la guarda en caché.
+* **El precio fijo sigue siendo el valor por defecto**, como pidió el usuario
+  (`price_mode="fixed"`, 40 €/MWh, configurable con `--price`). Con
+  `price_mode="fixed"` los resultados de Alpicat no cambian: el VAN de la
+  parcela de ejemplo sigue en 883 k€.
+* **Captura por clase de orientación**, no por píxel ni por escenario: se
+  calcula sobre el perfil horario AC del punto de referencia, el mismo que
+  da los factores de pérdida. Una tienda o una planta con varias caras toma
+  la media de sus caras ponderada por energía.
+* **Monte Carlo:** el sorteo de precio escala el precio propio de cada
+  escenario por (sorteo / precio fijo), en vez de sumar un precio absoluto.
+  Con precio fijo es idéntico al de F6.
+* **Comprobación en Alpicat** con un precio sintético en forma de curva de
+  pato (media 71 €/MWh, mínimo a mediodía), no un precio real:
+  - la valla vertical en filas N-S captura 58 €/MWh;
+  - los seguidores, 53;
+  - las mesas fijas al Sur, 50;
+  - las tiendas E-O, 49.
+
+  Con precio de captura la parcela de ejemplo pasa de `pv_fixed_EW_9.3m` a
+  `pv_fixed_NS_10.4m`. Las cifras dependen del precio sintético y no van al
+  manual.
+* **Fuera de alcance:** la política agrícola de `apv_overhead_tracking`
+  (perfil de seguidor normal), el recorte de exportación sin precio y los
+  tejados (sin ingresos).
 
 **Desviaciones respecto al plan (F7):**
 
@@ -1231,6 +1265,9 @@ Crear `tests/` con pytest (extra `dev` ya lo declara):
 | F5 | Módulos semitransparentes, `apv_overhead_st`, `apv_overhead_low`, `apv_overhead_tracking` con política agrícola | `parcel_pv.py`, `crop_light.py` | Escenarios nuevos en la salida de Alpicat |
 | F6 | Monte Carlo y `win_rate`, agregación de parcelas para conexión (opcional), docs (`parcel_pv.md`, `rooftop_pv.md`, `docs/pv_catalogue_table.md`), CHANGELOG | varios | Ejecución completa de Alpicat; docs al día |
 | F7 | Manual con figuras en `docs/manual/` (§13), generado y comprobado por `helpers/build_manual.py` | `docs/manual/`, `docs/images/manual/`, `helpers/build_manual.py`, `docs/README.md` | `build_manual.py --check` pasa; una ficha por sistema del catálogo; ejemplos coinciden con Alpicat |
+| F8 | Precios: fijo configurable por defecto; precios horarios del día siguiente de ENTSO-E por zona de oferta (API con token o CSV exportado de la web); precio de captura por clase de orientación y escenario (`price_mode="capture"`) | nuevo `prices.py`, `site_factors.py`, `parcel_pv.py`, pipeline | Tests de lectura y captura; Alpicat sin cambios con precio fijo |
+| F9 | Friuli-Venezia Giulia: parcelas catastrales (WFS de la Agenzia delle Entrate), cultivo declarado (Eagle FVG), LiDAR regional, red OSM + cabine primarie con indicadores de saturación (§14.1) | `pipelines/fvg.py`, `parcel_sources.py`, `grid_data.py`, `data/crop_mappings/` | Un municipio de FVG de punta a punta |
+| F10 | Creta: líneas AT del socio + OSM, margen de conexión de HEDNO, capas de exclusión del socio, parcela y cultivo según lo que entregue HMU (§14.2) | `pipelines/crete.py`, `grid_data.py`, `rural_parcels.py` | Un municipio de Creta de punta a punta |
 
 En el pipeline (`pipelines/base.py`), las opciones nuevas entran por
 `PipelineConfig.parcel_pv_options` y `roof_pv_options`; añadir a
@@ -1241,6 +1278,8 @@ capacidad: URL o fichero local por distribuidora), `grid_assignment`
 Orden recomendado: F0 → F1 → F2 → F3a → F3b → F4 → F4b → F5 → F6 → F7. F3a y
 F4b no dependen del resto y pueden ir en paralelo si hay dos sesiones. F7 (el
 manual, §13) va al final, cuando todo lo anterior está integrado y validado.
+F8–F10 (revisión 5) amplían el plan cerrado: F8 no depende de nada; F9 y F10
+son independientes entre sí, y cada una actualiza el manual (capítulo 13).
 
 ---
 
@@ -1331,14 +1370,24 @@ Resueltas el 2026-11-09:
    perfiles de consumo, ni `size_to_load`, ni VAN con autoconsumo (§8.2 queda
    para una iteración posterior).
 
-Pendientes:
+Resueltas el 2026-11-11 (revisión 5):
 
-3. **Precios de referencia.** ¿Precio de captura 40 €/MWh y tasa de
-   descuento 6 % siguen valiendo, o hay valores acordados en POWERUP?
-4. **Accesos de datos a pedir a los socios:** red y capacidad en FVG
-   (APEFVG: Terna/e-distribuzione, polígonos de cabine primarie) y en Creta
-   (HMU: HEDNO); declaraciones de cultivo AGEA/SIAN (FVG) y OPEKEPE (Creta);
-   reglas de conexión BT/MT de Italia, Portugal y Grecia para `grid.<país>`.
+3. **Precios de referencia:** por defecto, un precio fijo configurable (40
+   €/MWh, tasa de descuento 6 %). Como opción, los precios horarios del día
+   siguiente de ENTSO-E por zona de oferta: España, Italia Norte, Portugal y
+   Grecia. Hecho en F8.
+4. **Accesos de datos:** el usuario ha aportado fuentes para FVG y material
+   del socio para Creta (§14):
+   - **FVG, parcela:** catastro italiano, Agenzia delle Entrate.
+   - **FVG, cultivo:** declaraciones de la PAC en el visor WebGIS Eagle FVG
+     (capas "Superfici ammissibili", "Prati stabili").
+   - **FVG, LiDAR:** IRDAT, conjunto 11647.
+   - **FVG, saturación de subestaciones:** cuatro PDF.
+   - **Creta:** las capas GIS del socio (`crete_files`).
+
+   Siguen pendientes las reglas de conexión BT/MT de Italia, Portugal y
+   Grecia para `grid.<país>` (hoy "como ES"), y la parcela y el cultivo de
+   Creta.
 5. ~~**Mapa de la CNMC.**~~ Resuelta en F3a (2026-11-09): las capas son
    públicas y se leen sin token; el ítem no declara licencia ni condiciones
    de uso propias, y la CNMC indica que el mapa no es vinculante.
@@ -1384,3 +1433,120 @@ Pendientes:
 * Parcelas de Portugal en formato fiboa:
   https://data.source.coop/ftw/harmonized-field-data/pt/AGENTS.md
 * POWERUP D3.2, tablas 7-3 a 7-6 (fuentes de datos por piloto).
+
+---
+
+## 14. F9 y F10: Friuli-Venezia Giulia y Creta (revisión 5)
+
+Material aportado el 2026-11-11, revisado antes de planificar. Las dos
+fases siguen el patrón de F4b: un pipeline de región sobre
+`pipelines/base.py`, adaptadores de parcela y cultivo con el esquema común, y
+un `GridDataAdapter`.
+
+### 14.1 F9: Friuli-Venezia Giulia
+
+**Parcela: catastro (Agenzia delle Entrate).**
+- El WFS INSPIRE `https://wfs.cartografia.agenziaentrate.gov.it/inspire/wfs/owfs01.php`
+  sirve `CP:CadastralParcel` y `CP:CadastralZoning`.
+- Admite consulta por recuadro, en EPSG:6706, con paginación
+  (`STARTINDEX`). Licencia CC BY 4.0.
+- Probado el 2026-11-11 cerca de Udine. Devuelve polígonos con un
+  identificador del tipo `IT.AGE.PLA.C817_005500.204`: código catastral del
+  municipio, hoja (foglio) y parcela (particella).
+- Es la geometría de propiedad, no la del recinto agrícola: una parcela
+  catastral puede tener varios cultivos.
+
+**Cultivo: declaraciones de la PAC en Eagle FVG.**
+- El visor público (`https://eaglefvg.regione.fvg.it/eagle/main.aspx?configuration=guest`)
+  tiene las capas "Superfici ammissibili" y "Prati stabili".
+- Su ficha de objeto da la superficie admisible y el uso declarado:
+  seminativi, vigneto, oliveto, prato…
+- Por hacer:
+  - averiguar si hay un WMS/WFS detrás (IRDAT publica un servicio WMS
+    regional) y si la capa se puede descargar;
+  - si solo hay consulta por objeto, cruzar por parcela catastral con
+    `GetFeatureInfo` o pedir la capa a APEFVG.
+- Correspondencia uso FVG → HCAT → grupo interno en
+  `data/crop_mappings/fvg.csv`.
+- Los prati stabili (pastos permanentes protegidos por ley regional) se
+  marcan como no transformables.
+
+**LiDAR: IRDAT, conjunto 11647.**
+- "Clouds relief points LIDAR RAFVG 2017-2020": LAZ, 16 puntos/m² por debajo
+  de 1000 m (10 por encima), precisión 15 cm.
+- CRS RDN2008 / UTM 33N (EPSG:6708), alturas elipsoidales y ortométricas.
+- Se descarga por teselas desde Eagle FVG. Hay que averiguar si hay índice
+  de teselas y URL directa.
+- Con él, el pipeline de FVG hace DSM, DEM, tejados y filas como el catalán:
+  `build_digital_model_from_lidar_tiled` ya lee LAZ.
+- Sin él, queda la vía DEM (Copernicus), ya prevista en `pipelines/base.py`.
+
+**Red y saturación (PDF en `fvg_folder`).** Ninguno da la capacidad por
+subestación en MW, pero sí indicadores que se pueden cruzar con las cabine
+primarie de OSM:
+
+| Fichero | Qué aporta | Uso |
+|---|---|---|
+| `Inversioni_di_flusso_2025_FVG.pdf` (e-distribuzione, 28/02/2026) | Lista nacional de secciones AT/MT con inversión de flujo ≥ 1 % y ≥ 5 % del tiempo en 2025; 66 filas en FVG (cabina primaria y sección) | Tabla extraída con `pdftotext -layout` → CSV versionado; bandera `reverse_flow_1pct` / `reverse_flow_5pct` por nudo, cruzado por nombre con OSM |
+| `E-Distribuzione_Presentazione 21_04_26.pdf` | FVG: 45 cabine primarie, 2.7 GW instalados (1.6 GW renovables), *hosting capacity* 2025 de 485 MW sin solicitudes en curso; disponibilidad de los transformadores AT/MT; áreas "virtualmente" críticas por municipio (rojo: 65 municipios, naranja: 136) | Contexto regional en el manual; el mapa de áreas críticas por municipio, si se extrae, da una bandera de saturación por municipio |
+| `Terna_Presentazione 21_04_2026.pdf` | Solicitudes de conexión renovable en la red AT por región; Programación Territorial Eficiente | Contexto; sin dato por nudo |
+| `A_Spatial_Multicriteria_Analysis_…pdf` | Análisis multicriterio de áreas aptas para agrivoltaica en Italia, por región | Referencia para el manual (exclusiones, criterios) |
+
+Con esto, `available_mw` sigue en NaN (`grid_capacity_unknown=True`). Los
+nudos ganan las banderas de inversión de flujo, que se precalculan por
+escenario como el resto de la conexión, para que la web las muestre, y la
+del municipio crítico si se extrae.
+
+**Precios:** zona `IT_NORD` (F8).
+
+**Criterio de cierre:** un municipio de FVG de punta a punta, con:
+- parcelas catastrales y su cultivo (o la bandera de cultivo desconocido);
+- energía de la LiDAR regional;
+- conexión precalculada con las banderas de saturación;
+- el capítulo 13 del manual actualizado.
+
+### 14.2 F10: Creta
+
+**Lo que hay en `crete_files`.** `GIS_Data_Crete_October_2026.zip`, en
+EPSG:2100 (GGRS87), dividido en mitad Este y mitad Oeste:
+
+| Grupo | Capas | Uso |
+|---|---|---|
+| Red | `Operating_Power_Network_Crete_{E,W}`: 13 líneas de transporte (AT) existentes, sin subestaciones ni tensión | Completar OSM: líneas y su trazado; las subestaciones salen de OSM |
+| Carreteras | `Roads_Crete_{E,W}` | Acceso; distancia a carretera (indicador del Excel del socio) |
+| Protección | Natura 2000, áreas protegidas y sus zonas, corredores ecológicos, hábitats de aves y especies, yacimientos arqueológicos, monumentos | Exclusiones de parcela, como `preserved_areas` en Cataluña (`rural_parcels`) |
+| Agua | Zonas inundables, ríos, lagos, aguas costeras y de transición, acuíferos | Exclusión (inundables, cauces) o bandera |
+| Objetivos | Licencias eólicas (instalación, explotación, producción, en evaluación) | Fuera de alcance (eólica) |
+| Socioeconomía | Población y empresas (xlsx) | Fuera de alcance |
+
+`Crete_Isolines.dwg` son curvas de nivel (DWG), que sustituirían al DEM de
+Copernicus. Solo merece la pena convertirlas si el DEM de 30 m no basta en
+parcela.
+
+`GISLayers_Crete_October2026.xlsx` lista los indicadores del caso de uso
+CRE-UC1 y su disponibilidad. Marca como disponibles:
+- parcelas catastrales, cultivo, regadío e invernaderos;
+- cubierta del suelo, pendiente y orientación.
+
+Ninguno de ellos viene en el zip: **hay que pedírselos a HMU**.
+
+**Congestión: HEDNO (ΔΕΔΔΗΕ) WebAPE**
+(`https://apps.deddie.gr/WebAPE/main.html`), citado en el Excel:
+- es el mapa público de márgenes para renovables por subestación AT/MT y
+  por línea MT;
+- el visor carga los datos de un servicio JSON propio.
+
+Antes de leerlo de forma automática hay que confirmar con HMU/HEDNO que está
+permitido, o pedir la exportación. Así queda pendiente de autorización. El
+2026-11-11 no se hizo ninguna consulta automática al servicio.
+
+**Precios:** zona `GR`. Creta está unida al continente (enlaces de 2021 y
+2025) y casa en la zona griega.
+
+**Criterio de cierre:** un municipio de Creta con:
+- parcelas (las de HMU, o en su defecto rejilla o catastro);
+- exclusiones de las capas del socio;
+- red OSM + líneas AT del socio, y márgenes de HEDNO si se autorizan;
+- energía sobre el DEM;
+- el capítulo 13 del manual actualizado.
+

@@ -151,6 +151,7 @@ use (`SIGPAC_USE_SHADE_RESPONSE`).
 | Field | Default |
 |---|---|
 | `electricity_price_eur_mwh` | 40 (Spanish solar capture price, 2025) |
+| `price_mode` | `"fixed"`; `"capture"` values each scenario at what its hourly output captures of the day-ahead prices given as `prices=` (`greenshadow.prices`; manual, chapter 11) |
 | `price_escalation` | 0 |
 | `discount_rate` | 0.06 |
 | `lifetime_years` | 30 |

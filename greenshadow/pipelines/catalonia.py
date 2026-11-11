@@ -38,6 +38,7 @@ from ..lidar import (icgc_download_from_geojson, icgc_lidar_acquisition_date,
                      icgc_tiles_from_geojson)
 from ..logging_utils import indent, info, section_context, success, warning
 from ..orthophoto import icgc_orthophoto, nearest_icgc_orthophoto_year
+from ..parcel_pv import Economics
 from ..roof_obstacles import ObstacleConfig
 from ..roofs_3d import roof_planes_3d
 from ..rural_parcels import (load_spanish_preserved_regions,
@@ -97,6 +98,8 @@ class CataloniaMunicipalityPipeline(SolarPipeline):
     ``name`` names the output directory ``{wd}/{name}``; it defaults to the
     municipality's name in the census tracts.
     """
+
+    price_zone = "ES"
 
     def __init__(self, cadastral_code: str, config: CataloniaConfig,
                  name: Optional[str] = None):
@@ -629,6 +632,17 @@ def main(argv=None, prog=None):
                         choices=("sequential", "independent", "unconstrained"),
                         help="whether the parcels' best claim capacity in turn, each see "
                              "all of it, or ignore it (demand per node)")
+    parser.add_argument("--price", type=float, default=Economics.electricity_price_eur_mwh,
+                        help="fixed electricity price, EUR/MWh (default: %(default)s)")
+    parser.add_argument("--price-mode", default="fixed", choices=("fixed", "capture"),
+                        help="'capture' values each parcel scenario at what its own hourly "
+                             "output captures of the day-ahead prices")
+    parser.add_argument("--price-zone",
+                        help="bidding zone of the day-ahead prices (default: ES), "
+                             "downloaded from ENTSO-E with the token in ENTSOE_API_KEY")
+    parser.add_argument("--price-csv", action="append",
+                        help="day-ahead prices exported from the ENTSO-E platform, "
+                             "instead of downloading them (repeatable)")
     parser.add_argument("--no-weather", action="store_true")
     parser.add_argument("--no-videos", action="store_true")
     parser.add_argument("--opaque-vegetation", action="store_true")
@@ -667,6 +681,9 @@ def main(argv=None, prog=None):
         grid_sources=args.grid_source,
         grid_assignment=args.grid_assignment,
         grid_capacity_mode=args.grid_capacity_mode,
+        economics=Economics(electricity_price_eur_mwh=args.price, price_mode=args.price_mode),
+        price_zone=args.price_zone,
+        price_csv=args.price_csv,
         include_weather=not args.no_weather,
         daily_videos=not args.no_videos,
         semitransparent_vegetation=not args.opaque_vegetation,

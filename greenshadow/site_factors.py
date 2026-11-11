@@ -420,7 +420,7 @@ def compute_site_loss_factors(weather_df, latitude_deg, longitude_deg, *, losses
                               mountings=MOUNTINGS,
                               thermal=("free_standing", "semi_integrated"),
                               albedo=0.2, decomposition="disc", years=None,
-                              gcr=0.35, bifaciality=0.75, cache_path=None):
+                              gcr=0.35, bifaciality=0.75, cache_path=None, prices=None):
     """
     Loss factors of the site per orientation class, from the hourly weather.
 
@@ -440,7 +440,11 @@ def compute_site_loss_factors(weather_df, latitude_deg, longitude_deg, *, losses
     * ``dc_i2r_ratio``, ``ac_i2r_ratio``: the annual Joule loss of the DC and
       AC cables as a share of their loss at rated power;
     * ``cell_temp_p95``: the 95th percentile of the cell temperature while
-      the panel produces; and ``poa_kwh_m2``, the mean annual POA.
+      the panel produces; and ``poa_kwh_m2``, the mean annual POA;
+    * with hourly ``prices`` (``prices.load_prices``), the
+      ``capture_price_eur_mwh`` the orientation's AC output earns and the
+      ``baseload_price_eur_mwh`` of the same hours (``prices.
+      capture_price``), and the ``price_alignment`` used.
 
     ``weather_df`` is the hourly frame of ``weather.load_ERA5Land*`` (pandas
     or polars), whose ``GHI`` is split with ``decomposition`` exactly as the
@@ -517,6 +521,7 @@ def compute_site_loss_factors(weather_df, latitude_deg, longitude_deg, *, losses
             "cell_temp_p95": p95,
             "poa_kwh_m2": float(total_global / 1000.0 / n_years),
             **_export_curve(ac_pu),
+            **_capture_columns(prices, frame.index, ac_pu),
         })
 
     table = pd.DataFrame(rows)
@@ -525,6 +530,18 @@ def compute_site_loss_factors(weather_df, latitude_deg, longitude_deg, *, losses
     if cache_path is not None:
         table.to_csv(cache_path, index=False)
     return table
+
+
+def _capture_columns(prices, index, ac_pu):
+    if prices is None:
+        return {}
+    try:
+        from .prices import capture_price
+    except ImportError:
+        from greenshadow.prices import capture_price
+    capture, baseload, alignment = capture_price(prices, pd.Series(ac_pu, index=index))
+    return {"capture_price_eur_mwh": capture, "baseload_price_eur_mwh": baseload,
+            "price_alignment": alignment}
 
 
 def _export_column(cap):
@@ -635,7 +652,8 @@ class EnergyFactors:
             if "legacy" not in self._cache:
                 out = {f"loss_{term}": np.nan for term in LOSS_TERMS}
                 out.update(plant_factor=self.performance_ratio, grid_factor=1.0,
-                           pr_equivalent=self.performance_ratio)
+                           pr_equivalent=self.performance_ratio,
+                           capture_price_eur_mwh=np.nan)
                 self._cache["legacy"] = out
             return self._cache["legacy"]
         if mounting == "fixed":
@@ -648,8 +666,9 @@ class EnergyFactors:
         key = (mounting, tilt, azimuth, thermal, bool(bifacial), bool(tracker))
         if key not in self._cache:
             row = site_factors_for(self.table, mounting, tilt_deg, azimuth_deg, thermal)
-            self._cache[key] = loss_chain(self.losses, row, bifacial=bifacial,
-                                          tracker=tracker)
+            out = loss_chain(self.losses, row, bifacial=bifacial, tracker=tracker)
+            out["capture_price_eur_mwh"] = float(row.get("capture_price_eur_mwh", np.nan))
+            self._cache[key] = out
         return self._cache[key]
 
     def plant(self, *args, **kwargs):
@@ -686,24 +705,35 @@ class EnergyFactors:
 
 
 def weighted_chain(chains, weights):
-    """The energy-weighted mean of several ``loss_chain`` breakdowns."""
+    """
+    The energy-weighted mean of several ``loss_chain`` breakdowns, and of
+    their capture prices where they have one.
+    """
     weights = np.asarray(weights, dtype=float)
     if not len(chains) or weights.sum() <= 0:
         return {}
     keys = [key for key in chains[0] if key.startswith("loss_") or key == "plant_factor"]
-    return {key: float(np.average([chain[key] for chain in chains], weights=weights))
-            for key in keys}
+    out = {key: float(np.average([chain[key] for chain in chains], weights=weights))
+           for key in keys}
+    prices = np.array([chain.get("capture_price_eur_mwh", np.nan) for chain in chains],
+                      dtype=float)
+    ok = np.isfinite(prices) & (weights > 0)
+    out["capture_price_eur_mwh"] = (float(np.average(prices[ok], weights=weights[ok]))
+                                    if ok.any() else np.nan)
+    return out
 
 
 def resolve_energy_factors(*, losses, performance_ratio=None, site_factors=None,
                            weather_df=None, latitude_deg=None, longitude_deg=None,
                            decomposition="disc", years=None, albedo=0.2,
-                           cache_path=None):
+                           cache_path=None, prices=None):
     """
     The ``EnergyFactors`` a planner runs with, from whatever it was given:
     a ``performance_ratio`` (the old single factor, deprecated), a
     precomputed ``site_factors`` table, the hourly ``weather_df`` to work one
-    out of, or nothing - the catalogue's constant factors.
+    out of, or nothing - the catalogue's constant factors. Hourly ``prices``
+    add each orientation's capture price to a table worked out of the
+    weather.
     """
     if performance_ratio is not None:
         warnings.warn(
@@ -715,7 +745,7 @@ def resolve_energy_factors(*, losses, performance_ratio=None, site_factors=None,
         site_factors = compute_site_loss_factors(
             weather_df, latitude_deg, longitude_deg, losses=losses,
             albedo=albedo, decomposition=decomposition, years=years,
-            cache_path=cache_path)
+            cache_path=cache_path, prices=prices)
     elif site_factors is not None and cache_path is not None:
         site_factors.to_csv(cache_path, index=False)
     return EnergyFactors(losses, site_factors)

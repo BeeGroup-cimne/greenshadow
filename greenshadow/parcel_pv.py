@@ -340,9 +340,17 @@ class Economics:
     assessing it belongs to whoever selects the sites. Permitting and
     fencing are costed by the catalogue. Degradation is that
     of n-type TOPCon (0.4 %/year; 0.5 % before the catalogue).
+
+    ``price_mode`` says what each MWh sells at. ``"fixed"`` (the default):
+    ``electricity_price_eur_mwh`` for every scenario, a configured captured
+    price. ``"capture"``: the price each scenario's own hourly output
+    captures of a bidding zone's day-ahead prices (``greenshadow.prices``),
+    worked out per orientation class with the site factors; a scenario
+    without one (no hourly prices given) falls back to the fixed price.
     """
 
     electricity_price_eur_mwh: float = 40.0
+    price_mode: str = "fixed"
     price_escalation: float = 0.0
     discount_rate: float = 0.06
     lifetime_years: int = 30
@@ -1093,8 +1101,9 @@ def _plant_losses(chains, energies, n_modules, module_kw, config):
     """
     The transformer and line of a plant of ``n_modules``, and its loss
     breakdown: ``(grid_factor, columns)``, the columns being its AC power,
-    ``pr_equivalent`` and every ``loss_*`` weighted by the energy each
-    table's chain applies to.
+    ``pr_equivalent``, every ``loss_*`` and the ``capture_price_eur_mwh``
+    (NaN without hourly prices), weighted by the energy each table's chain
+    applies to.
     """
     factors = config["factors"]
     p_ac_kw = factors.p_ac_kw(n_modules * module_kw)
@@ -1102,7 +1111,8 @@ def _plant_losses(chains, energies, n_modules, module_kw, config):
     breakdown = weighted_chain(chains, energies) or {}
     breakdown.update(grid_terms)
     columns = {"p_ac_kw": p_ac_kw,
-               "pr_equivalent": breakdown.get("plant_factor", np.nan) * grid}
+               "pr_equivalent": breakdown.get("plant_factor", np.nan) * grid,
+               "capture_price_eur_mwh": breakdown.get("capture_price_eur_mwh", np.nan)}
     columns.update({f"loss_{term}": breakdown.get(f"loss_{term}", np.nan)
                     for term in LOSS_TERMS})
     return grid, columns
@@ -1518,16 +1528,19 @@ def _irr(cashflows):
 
 
 def project_cashflows(*, peak_kwp, energy_mwh, capex_eur, opex_eur_year,
-                      agri_delta_eur_year, economics, one_off_eur=None):
+                      agri_delta_eur_year, economics, one_off_eur=None,
+                      price_eur_mwh=None):
     """
     Year-by-year cash flows of one scenario and what they add up to.
 
     Year 0 is the investment; years 1..``lifetime_years`` carry the
     electricity sold, less the operating cost, plus whatever the farm earns
     above (or, usually, below) what the parcel earns today. Energy decays by
-    ``degradation_per_year`` and the price moves by ``price_escalation``.
-    ``one_off_eur`` maps a year to a cost paid that year - the inverters'
-    replacement - which counts in the NPV and the LCOE like the O&M.
+    ``degradation_per_year`` and the price moves by ``price_escalation``
+    from ``price_eur_mwh`` (by default ``economics.
+    electricity_price_eur_mwh``). ``one_off_eur`` maps a year to a cost paid
+    that year - the inverters' replacement - which counts in the NPV and the
+    LCOE like the O&M.
 
     Returns a dict: ``npv_eur``, ``irr``, ``roi``, ``payback_years``,
     ``lcoe_eur_mwh`` and ``cashflows``.
@@ -1535,8 +1548,9 @@ def project_cashflows(*, peak_kwp, energy_mwh, capex_eur, opex_eur_year,
     years = np.arange(1, economics.lifetime_years + 1)
 
     energy = energy_mwh * (1.0 - economics.degradation_per_year) ** (years - 1)
-    price = economics.electricity_price_eur_mwh * (
-        1.0 + economics.price_escalation) ** (years - 1)
+    if price_eur_mwh is None:
+        price_eur_mwh = economics.electricity_price_eur_mwh
+    price = price_eur_mwh * (1.0 + economics.price_escalation) ** (years - 1)
 
     running = np.full(years.shape, float(opex_eur_year))
     for year, cost in (one_off_eur or {}).items():
@@ -2422,6 +2436,22 @@ def _agri_traced(record, crop, parcel_area_m2, baseline_margin):
     return agri_margin, production
 
 
+def scenario_price(record, economics):
+    """
+    The first year's price a scenario sells at: its capture price under
+    ``economics.price_mode == "capture"`` when it has one, else the fixed
+    ``economics.electricity_price_eur_mwh``.
+    """
+    if economics.price_mode == "capture":
+        capture = record.get("capture_price_eur_mwh", np.nan)
+        if capture is not None and np.isfinite(capture):
+            return float(capture)
+    elif economics.price_mode != "fixed":
+        raise ValueError(f"unknown price_mode {economics.price_mode!r}: "
+                         f"'fixed' or 'capture'")
+    return float(economics.electricity_price_eur_mwh)
+
+
 def _value(record, *, parcel_area_m2, baseline_margin, economics, catalogue=None):
     """
     Price one scenario: what it costs, earns and leaves of the farm.
@@ -2438,6 +2468,7 @@ def _value(record, *, parcel_area_m2, baseline_margin, economics, catalogue=None
     """
     system, crop = record.pop("_system"), record.pop("_crop")
     share = 1.0
+    price = scenario_price(record, economics)
 
     peak_kwp = record["peak_kwp"]
     if catalogue is not None and system.structure_cost_key is None:
@@ -2463,6 +2494,7 @@ def _value(record, *, parcel_area_m2, baseline_margin, economics, catalogue=None
         agri_delta_eur_year=agri_margin - baseline_margin,
         economics=economics,
         one_off_eur=one_off,
+        price_eur_mwh=price,
     )
 
     if catalogue is not None:
@@ -2473,7 +2505,7 @@ def _value(record, *, parcel_area_m2, baseline_margin, economics, catalogue=None
             v_flows = project_cashflows(
                 peak_kwp=peak_kwp, energy_mwh=record["energy_mwh"], capex_eur=v_capex,
                 opex_eur_year=v_opex, agri_delta_eur_year=agri_margin - baseline_margin,
-                economics=economics, one_off_eur=v_one_off)
+                economics=economics, one_off_eur=v_one_off, price_eur_mwh=price)
             columns[f"capex_eur_{case}"] = v_capex
             columns[f"lcoe_eur_mwh_{case}"] = v_flows["lcoe_eur_mwh"]
             columns[f"npv_eur_{npv_end}"] = v_flows["npv_eur"]
@@ -2483,8 +2515,8 @@ def _value(record, *, parcel_area_m2, baseline_margin, economics, catalogue=None
     record.update({
         "capex_eur": capex,
         "opex_eur_year": opex,
-        "electricity_revenue_eur_year": (
-            record["energy_mwh"] * economics.electricity_price_eur_mwh),
+        "price_eur_mwh": price,
+        "electricity_revenue_eur_year": record["energy_mwh"] * price,
         "agri_margin_eur_year": agri_margin,
         "baseline_margin_eur_year": baseline_margin,
         "agri_share": agri_share,
@@ -2714,6 +2746,11 @@ def win_rates(table, draws, economics):
     (``npv_eur_low`` / ``npv_eur`` / ``npv_eur_high``); the price moves its
     revenue over the discounted energy; the response moves its farm margin
     from ``agri_margin_eur_year`` towards ``agri_margin_low_eur_year``.
+
+    A price draw scales every scenario's own price (``price_eur_mwh``: the
+    fixed one, or its capture price) by the draw over
+    ``economics.electricity_price_eur_mwh``: the market moves, the shape of
+    each profile's value stays.
     """
     annuity, energy_annuity = _annuities(economics)
     npv = table["npv_eur"].to_numpy(dtype=float)
@@ -2723,8 +2760,10 @@ def win_rates(table, draws, economics):
     by_cost = np.where(u < 0.5, cheap[:, None] + (npv - cheap)[:, None] * (u / 0.5),
                        npv[:, None] + (dear - npv)[:, None] * ((u - 0.5) / 0.5))
     energy = table["energy_mwh"].to_numpy(dtype=float)
-    price = (draws["price"] - economics.electricity_price_eur_mwh)[None, :]
-    value = by_cost + price * energy[:, None] * energy_annuity
+    own = (table["price_eur_mwh"].to_numpy(dtype=float) if "price_eur_mwh" in table
+           else np.full(len(table), economics.electricity_price_eur_mwh))
+    ratio = (draws["price"] / economics.electricity_price_eur_mwh - 1.0)[None, :]
+    value = by_cost + ratio * (own * energy)[:, None] * energy_annuity
     if "agri_margin_low_eur_year" in table:
         loss = (table["agri_margin_low_eur_year"].to_numpy(dtype=float)
                 - table["agri_margin_eur_year"].to_numpy(dtype=float))
@@ -2804,6 +2843,7 @@ def plan_parcel_pv_scenarios(
     irradiance_decomposition="disc",
     weather_years=None,
     site_factors_path=None,
+    prices=None,
     albedo=0.2,
     latitude_deg=None,
     setback_m=5.0,
@@ -2959,6 +2999,12 @@ def plan_parcel_pv_scenarios(
         Where the incidence-angle, temperature, clipping and cable factors of
         the site come from, as in ``plan_pv_strings_in_buildings``; every
         module is free-standing.
+    prices : pandas.Series, optional
+        Hourly day-ahead prices (``greenshadow.prices.load_prices``). With
+        the weather, each orientation class gets the price its output
+        captures, and each scenario its ``capture_price_eur_mwh``; under
+        ``economics.price_mode="capture"`` the scenario is valued at it
+        (``price_eur_mwh``).
     criterion : {"npv", "irr", "roi", "lcoe", "payback", "energy", "ler"}
         What picks a parcel's best scenario. ``"lcoe"`` and ``"payback"`` are
         minimised, the rest maximised. ``"ler"`` is the land-equivalent ratio:
@@ -3128,7 +3174,13 @@ def plan_parcel_pv_scenarios(
             years=weather_years,
             albedo=albedo,
             cache_path=site_factors_path,
+            prices=prices,
         )
+        if (economics.price_mode == "capture" and not factors.legacy
+                and "capture_price_eur_mwh" not in factors.table):
+            import warnings
+            warnings.warn("price_mode='capture' without hourly prices and weather: "
+                          "every scenario is valued at the fixed price")
 
         connector = None
         if grid is not None:
@@ -3278,8 +3330,8 @@ def plan_parcel_pv_scenarios(
                     f"best_{column}": table.at[best, column]
                     for column in ("scenario", "kind", "system", "crop",
                                    "direction", "pitch_m", "peak_kwp",
-                                   "energy_mwh", "npv_eur", "irr", "roi",
-                                   "lcoe_eur_mwh", "payback_years", "ler",
+                                   "energy_mwh", "price_eur_mwh", "npv_eur", "irr",
+                                   "roi", "lcoe_eur_mwh", "payback_years", "ler",
                                    "relative_crop_yield")
                 })
                 # The ranking always names a winner, even where every
