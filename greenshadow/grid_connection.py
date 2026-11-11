@@ -86,6 +86,12 @@ CONNECTION_COLUMNS = (
     "grid_sizing", "grid_requested_kw", "export_cap_kw", "export_kept",
 )
 
+#: Node attributes some regions publish beside (or instead of) a capacity,
+#: copied to every connection to that node as ``node_<column>``: the share of
+#: the year its HV/MV transformers fed power back up (Italy), and the
+#: primary substation's area of influence.
+NODE_FLAG_COLUMNS = ("reverse_flow_1pct", "reverse_flow_5pct", "cp_area")
+
 #: Line type of a medium-voltage connection by site: buried in town, on
 #: poles across the fields.
 DEFAULT_LINE_TYPES = {"building": "underground", "parcel": "overhead"}
@@ -588,6 +594,8 @@ class GridConnector:
             _node=node,
             _geometry=LineString([start, chosen.point.coords[0]]),
         )
+        out.update({f"node_{column}": self.nodes[column].iat[node]
+                    for column in NODE_FLAG_COLUMNS if column in self.nodes})
         out.update(self._costs(level, connected, length, line_type))
         out["_connected_kw"] = connected
         return out

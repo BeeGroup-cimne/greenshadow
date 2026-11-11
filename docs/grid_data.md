@@ -181,6 +181,62 @@ OSM maps no medium-voltage line in Alpicat. Lleida has 0.19 km/km², and all 22 
 
 Around Avis (15 km): 745 nodes, 738 of them transformer stations, and 1,827 km of lines. Three E-REDES substations are matched. Maranhão publishes 4 MVA at 30 kV and 6.9 at HV; Alter do Chão publishes 0. The run is described in [parcel_sources.md](parcel_sources.md) §4.
 
+## 4c. Friuli-Venezia Giulia (Italy)
+
+`load_fvg_grid(area, crs="EPSG:6708", osm_dir=..., cache_dir=...)` builds the
+grid for the FVG pipeline (phase F9, plan §14.1). Italy publishes **no access
+capacity per node**, so `available_mw` is NaN and every connection says
+`grid_capacity_unknown`. What is open instead:
+
+- **Topology.** OSM's Geofabrik extract `europe/italy/nord-est`: 598 MB,
+  parsed once in about 5 minutes into 45,499 power features.
+- **MV busbars.** OSM tags most primary substations (cabine primarie) with
+  their 132 kV only. In Italy they are HV/MV by definition, so
+  `assume_mv_kv=20` adds a 20 kV node (`osm_grid_layers(assume_mv_kv=)`).
+  20 kV is e-distribuzione's usual MV. Without that node an MV plant would
+  find nothing to connect to.
+- **Reverse power flow**
+  ([`italian_reverse_flow`](../greenshadow/grid_data.py),
+  [`match_reverse_flow`](../greenshadow/grid_data.py)). e-distribuzione
+  lists every HV/MV section where power flowed back up to the HV grid for at
+  least 1 % and 5 % of the hours of the year: 1,729 sections in all of Italy
+  for 2025, 66 in FVG.
+  - **Reading the list:** `helpers/extract_reverse_flow.py` turns the PDF
+    into `data/grid/it_reverse_flow_2025.csv`.
+  - **Matching:** each listed substation is matched to an OSM primary
+    substation by name, on Italian prefixes (`CP`, `cabina primaria`,
+    `sottostazione` …).
+  - **Flags:** a match gives `reverse_flow_1pct` / `reverse_flow_5pct` on
+    every node of the substation. Unlisted primary substations get False;
+    Terna's transmission substations get NaN, as they are not the
+    distributor's.
+  - **Meaning:** a reversing substation already has more generation than
+    load below it.
+- **Areas of influence.** The GSE's area of each primary substation
+  (`CER:AREECONVENZIONALI_CP`, regional GeoServer) gives each node its
+  `cp_area`.
+- **The connection columns.** `node_reverse_flow_1pct`,
+  `node_reverse_flow_5pct` and `node_cp_area` go with every connection to
+  such a node (`grid_connection.NODE_FLAG_COLUMNS`). They reach the parcel's
+  best as `best_node_*`.
+- **Critical municipalities.** These ("comuni con criticità per
+  collegamento", `CER:COMUNI_CRITICI`, 32 of 215) are a property of the
+  parcel (`critical_municipality`), not of the node.
+- **Not read:**
+  - the e-distribuzione and Terna presentations of 21/04/2026, which are
+    regional figures: 485 MW of hosting capacity in 2025, 65 red and 136
+    orange municipalities;
+  - Terna's Econnextion requests.
+
+**Around Pradamano (15 km):**
+- **Nodes:** 2,161, of which 2,134 are OSM's MV/LV transformers, 13 primary
+  substations (with their assumed 20 kV) and 3 of Terna's.
+- **Lines:** 1,542 km.
+- **Reverse flow:** 8 of the 39 listed FVG substations are matched; the
+  others are farther than 15 km. Udine Sud, Tavagnacco and Cormons reversed
+  at least 1 % of the time; Manzano, Cividale, Stradalta, Palmanova and
+  Reana at least 5 %.
+
 ## 5. Node columns
 
 | Column | Meaning |
@@ -195,11 +251,18 @@ Around Avis (15 km): 745 nodes, 738 of them transformer stations, and 1,827 km o
 | `capacity_source`, `capacity_date` | Traceability: the file or CNMC layer, and its date |
 | `coord_suspect`, `utm_zone` | The zone inferred for a file's X/Y (§3.1) |
 | `osm_id`, `match_distance_m`, `match_score` | The OSM substation matched (§3.3) |
+| `reverse_flow_1pct`, `reverse_flow_5pct`, `cp_area` | Italy only (§4c): reverse power flow in the year, the primary substation's area |
 
 ## 6. Limitations
 
 * **Indicative capacities.** The published capacities are neither additive nor simultaneous: connecting one generator reduces the capacity of the nodes around it. F3b assigns them in sequence (`capacity_mode="sequential"`) for that reason. They also expire monthly; the date is on every node.
-* **Spain and Portugal.** Italy (cabine primarie of the GSE, Terna) and Greece (HEDNO, nothing open for Crete) wait for the partners (plan §6.2.3). Portugal's substations are placed by name, so a substation OSM names differently, or does not map, is missing.
+* **Capacity in Spain and Portugal only.**
+  - **Italy:** flags instead of capacity (§4c).
+  - **Greece:** HEDNO's margins map (WebAPE) awaits the partner's
+    permission to read it automatically (plan §14.2).
+  - **Matching by name:** Portugal's capacities and Italy's reverse flow are
+    placed on OSM by name, so a substation that OSM names differently, or
+    does not map, is missed.
 * **No CTs in the capacity files.** The capacity files list substations, not MV/LV transformers. Low-voltage connections in F3b go to OSM's secondary substations, which are rare outside cities.
 * **No feeder topology.** OSM lines are not split into feeders, and lines are not snapped to substations. The `feeder` method of F3b needs both, and the MV coverage above makes it moot around Alpicat.
 * **Map data:** © OpenStreetMap contributors, ODbL 1.0. The attribution is in `SOURCES.txt`.

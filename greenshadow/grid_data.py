@@ -314,9 +314,12 @@ def _substation_kind(tag, kvs, area_m2):
     return "secondary_substation" if area_m2 < SECONDARY_MAX_AREA_M2 else "primary_substation"
 
 
-def osm_grid_layers(power):
+def osm_grid_layers(power, *, assume_mv_kv=None):
     """
     Grid nodes and lines from the OSM ``power`` features (in a metric CRS).
+    With ``assume_mv_kv``, a primary substation tagged with high voltages
+    only also gets a node at that medium voltage - its MV busbar, which OSM
+    often leaves out (Italy's primary substations are HV/MV by definition).
 
     Returns ``(nodes, lines, substations, solar)``:
 
@@ -347,6 +350,9 @@ def osm_grid_layers(power):
         if sub["kind"] is None:
             continue
         centroid = sub.geometry.centroid
+        if (assume_mv_kv is not None and sub["kind"] == "primary_substation" and kv
+                and not any(1.0 <= v <= HV_MIN_KV for v in kv)):
+            kv = list(kv) + [float(assume_mv_kv)]
         for v in (kv or (np.nan,)):
             rows.append(_osm_node(sub, sub["kind"], v, centroid))
 
@@ -861,7 +867,8 @@ def load_spanish_capacity(grid_sources=None, *, crs="EPSG:25831", municipalities
 
 _NAME_NOISE = re.compile(
     r"\b(SET|ST|SE|S E|STR|SUBESTACION|SUBESTACIO|SUBESTACIÓN|SUBESTACIÓ|ESTACION|ESTACIO|"
-    r"TRANSFORMADORA|TRANSFORMACION|TRANSFORMACIO|ET|E T|KV|SUB|SUBESTACAO|POSTO|CORTE)\b")
+    r"TRANSFORMADORA|TRANSFORMACION|TRANSFORMACIO|ET|E T|KV|SUB|SUBESTACAO|POSTO|CORTE|"
+    r"CABINA|PRIMARIA|CP|SOTTOSTAZIONE|STAZIONE|ELETTRICA|SSE|ENEL|E DISTRIBUZIONE)\b")
 
 
 def normalise_name(name):
@@ -1209,6 +1216,132 @@ def load_portuguese_grid(area, *, crs="EPSG:3763", osm_dir, cache_dir=None, buff
               f", CC BY 4.0), placed on OSM substations by name" if records else "E-REDES: none",
               f"E-REDES postos-transformacao-distribuicao: {len(secondary)} within "
               f"{buffer_m / 1000:g} km"]
+    nodes = nodes.sort_values(["kind", "node_id"]).reset_index(drop=True)
+    return GridData(nodes=nodes, lines=lines.reset_index(drop=True), substations=substations,
+                    solar=solar, quality=quality, match_report=report,
+                    osm_extract_date=extract, sources=labels)
+
+
+# ------------------------------------------------------------------ Italy
+
+#: e-distribuzione's HV/MV sections with reverse power flow, by year
+#: (``helpers/extract_reverse_flow.py``).
+REVERSE_FLOW_PATH = Path(__file__).resolve().parent / "data" / "grid" / "it_reverse_flow_{year}.csv"
+
+#: Italian province codes of FVG.
+FVG_PROVINCES = ("GO", "PN", "TS", "UD")
+
+
+def italian_reverse_flow(year=2025, *, provinces=None):
+    """
+    e-distribuzione's primary substations where power flowed back up to the
+    HV grid in ``year``, one row per substation: ``substation``,
+    ``province``, ``reverse_flow_1pct`` (some HV/MV section did so at least
+    1 % of the hours) and ``reverse_flow_5pct`` (at least 5 %), and how many
+    of its sections did.
+    """
+    table = pd.read_csv(str(REVERSE_FLOW_PATH).format(year=year))
+    if provinces is not None:
+        table = table[table["province"].isin(provinces)]
+    return (table.groupby(["province", "substation"], as_index=False)
+            .agg(reverse_flow_1pct=("reverse_flow_1pct", "any"),
+                 reverse_flow_5pct=("reverse_flow_5pct", "any"),
+                 sections=("section", "count")))
+
+
+def match_reverse_flow(nodes, reverse_flow, *, min_similarity=0.85):
+    """
+    ``nodes`` with ``reverse_flow_1pct`` / ``reverse_flow_5pct``: True on
+    every node (voltage) of a primary substation whose OSM name matches a
+    listed one, False on the other primary substations (not listed: under
+    1 %), NaN on the rest - the transmission substations are not the
+    distributor's. Of equally similar names the identical one wins.
+    Returns ``(nodes, report)``, the report listing every listed substation
+    and the node it was matched to, if any.
+    """
+    nodes = nodes.copy()
+    primary = nodes["kind"].eq("primary_substation") if "kind" in nodes \
+        else pd.Series(False, index=nodes.index)
+    for column in ("reverse_flow_1pct", "reverse_flow_5pct"):
+        nodes[column] = pd.array([pd.NA] * len(nodes), dtype="boolean")
+        nodes.loc[primary, column] = False
+    names = nodes["name"].where(primary)
+    rows = []
+    for item in reverse_flow.itertuples():
+        target = normalise_name(item.substation)
+        scores = names.dropna().map(lambda name: name_similarity(name, item.substation)
+                                    + 0.01 * (normalise_name(name) == target))
+        best = scores.idxmax() if len(scores) else None
+        score = min(float(scores.max()), 1.0) if len(scores) else 0.0
+        matched = best is not None and score >= min_similarity
+        if matched:
+            same = (nodes["osm_id"] == nodes.at[best, "osm_id"]) & primary \
+                if nodes.at[best, "osm_id"] is not None else nodes.index == best
+            nodes.loc[same, "reverse_flow_1pct"] = bool(item.reverse_flow_1pct)
+            nodes.loc[same, "reverse_flow_5pct"] = bool(item.reverse_flow_5pct)
+        rows.append({"substation": item.substation, "province": item.province,
+                     "reverse_flow_5pct": item.reverse_flow_5pct,
+                     "node_id": nodes.at[best, "node_id"] if matched else None,
+                     "osm_name": nodes.at[best, "name"] if matched else None,
+                     "score": round(score, 3), "matched": matched})
+    return nodes, pd.DataFrame(rows)
+
+
+def load_fvg_grid(area, *, crs="EPSG:6708", osm_dir, cache_dir=None, buffer_m=15_000.0,
+                  reverse_flow_year=2025, assume_mv_kv=20.0, min_mv_km_per_km2=0.5,
+                  sources=None, update_osm=False):
+    """
+    The grid around ``area`` (a polygon in ``crs``) in Friuli-Venezia
+    Giulia. No access capacity is published per node (``available_mw`` NaN),
+    so instead:
+
+    * OSM's topology (Geofabrik ``europe/italy/nord-est``), with an MV
+      busbar at ``assume_mv_kv`` (e-distribuzione's 20 kV) on the primary
+      substations OSM tags with their high voltage only;
+    * e-distribuzione's reverse power flow of ``reverse_flow_year`` on the
+      primary substations matched by name (``italian_reverse_flow``,
+      ``match_reverse_flow``): where generation already exceeds the load;
+    * each node's ``cp_area``, the GSE area of influence of the primary
+      substation it stands in (``fvg_data.fvg_substation_areas``).
+
+    The municipalities with connection problems are a property of the
+    parcel, not of the node (``fvg_data.fvg_critical_municipalities``).
+    """
+    from . import fvg_data
+
+    sources = sources or load_grid_sources()
+    power = load_subregion_power(osm_subregion(pilot="FVG", sources=sources), osm_dir,
+                                 crs_out=crs, update=update_osm)
+    power = clip_to_area(power, area, buffer_m)
+    osm_nodes, lines, substations, solar = osm_grid_layers(power, assume_mv_kv=assume_mv_kv)
+    nodes, report = match_reverse_flow(osm_nodes, italian_reverse_flow(
+        reverse_flow_year, provinces=FVG_PROVINCES))
+
+    areas = fvg_data.fvg_substation_areas(gpd.GeoSeries([area], crs=crs), buffer_m=buffer_m,
+                                          cache_dir=cache_dir)
+    nodes["cp_area"] = None
+    if len(areas) and len(nodes):
+        joined = gpd.sjoin(nodes[["geometry"]], areas.to_crs(nodes.crs)[["cp_area", "geometry"]],
+                           how="left", predicate="within")
+        joined = joined[~joined.index.duplicated()]
+        nodes["cp_area"] = joined["cp_area"].reindex(nodes.index).to_numpy()
+
+    municipalities = fvg_data.fvg_critical_municipalities(cache_dir=cache_dir).to_crs(crs)
+    near = clip_to_area(municipalities.rename(columns={"municipality": "municipality_code"}),
+                        area, buffer_m)
+    quality = osm_quality(osm_nodes, lines, near, min_mv_km_per_km2=min_mv_km_per_km2) \
+        if len(near) and len(osm_nodes) else None
+    extract = power["osm_extract_date"].iloc[0] if "osm_extract_date" in power and len(power) \
+        else None
+    matched = int(report["matched"].sum()) if len(report) else 0
+    labels = [f"e-distribuzione, reverse power flow {reverse_flow_year} (list of 28/02/"
+              f"{reverse_flow_year + 1}): {matched} of {len(report)} FVG substations matched "
+              f"to OSM by name",
+              "GSE areas of influence of the primary substations (IRDAT FVG, "
+              "CER:AREECONVENZIONALI_CP)",
+              f"MV busbar assumed at {assume_mv_kv:g} kV on the primary substations OSM "
+              f"tags with HV only",
+              "No access capacity is published per node in Italy: available_mw is unknown"]
     nodes = nodes.sort_values(["kind", "node_id"]).reset_index(drop=True)
     return GridData(nodes=nodes, lines=lines.reset_index(drop=True), substations=substations,
                     solar=solar, quality=quality, match_report=report,

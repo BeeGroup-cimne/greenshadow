@@ -70,6 +70,32 @@ detail.
   `site_loss_factors_{roofs,parcels}.csv`.
 
 ### Added
+- **Friuli-Venezia Giulia** (plan F9): `python -m greenshadow.pipelines fvg
+  Pradamano ...` (`pipelines/fvg.py`, `FVGMunicipalityPipeline`), from open
+  regional and national services.
+  - **Parcels:** the Italian cadastre, from the Agenzia delle Entrate's
+    INSPIRE WFS (`parcel_sources.italian_cadastral_parcels`, tiled, with
+    retries and refused boxes split; roads and waters left out).
+  - **Crops:** the JRC's EU crop map 2022, read remotely
+    (`eucropmap_crops`: majority class and its purity, below 0.6 unknown;
+    `crop_mappings/eucropmap.csv`). The regional technical map's vineyards
+    and orchards override it.
+  - **Exclusions:** natural permanent meadows of LR 9/2005 are left out of
+    every plant (`pv_excluded`, which `agricultural_parcels` now honours).
+  - **Context per parcel:** the share inside an authorised PV or
+    agrivoltaic project, the critical-connection municipalities and the
+    primary substation's area (`FVGAdapter`, `fvg_data`).
+  - **LiDAR:** the regional survey of 2017–2020, from LAZ tiles downloaded
+    by hand from Eagle FVG. A run without them lists the tiles it needs.
+  - **Grid:** OSM `nord-est` with an assumed 20 kV busbar on primary
+    substations tagged with HV only, plus e-distribuzione's reverse power
+    flow 2025 matched by name (`grid_data.load_fvg_grid`,
+    `helpers/extract_reverse_flow.py`, `data/grid/it_reverse_flow_2025.csv`).
+    Connections carry it as `node_reverse_flow_1pct` / `_5pct` and
+    `node_cp_area`.
+  - **Prices:** bidding zone `IT_NORD`.
+  - **Refactor:** the LiDAR terrain stage moved out of the Catalan pipeline
+    (`pipelines/lidar_terrain.py`), unchanged.
 - **Electricity prices and capture prices** (`greenshadow.prices`; plan F8):
   the price stays a fixed, configured one by default
   (`Economics.electricity_price_eur_mwh`, `--price`). With

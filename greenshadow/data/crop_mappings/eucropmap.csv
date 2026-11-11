@@ -1,0 +1,26 @@
+code,crop,agricultural,permanent,note
+100,,0,0,artificial
+211,cereal,1,0,common wheat
+212,cereal,1,0,durum wheat
+213,cereal,1,0,barley
+214,cereal,1,0,rye
+215,cereal,1,0,oats
+216,maize,1,0,maize
+217,,1,0,rice: flooded and no shade profile
+218,cereal,1,0,triticale
+219,cereal,1,0,other cereals
+221,vegetables,1,0,potatoes
+222,vegetables,1,0,sugar beet
+223,vegetables,1,0,other root crops
+230,,1,0,other non-permanent industrial crops
+231,,1,0,sunflower: no shade profile
+232,cereal,1,0,rape and turnip rape (winter as HCAT rapeseed)
+233,soy,1,0,soya
+240,grain_legumes,1,0,dry pulses
+250,forage,1,0,fodder crops (cereals and leguminous)
+290,,1,0,bare arable land
+300,,0,1,woodland and shrubland including permanent crops: agricultural only where another source says so
+500,grazing,1,0,grasslands
+600,,0,0,bare land and lichens and moss
+700,,0,0,water
+800,,0,0,wetlands

@@ -10,8 +10,9 @@ Every figure goes to docs/images/manual/, every table between the
 markers of the chapters; the text around them is written by hand. Figures
 and tables come from the catalogues (pv_catalogue_2026.yaml, crops.yaml) and
 the library's own functions; those whose name ends in ``_alpicat`` come from
-the outputs of the Alpicat run (docs/example_run_alpicat.md) and are left as
-they are when that run is not on disk.
+the outputs of the Alpicat run (docs/example_run_alpicat.md), those ending in
+``_pradamano`` from the FVG run of Pradamano, and they are left as they are
+when their run is not on disk.
 
 --check writes nothing and fails when a chapter links a figure that does not
 exist, a generated table is not what the catalogues and the code give today
@@ -39,6 +40,8 @@ IMAGES = ROOT / "docs" / "images" / "manual"
 IMAGE_LINK = "../images/manual/"
 DEFAULT_ALPICAT = pathlib.Path(os.environ.get("GREENSHADOW_ALPICAT",
                                               "/mnt/data/greenshadow/Alpicat"))
+DEFAULT_PRADAMANO = pathlib.Path(os.environ.get("GREENSHADOW_PRADAMANO",
+                                                "/mnt/data/greenshadow/Pradamano"))
 
 #: Alpicat (Segrià, Lleida): where the clear-sky sun of the crop-light
 #: figures and the solstice shadows are worked out.
@@ -70,13 +73,28 @@ TRACTOR_M = (2.5, 3.0)
 class Context:
     """What the figures and tables read, loaded once and on demand."""
 
-    def __init__(self, alpicat):
+    def __init__(self, alpicat, pradamano=None):
         self.alpicat = pathlib.Path(alpicat) if alpicat else None
+        self.pradamano = pathlib.Path(pradamano) if pradamano else None
 
     @property
     def has_alpicat(self):
         return (self.alpicat is not None
                 and (self.alpicat / "parcel_pv_scenarios.csv").exists())
+
+    @property
+    def has_pradamano(self):
+        return (self.pradamano is not None
+                and (self.pradamano / "grid" / "grid_nodes.gpkg").exists()
+                and (self.pradamano / "parcels" / "cadastre_G969.parquet").exists())
+
+    def has_run_for(self, name):
+        """Whether the run a figure or table ``name`` is made from is on disk."""
+        if "_alpicat" in name:
+            return self.has_alpicat
+        if "_pradamano" in name:
+            return self.has_pradamano
+        return True
 
     @functools.cached_property
     def catalogue(self):
@@ -175,8 +193,6 @@ def table(name):
     return wrap
 
 
-def needs_alpicat(name):
-    return "_alpicat" in name
 
 
 # ============================================================
@@ -1795,6 +1811,61 @@ def table_price_zones(ctx):
     return _md_table(("Zone", "EIC code", "Pilot"), rows)
 
 
+@table("fvg_pradamano")
+def table_fvg_pradamano(ctx):
+    """What the FVG run of Pradamano read: parcels, crops, projects, tiles, grid."""
+    import geopandas as gpd
+    from greenshadow import fvg_data
+    from greenshadow.grid_data import read_grid_data
+    from greenshadow.parcel_sources import FVGAdapter, agricultural_parcels
+
+    run = ctx.pradamano
+    town = fvg_data.fvg_municipality("Pradamano", cache_dir=run.parent / "fvg_data")
+    parcels = FVGAdapter().load(town.geometry.iloc[0], 2025, run / "parcels",
+                                cadastral_code="G969")
+    farmed = agricultural_parcels(parcels)
+    crops = farmed["crop_group"].fillna("unknown").value_counts()
+    sources = parcels["crop_source"].value_counts()
+    grid = read_grid_data(run / "grid")
+    nodes = grid.nodes
+    primary = nodes[nodes["kind"] == "primary_substation"].drop_duplicates("osm_id")
+    reverse = primary[primary["reverse_flow_1pct"].fillna(False).astype(bool)]
+    five = reverse[reverse["reverse_flow_5pct"].fillna(False).astype(bool)]
+    rows = [
+        ("Municipality", f"{town.municipality.iloc[0]} (ISTAT {town.istat_code.iloc[0]}, "
+                         f"cadastral {town.cadastral_code.iloc[0]}), "
+                         f"{town.geometry.area.iloc[0] / 1e4:,.0f} ha"),
+        ("Cadastral parcels", f"{len(parcels):,} on {parcels.geometry.area.sum() / 1e4:,.0f} ha"),
+        ("Crop from", ", ".join(f"{k} {v:,}" for k, v in sources.items())),
+        ("Agricultural parcels", f"{len(farmed):,} on {farmed.geometry.area.sum() / 1e4:,.0f} ha"),
+        ("By crop", ", ".join(f"{k} {v:,}" for k, v in crops.items())),
+        ("Left out (protected meadows)", f"{int(parcels['pv_excluded'].sum()):,}"),
+        ("Partly inside an authorised project", f"{int((parcels['authorised_pv_share'] > 0).sum()):,}"),
+        ("Connection critical in the municipality",
+         "yes" if bool(parcels["critical_municipality"].fillna(False).any()) else "no"),
+    ]
+    projects = run / "fvg_pv_projects.gpkg"
+    if projects.exists():
+        frame = gpd.read_file(projects)
+        kinds = frame["kind"].value_counts()
+        rows.append(("Authorised projects within 15 km",
+                     f"{len(frame)} ({', '.join(f'{k} {v}' for k, v in kinds.items())}), "
+                     f"{frame['peak_kwp'].sum() / 1000:,.0f} MWp declared"))
+    tiles = run / "lidar_tiles.gpkg"
+    if tiles.exists():
+        frame = gpd.read_file(tiles)
+        rows.append(("LiDAR tiles (with the 500 m buffer)",
+                     f"{len(frame)}, flown {fvg_data.fvg_acquisition_date(frame)}"))
+    rows += [
+        ("Grid within 15 km", f"{len(nodes):,} nodes ({len(primary)} primary substations), "
+                              f"{grid.lines.geometry.length.sum() / 1000:,.0f} km of lines"),
+        ("Reverse power flow 2025", f"{len(reverse)} primary substations at 1 % of the hours "
+                                    f"or more ({', '.join(sorted(reverse['name']))}); "
+                                    f"{len(five)} of them at 5 %"),
+    ]
+    return _md_table(("", "Value"), rows)
+
+
 @table("cashflow_example")
 def table_cashflow(ctx):
     result, economics, capex, opex, (year, cost) = _cashflow_example(ctx)
@@ -2034,7 +2105,7 @@ def _fill(ctx, text, *, check=False, problems=None, where=""):
         if name not in TABLES:
             problems.append(f"{where}: unknown generated table {name!r}")
             return match.group(0)
-        if needs_alpicat(name) and not ctx.has_alpicat:
+        if not ctx.has_run_for(name):
             return match.group(0)
         body = _render(ctx, name)
         if check and body != match["body"]:
@@ -2059,8 +2130,8 @@ def build_figures(ctx, pattern=None):
     for name, func in FIGURES.items():
         if pattern and not fnmatch.fnmatch(name, pattern):
             continue
-        if needs_alpicat(name) and not ctx.has_alpicat:
-            print(f"  skipped (no Alpicat run): {name}")
+        if not ctx.has_run_for(name):
+            print(f"  skipped (its run is not on disk): {name}")
             continue
         _save(func(ctx), name)
         print(f"  figure: {name}")
@@ -2106,13 +2177,17 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--alpicat", default=str(DEFAULT_ALPICAT),
                         help="the Alpicat run's output folder")
+    parser.add_argument("--pradamano", default=str(DEFAULT_PRADAMANO),
+                        help="the FVG run of Pradamano's output folder")
     parser.add_argument("--only", choices=("figures", "tables"))
     parser.add_argument("--figure", help="build only the figures matching this pattern")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args(argv)
-    ctx = Context(args.alpicat)
+    ctx = Context(args.alpicat, args.pradamano)
     if not ctx.has_alpicat:
         print(f"No Alpicat run at {args.alpicat}: its figures and tables are left as they are.")
+    if not ctx.has_pradamano:
+        print(f"No Pradamano run at {args.pradamano}: its tables are left as they are.")
 
     if args.check:
         problems = check(ctx)

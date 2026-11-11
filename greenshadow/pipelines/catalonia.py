@@ -33,7 +33,6 @@ from functools import cached_property
 from typing import Dict, Mapping, Optional, Sequence, Union
 
 from ..buildings_infer import detect_roof_planes_tiled, filter_roof_planes_by_aoi
-from ..dsm_dem_estimation import build_digital_model_from_lidar_tiled
 from ..lidar import (icgc_download_from_geojson, icgc_lidar_acquisition_date,
                      icgc_tiles_from_geojson)
 from ..logging_utils import indent, info, section_context, success, warning
@@ -48,6 +47,7 @@ from ..rural_parcels import (load_spanish_preserved_regions,
                              tag_parcels_with_preserved_areas)
 from .base import (PipelineConfig, PipelineResult, RoofLidar, RoofPlanes,
                    SolarPipeline, TerrainModels, run_pipelines)
+from .lidar_terrain import build_lidar_terrain, lidar_terrain_models, missing_terrain
 
 # LiDAR classes of the ICGC territorial LiDAR v3r1:
 # https://datacloud.ide.cat/especificacions/lidar-territorial-v3r1-20250905.pdf
@@ -278,113 +278,17 @@ class CataloniaMunicipalityPipeline(SolarPipeline):
 
     def build_terrain(self, aoi) -> TerrainModels:
         cfg = self.config
-        t = TerrainModels(
-            dsm=self.path("dsm.tif"),
-            dsm_class=self.path("dsm_class.tif"),
-            dsm_slope=self.path("dsm_slope.tif"),
-            dsm_aspect=self.path("dsm_aspect.tif"),
-            dsm_no_vegetation=self.path("dsm_no_vegetation.tif"),
-            dsm_no_vegetation_class=self.path("dsm_no_vegetation_class.tif"),
-            dsm_no_vegetation_slope=self.path("dsm_no_vegetation_slope.tif"),
-            dsm_no_vegetation_aspect=self.path("dsm_no_vegetation_aspect.tif"),
-            dem=self.path("dem.tif"),
-            dem_slope=self.path("dem_slope.tif"),
-            dem_aspect=self.path("dem_aspect.tif"),
-            svf=self.path("svf.tif"),
-            svf_no_vegetation=self.path("svf_no_vegetation.tif"),
-        )
+        t = lidar_terrain_models(self.path)
         # The tiles are needed by the roof detector even when every raster is
         # already on disk; finding them is cached and downloading skips the
         # files already there.
         self._download_lidar(aoi)
-
         rebuild = cfg.recalculate_digital_models
-        missing = [p for p in (t.dsm, t.dsm_no_vegetation, t.dem) if not os.path.exists(p)]
-        buildings = self._cadastre_buildings() if (missing or rebuild) else None
-
-        common = dict(
-            laz_paths=self.laz_paths,
-            resolution=cfg.resolution,
-            epsg=cfg.epsg,
-            aoi=aoi,
-            aoi_epsg=4326,
-            aoi_buffer_in_meters=cfg.aoi_buffer_m,
-            aggregation="max",
-            # Classification correction from the cadastral footprints
-            classification_correction_buildings_gdf=buildings,
-            classification_correction_buildings_mode="strict",
-            classification_correction_building_class_value=6,
-            classification_correction_building_buffer_m=1,
-            smooth_window_size=11,
-            smooth_iterations=1,
-        )
-        # Construction cranes: the jib returns sit tens of metres above the
-        # roofs and win the "max" aggregation, leaving a streak that casts a
-        # long false shadow. Removed only when thin AND elongated AND standing
-        # clear of everything around it AND seen through by the laser - so
-        # chimneys, lift shafts and spires stay.
-        surface = dict(common, building_classes=BUILDING_CLASSES,
-                       fill_gaps="smart_general", crane_removal=True)
-
-        if not os.path.exists(t.dsm) or rebuild:
-            with indent("Generating Digital Surface Model (DSM)"):
-                build_digital_model_from_lidar_tiled(
-                    out_path=t.dsm,
-                    out_classification_path=t.dsm_class,
-                    out_slope_path=t.dsm_slope,
-                    out_aspect_path=t.dsm_aspect,
-                    classification=(1, 2, 3, 4, 5, 6, 8, 9, 17, 77),
-                    smooth_classes=(2, 3, 4, 5, 6, 8, 9, 17),
-                    smooth_mode={"terrain": "gaussian", "buildings": None,
-                                 "vegetation": None},
-                    **surface,
-                )
-                success(f"DSM generated: {t.dsm}")
-        else:
-            info(f"Using existing DSM: {t.dsm}")
-
-        if not os.path.exists(t.dsm_no_vegetation) or rebuild:
-            with indent("Generating Digital Surface Model (DSM) without vegetation"):
-                build_digital_model_from_lidar_tiled(
-                    out_path=t.dsm_no_vegetation,
-                    out_classification_path=t.dsm_no_vegetation_class,
-                    out_slope_path=t.dsm_no_vegetation_slope,
-                    out_aspect_path=t.dsm_no_vegetation_aspect,
-                    classification=(1, 2, 6, 8, 17, 9, 77),
-                    smooth_classes=(2, 8, 6, 17, 9, 77),
-                    smooth_mode={"terrain": "gaussian", "buildings": None},
-                    **surface,
-                )
-                success(f"DSM without vegetation generated: {t.dsm_no_vegetation}")
-        else:
-            info(f"Using existing DSM without vegetation: {t.dsm_no_vegetation}")
-
-        if not os.path.exists(t.dem) or rebuild:
-            with indent("Generating Digital Elevation Model (DEM)"):
-                build_digital_model_from_lidar_tiled(
-                    out_path=t.dem,
-                    out_slope_path=t.dem_slope,
-                    out_aspect_path=t.dem_aspect,
-                    classification=(2, 8, 17, 9),
-                    fill_gaps="dem",
-                    # Drop the points under the buildings of the DSM
-                    filter_raster_path=t.dsm_class,
-                    filter_raster_band=1,
-                    filter_points_from_class=[6, 17, 77],
-                    filter_mode="exclude",
-                    # and the isolated ones, before rasterising
-                    isolated_points_exclusion_ratio=0.9,
-                    isolated_window_size=7,
-                    # Class 6 because classification_correction_building_class_value=6
-                    smooth_classes=(1, 2, 6, 8, 17, 9),
-                    smooth_unary=True,
-                    smooth_mode="gaussian",
-                    **common,
-                )
-                success(f"DEM generated: {t.dem}")
-        else:
-            info(f"Using existing DEM: {t.dem}")
-        return t
+        buildings = self._cadastre_buildings() if (missing_terrain(t) or rebuild) else None
+        return build_lidar_terrain(t, self.laz_paths, aoi, resolution=cfg.resolution,
+                                   epsg=cfg.epsg, aoi_buffer_m=cfg.aoi_buffer_m,
+                                   rebuild=rebuild, buildings=buildings,
+                                   building_classes=BUILDING_CLASSES)
 
     def svf_options(self, class_path):
         return dict(

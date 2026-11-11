@@ -1,0 +1,1730 @@
+operator,region,province,substation,section,reverse_flow_1pct,reverse_flow_5pct,year
+e-distribuzione,Abruzzo,AQ,AVEZZANO,60,True,True,2025
+e-distribuzione,Abruzzo,AQ,AVEZZANO,61,True,False,2025
+e-distribuzione,Abruzzo,AQ,AVEZZANO ZI,61,True,True,2025
+e-distribuzione,Abruzzo,AQ,BAZZANO,60,True,True,2025
+e-distribuzione,Abruzzo,AQ,BAZZANO,61,True,False,2025
+e-distribuzione,Abruzzo,AQ,CARSOLI,60,True,True,2025
+e-distribuzione,Abruzzo,AQ,CARSOLI,61,True,False,2025
+e-distribuzione,Abruzzo,AQ,COLLARMELE,60,True,True,2025
+e-distribuzione,Abruzzo,AQ,COLLARMELE,61,True,True,2025
+e-distribuzione,Abruzzo,AQ,SCOPPITO,60,True,False,2025
+e-distribuzione,Abruzzo,AQ,SCOPPITO,61,True,True,2025
+e-distribuzione,Abruzzo,AQ,SULMONA CITTA,61,True,True,2025
+e-distribuzione,Abruzzo,AQ,SULMONA NI,60,True,True,2025
+e-distribuzione,Abruzzo,AQ,SULMONA NI,61,True,True,2025
+e-distribuzione,Abruzzo,AQ,TAGLIACOZZO,60,True,True,2025
+e-distribuzione,Abruzzo,AQ,TAGLIACOZZO,61,True,True,2025
+e-distribuzione,Abruzzo,CH,ATESSA ZI,60,True,True,2025
+e-distribuzione,Abruzzo,CH,ATESSA ZI,61,True,False,2025
+e-distribuzione,Abruzzo,CH,ATESSA ZI,62,True,False,2025
+e-distribuzione,Abruzzo,CH,ATESSA ZI,63,True,True,2025
+e-distribuzione,Abruzzo,CH,CARUNCHIO,60,True,True,2025
+e-distribuzione,Abruzzo,CH,CASOLI,60,True,True,2025
+e-distribuzione,Abruzzo,CH,CASOLI,61,True,True,2025
+e-distribuzione,Abruzzo,CH,CHIETI ZI,61,True,False,2025
+e-distribuzione,Abruzzo,CH,FOSSACESIA,61,True,True,2025
+e-distribuzione,Abruzzo,CH,GISSI,60,True,True,2025
+e-distribuzione,Abruzzo,CH,GISSI,61,True,True,2025
+e-distribuzione,Abruzzo,CH,GUARDIAGRELE,60,True,True,2025
+e-distribuzione,Abruzzo,CH,GUARDIAGRELE,61,True,True,2025
+e-distribuzione,Abruzzo,CH,LAMA DEI PELIGNI,61,True,True,2025
+e-distribuzione,Abruzzo,CH,LANCIANO,60,True,False,2025
+e-distribuzione,Abruzzo,CH,LANCIANO,61,True,True,2025
+e-distribuzione,Abruzzo,CH,SAN SALVO,61,True,True,2025
+e-distribuzione,Abruzzo,CH,SAN SALVO ZI,60,True,True,2025
+e-distribuzione,Abruzzo,CH,SAN SALVO ZI,61,True,True,2025
+e-distribuzione,Abruzzo,CH,SAN SALVO ZI,62,True,True,2025
+e-distribuzione,Abruzzo,CH,VASTO,60,True,False,2025
+e-distribuzione,Abruzzo,CH,VASTO,61,True,False,2025
+e-distribuzione,Abruzzo,CH,VILLA SANTA MARIA,60,True,True,2025
+e-distribuzione,Abruzzo,PE,BOLOGNANO,60,True,True,2025
+e-distribuzione,Abruzzo,PE,PENNE,60,True,True,2025
+e-distribuzione,Abruzzo,PE,PENNE,61,True,True,2025
+e-distribuzione,Abruzzo,PE,POPOLI,60,True,True,2025
+e-distribuzione,Abruzzo,PE,POPOLI,61,True,True,2025
+e-distribuzione,Abruzzo,PE,ROSCIANO,61,True,True,2025
+e-distribuzione,Abruzzo,PE,SCAFA,61,True,False,2025
+e-distribuzione,Abruzzo,TE,ALBA ADRIATICA,61,True,True,2025
+e-distribuzione,Abruzzo,TE,CELLINO ATTANASIO,60,True,True,2025
+e-distribuzione,Abruzzo,TE,CELLINO ATTANASIO,61,True,True,2025
+e-distribuzione,Abruzzo,TE,CIVITELLA DEL TRONTO,60,True,True,2025
+e-distribuzione,Abruzzo,TE,GIULIANOVA,60,True,True,2025
+e-distribuzione,Abruzzo,TE,ISOLA DEL GRAN SASSO,60,True,True,2025
+e-distribuzione,Abruzzo,TE,PINETO,60,True,True,2025
+e-distribuzione,Abruzzo,TE,ROSETO,60,True,True,2025
+e-distribuzione,Abruzzo,TE,ROSETO,61,True,True,2025
+e-distribuzione,Abruzzo,TE,SANT'OMERO,60,True,True,2025
+e-distribuzione,Abruzzo,TE,SANT'OMERO,61,True,True,2025
+e-distribuzione,Abruzzo,TE,TERAMO Z.I.,60,True,False,2025
+e-distribuzione,Basilicata,MT,FERRANDINA CP,81,True,True,2025
+e-distribuzione,Basilicata,MT,FERRANDINA CP,82,True,True,2025
+e-distribuzione,Basilicata,MT,MATERA CP,81,True,False,2025
+e-distribuzione,Basilicata,MT,MATERA NORD CP,81,True,True,2025
+e-distribuzione,Basilicata,MT,MATERA NORD CP,82,True,True,2025
+e-distribuzione,Basilicata,MT,NOVA SIRI CP,72,True,True,2025
+e-distribuzione,Basilicata,MT,PISTICCI CP,81,True,True,2025
+e-distribuzione,Basilicata,MT,PISTICCI CP,82,True,True,2025
+e-distribuzione,Basilicata,MT,POLICORO CP,73,True,True,2025
+e-distribuzione,Basilicata,MT,SALANDRA CP,81,True,True,2025
+e-distribuzione,Basilicata,MT,SALANDRA CP,82,True,True,2025
+e-distribuzione,Basilicata,MT,SAN MAURO FORTE CP,81,True,True,2025
+e-distribuzione,Basilicata,MT,SAN MAURO FORTE CP,82,True,True,2025
+e-distribuzione,Basilicata,MT,SCANZANO JONICO CP,81,True,True,2025
+e-distribuzione,Basilicata,MT,SCANZANO JONICO CP,82,True,True,2025
+e-distribuzione,Basilicata,MT,TRICARICO CP,81,True,True,2025
+e-distribuzione,Basilicata,MT,TRICARICO CP,82,True,True,2025
+e-distribuzione,Basilicata,PZ,ANZI CP,72,True,True,2025
+e-distribuzione,Basilicata,PZ,ANZI CP,73,True,True,2025
+e-distribuzione,Basilicata,PZ,ATELLA CP,81,True,True,2025
+e-distribuzione,Basilicata,PZ,ATELLA CP,82,True,True,2025
+e-distribuzione,Basilicata,PZ,AVIGLIANO CP,81,True,True,2025
+e-distribuzione,Basilicata,PZ,AVIGLIANO CP,82,True,True,2025
+e-distribuzione,Basilicata,PZ,BARAGIANO CP,81,True,True,2025
+e-distribuzione,Basilicata,PZ,BARAGIANO CP,82,True,False,2025
+e-distribuzione,Basilicata,PZ,BARILE CP,72,True,True,2025
+e-distribuzione,Basilicata,PZ,BARILE CP,73,True,True,2025
+e-distribuzione,Basilicata,PZ,CORLETO CP,80,True,False,2025
+e-distribuzione,Basilicata,PZ,GENZANO DI LUCANIA CP,81,True,True,2025
+e-distribuzione,Basilicata,PZ,GENZANO DI LUCANIA CP,82,True,True,2025
+e-distribuzione,Basilicata,PZ,ISCA PANTANELLE CP,81,True,True,2025
+e-distribuzione,Basilicata,PZ,ISCA PANTANELLE CP,82,True,True,2025
+e-distribuzione,Basilicata,PZ,LAURIA CP,81,True,False,2025
+e-distribuzione,Basilicata,PZ,LAURIA CP,82,True,False,2025
+e-distribuzione,Basilicata,PZ,MARSICO NUOVO CP,72,True,True,2025
+e-distribuzione,Basilicata,PZ,MARSICO NUOVO CP,73,True,False,2025
+e-distribuzione,Basilicata,PZ,MELFI CP,81,True,True,2025
+e-distribuzione,Basilicata,PZ,MELFI CP,82,True,True,2025
+e-distribuzione,Basilicata,PZ,MELFI FIAT CP,81,True,True,2025
+e-distribuzione,Basilicata,PZ,MELFI FIAT CP,82,True,True,2025
+e-distribuzione,Basilicata,PZ,MELFI IND. CP,81,True,True,2025
+e-distribuzione,Basilicata,PZ,POTENZA CP,76,True,True,2025
+e-distribuzione,Basilicata,PZ,POTENZA EST CP,81,True,True,2025
+e-distribuzione,Basilicata,PZ,SENISE CP,81,True,True,2025
+e-distribuzione,Basilicata,PZ,SENISE CP,82,True,True,2025
+e-distribuzione,Basilicata,PZ,TITO CP,81,True,True,2025
+e-distribuzione,Basilicata,PZ,TITO CP,82,True,True,2025
+e-distribuzione,Basilicata,PZ,TITO CP,83,True,True,2025
+e-distribuzione,Basilicata,PZ,VENOSA CP,81,True,True,2025
+e-distribuzione,Basilicata,PZ,VIGGIANO CP,81,True,False,2025
+e-distribuzione,Basilicata,PZ,VIGGIANO CP,82,True,True,2025
+e-distribuzione,Calabria,CS,AMENDOLARA,34,True,True,2025
+e-distribuzione,Calabria,CS,CALOVETO,31,True,False,2025
+e-distribuzione,Calabria,CS,CALOVETO,34,True,True,2025
+e-distribuzione,Calabria,CS,CAMMARATA,31,True,True,2025
+e-distribuzione,Calabria,CS,CAMMARATA,34,True,True,2025
+e-distribuzione,Calabria,CS,CARIATI,34,True,True,2025
+e-distribuzione,Calabria,CS,CASTROVILLARI,31,True,False,2025
+e-distribuzione,Calabria,CS,CASTROVILLARI,34,True,False,2025
+e-distribuzione,Calabria,CS,CECITA,31,True,True,2025
+e-distribuzione,Calabria,CS,CECITA,34,True,True,2025
+e-distribuzione,Calabria,CS,CORIGLIANO,31,True,True,2025
+e-distribuzione,Calabria,CS,CORIGLIANO,34,True,True,2025
+e-distribuzione,Calabria,CS,LUZZI,31,True,False,2025
+e-distribuzione,Calabria,CS,LUZZI,34,True,True,2025
+e-distribuzione,Calabria,CS,RENDE,31,True,False,2025
+e-distribuzione,Calabria,CS,RENDE,34,True,True,2025
+e-distribuzione,Calabria,CS,RENDE,37,True,True,2025
+e-distribuzione,Calabria,CS,ROGLIANO,34,True,False,2025
+e-distribuzione,Calabria,CS,ROSSANO,31,True,False,2025
+e-distribuzione,Calabria,CS,S.BARBARA,34,True,False,2025
+e-distribuzione,Calabria,CS,S.BARBARA,38,True,True,2025
+e-distribuzione,Calabria,CS,S.MARCO ARG.,34,True,True,2025
+e-distribuzione,Calabria,CS,SIBARI,31,True,True,2025
+e-distribuzione,Calabria,CS,SIBARI 2,31,True,False,2025
+e-distribuzione,Calabria,CS,SIBARI 2,34,True,True,2025
+e-distribuzione,Calabria,CS,TARSIA,31,True,True,2025
+e-distribuzione,Calabria,CS,TARSIA,34,True,True,2025
+e-distribuzione,Calabria,CS,TORANO,31,True,True,2025
+e-distribuzione,Calabria,CS,TORANO,34,True,False,2025
+e-distribuzione,Calabria,CS,VILLAPIANA,31,True,True,2025
+e-distribuzione,Calabria,CS,VILLAPIANA,34,True,True,2025
+e-distribuzione,Calabria,CZ,AMATO,31,True,True,2025
+e-distribuzione,Calabria,CZ,AMATO,34,True,True,2025
+e-distribuzione,Calabria,CZ,BORGIA,34,True,False,2025
+e-distribuzione,Calabria,CZ,CATANZARO 2,34,True,False,2025
+e-distribuzione,Calabria,CZ,CHIARAVALLE,37,True,True,2025
+e-distribuzione,Calabria,CZ,FALERNA,34,True,True,2025
+e-distribuzione,Calabria,CZ,FEROLETO,34,True,False,2025
+e-distribuzione,Calabria,CZ,GIRIFALCO,34,True,True,2025
+e-distribuzione,Calabria,CZ,GIRIFALCO,37,True,True,2025
+e-distribuzione,Calabria,CZ,LAMEZIA T.,34,True,True,2025
+e-distribuzione,Calabria,CZ,S.EUF.IND.LE,31,True,True,2025
+e-distribuzione,Calabria,CZ,S.EUF.IND.LE,34,True,True,2025
+e-distribuzione,Calabria,CZ,SIMERI MARE,31,True,True,2025
+e-distribuzione,Calabria,CZ,SOVERIA M.,31,True,False,2025
+e-distribuzione,Calabria,CZ,SOVERIA M.,34,True,True,2025
+e-distribuzione,Calabria,KR,CROTONE IND.,31,True,True,2025
+e-distribuzione,Calabria,KR,CROTONE IND.,34,True,True,2025
+e-distribuzione,Calabria,KR,CUTRO,34,True,True,2025
+e-distribuzione,Calabria,KR,ISOLA C.R.,34,True,True,2025
+e-distribuzione,Calabria,KR,PAPANICE,31,True,True,2025
+e-distribuzione,Calabria,KR,PAPANICE,34,True,True,2025
+e-distribuzione,Calabria,KR,STRONGOLI,31,True,True,2025
+e-distribuzione,Calabria,RC,BAGNARA,34,True,True,2025
+e-distribuzione,Calabria,RC,GIOIA IND.LE,34,True,False,2025
+e-distribuzione,Calabria,RC,PALMI SUD,31,True,True,2025
+e-distribuzione,Calabria,RC,ROSARNO,31,True,True,2025
+e-distribuzione,Calabria,RC,S.ILARIO,31,True,False,2025
+e-distribuzione,Calabria,RC,S.PROCOPIO,31,True,True,2025
+e-distribuzione,Calabria,RC,S.PROCOPIO,34,True,True,2025
+e-distribuzione,Calabria,RC,TAURIANOVA,31,True,False,2025
+e-distribuzione,Calabria,VV,ARENA,31,True,True,2025
+e-distribuzione,Calabria,VV,IONADI,34,True,False,2025
+e-distribuzione,Calabria,VV,MAIERATO,31,True,True,2025
+e-distribuzione,Calabria,VV,SERRA S.B.,31,True,False,2025
+e-distribuzione,Calabria,VV,SPILINGA,34,True,False,2025
+e-distribuzione,Campania,AV,ARIANO,31,True,True,2025
+e-distribuzione,Campania,AV,AVELLINO NOR,34,True,False,2025
+e-distribuzione,Campania,AV,CALABRITTO,31,True,True,2025
+e-distribuzione,Campania,AV,CALITRI,33,True,True,2025
+e-distribuzione,Campania,AV,CALITRI,34,True,True,2025
+e-distribuzione,Campania,AV,CALORE,31,True,True,2025
+e-distribuzione,Campania,AV,CASSANO,32,True,True,2025
+e-distribuzione,Campania,AV,FLUMERI,34,True,False,2025
+e-distribuzione,Campania,AV,GOLETO,31,True,True,2025
+e-distribuzione,Campania,AV,LACEDONIA,31,True,True,2025
+e-distribuzione,Campania,AV,LACEDONIA,34,True,True,2025
+e-distribuzione,Campania,AV,LACEDONIA,37,True,True,2025
+e-distribuzione,Campania,AV,PRATA P.U.,30,True,False,2025
+e-distribuzione,Campania,AV,PRATA P.U.,33,True,False,2025
+e-distribuzione,Campania,AV,STURNO,33,True,True,2025
+e-distribuzione,Campania,BN,AIROLA,33,True,False,2025
+e-distribuzione,Campania,BN,BENEVEN. IND,35,True,False,2025
+e-distribuzione,Campania,BN,BENEVEN.NORD,31,True,True,2025
+e-distribuzione,Campania,BN,BENEVEN.NORD,37,True,True,2025
+e-distribuzione,Campania,BN,COLLESANNITA,31,True,True,2025
+e-distribuzione,Campania,BN,COLLESANNITA,36,True,True,2025
+e-distribuzione,Campania,BN,MONTEFALCONE,31,True,True,2025
+e-distribuzione,Campania,BN,MONTEFALCONE,33,True,True,2025
+e-distribuzione,Campania,BN,PONTELANDOLFO,31,True,True,2025
+e-distribuzione,Campania,BN,PONTELANDOLFO,33,True,True,2025
+e-distribuzione,Campania,CE,CAPRIATI,32,True,False,2025
+e-distribuzione,Campania,CE,CARINOLA,40,True,False,2025
+e-distribuzione,Campania,CE,GRICIGNANO,31,True,False,2025
+e-distribuzione,Campania,CE,MARZANELLO,34,True,True,2025
+e-distribuzione,Campania,CE,PIGNATARO,31,True,False,2025
+e-distribuzione,Campania,CE,PIGNATARO,34,True,False,2025
+e-distribuzione,Campania,CE,PONTE ANNIBALE,29,True,False,2025
+e-distribuzione,Campania,CE,SESSAAURUNCA,31,True,True,2025
+e-distribuzione,Campania,CE,SESSAAURUNCA,34,True,True,2025
+e-distribuzione,Campania,CE,SUIO,31,True,True,2025
+e-distribuzione,Campania,NA,CAIVANO,58,True,True,2025
+e-distribuzione,Campania,NA,CP Casoria 2,37,True,True,2025
+e-distribuzione,Campania,NA,CP Casoria 2,3A,True,False,2025
+e-distribuzione,Campania,NA,LACCO AMENO,32,True,True,2025
+e-distribuzione,Campania,NA,LACCO AMENO,35,True,True,2025
+e-distribuzione,Campania,NA,NOLA220,34,True,False,2025
+e-distribuzione,Campania,NA,S.GIUSEP.150,31,True,False,2025
+e-distribuzione,Campania,SA,AGROPOLI,34,True,False,2025
+e-distribuzione,Campania,SA,BUCCINO,31,True,True,2025
+e-distribuzione,Campania,SA,BUCCINO,34,True,False,2025
+e-distribuzione,Campania,SA,CAMPAGNA,31,True,True,2025
+e-distribuzione,Campania,SA,CAMPAGNA,33,True,True,2025
+e-distribuzione,Campania,SA,CAPACCIO,39,True,False,2025
+e-distribuzione,Campania,SA,CONTURSI,34,True,True,2025
+e-distribuzione,Campania,SA,EBOLI 1,31,True,True,2025
+e-distribuzione,Campania,SA,EBOLI 1,34,True,False,2025
+e-distribuzione,Campania,SA,EBOLI 2,31,True,False,2025
+e-distribuzione,Campania,SA,EBOLI 2,34,True,False,2025
+e-distribuzione,Campania,SA,FUORNI,34,True,False,2025
+e-distribuzione,Campania,SA,PADULA,30,True,True,2025
+e-distribuzione,Campania,SA,POLLA,31,True,True,2025
+e-distribuzione,Campania,SA,POLLA,34,True,True,2025
+e-distribuzione,Campania,SA,SALENTO,96,True,False,2025
+e-distribuzione,Campania,SA,SALERNO IND,32,True,False,2025
+e-distribuzione,Campania,SA,SALERNO NORD,35,True,True,2025
+e-distribuzione,Campania,SA,TUSCIANO,31,True,True,2025
+e-distribuzione,Campania,SA,TUSCIANO,34,True,True,2025
+e-distribuzione,Emilia Romagna,BO,ALTEDO,71,True,True,2025
+e-distribuzione,Emilia Romagna,BO,ALTEDO,72,True,True,2025
+e-distribuzione,Emilia Romagna,BO,BENTIVOGLIO,71,True,True,2025
+e-distribuzione,Emilia Romagna,BO,BENTIVOGLIO,72,True,False,2025
+e-distribuzione,Emilia Romagna,BO,CALDERARA,71,True,False,2025
+e-distribuzione,Emilia Romagna,BO,CASTEL S.PIETRO,71,True,False,2025
+e-distribuzione,Emilia Romagna,BO,CASTEL S.PIETRO,72,True,False,2025
+e-distribuzione,Emilia Romagna,BO,CASTELMAGGIORE,72,True,False,2025
+e-distribuzione,Emilia Romagna,BO,COLUNGA,72,True,False,2025
+e-distribuzione,Emilia Romagna,BO,IMOLA,73,True,False,2025
+e-distribuzione,Emilia Romagna,BO,IMOLA,74,True,True,2025
+e-distribuzione,Emilia Romagna,BO,MARTIGNONE CP,72,True,True,2025
+e-distribuzione,Emilia Romagna,BO,MEZZOLARA,71,True,False,2025
+e-distribuzione,Emilia Romagna,BO,MEZZOLARA,72,True,True,2025
+e-distribuzione,Emilia Romagna,BO,PONTE RIZZOLI,71,True,False,2025
+e-distribuzione,Emilia Romagna,BO,QUERCETO,72,True,True,2025
+e-distribuzione,Emilia Romagna,BO,S.GIOVANNI PERSICETO,72,True,False,2025
+e-distribuzione,Emilia Romagna,BO,S.PIETRO IN CASALE,71,True,True,2025
+e-distribuzione,Emilia Romagna,BO,S.PIETRO IN CASALE,72,True,False,2025
+e-distribuzione,Emilia Romagna,BO,SCHIAPPA,71,True,True,2025
+e-distribuzione,Emilia Romagna,BO,SCHIAPPA,72,True,True,2025
+e-distribuzione,Emilia Romagna,FC,CAPOCOLLE,71,True,True,2025
+e-distribuzione,Emilia Romagna,FC,CAPOCOLLE,72,True,False,2025
+e-distribuzione,Emilia Romagna,FC,CESENA NORD,71,True,True,2025
+e-distribuzione,Emilia Romagna,FC,CESENA NORD,72,True,False,2025
+e-distribuzione,Emilia Romagna,FC,CESENA OVEST,71,True,False,2025
+e-distribuzione,Emilia Romagna,FC,CESENATICO,72,True,False,2025
+e-distribuzione,Emilia Romagna,FC,FORLI EST,71,True,False,2025
+e-distribuzione,Emilia Romagna,FC,FORLI PIEVE,71,True,False,2025
+e-distribuzione,Emilia Romagna,FC,FORLI PIEVE,72,True,False,2025
+e-distribuzione,Emilia Romagna,FC,FORLI VIA LUNGA,72,True,True,2025
+e-distribuzione,Emilia Romagna,FC,GAMBETTOLA,71,True,True,2025
+e-distribuzione,Emilia Romagna,FC,GAMBETTOLA,72,True,True,2025
+e-distribuzione,Emilia Romagna,FC,ISOLA RIDRACOLI,71,True,True,2025
+e-distribuzione,Emilia Romagna,FC,ISOLA RIDRACOLI,72,True,True,2025
+e-distribuzione,Emilia Romagna,FC,MODIGLIANA,72,True,True,2025
+e-distribuzione,Emilia Romagna,FC,PREDAPPIO,71,True,True,2025
+e-distribuzione,Emilia Romagna,FC,PREDAPPIO,72,True,True,2025
+e-distribuzione,Emilia Romagna,FC,QUARTO,71,True,True,2025
+e-distribuzione,Emilia Romagna,FC,QUARTO,72,True,True,2025
+e-distribuzione,Emilia Romagna,FC,RUBICONE,72,True,True,2025
+e-distribuzione,Emilia Romagna,FE,ARIANO,71,True,True,2025
+e-distribuzione,Emilia Romagna,FE,BONDENO,71,True,True,2025
+e-distribuzione,Emilia Romagna,FE,BONDENO,72,True,True,2025
+e-distribuzione,Emilia Romagna,FE,CANNEVIE',72,True,False,2025
+e-distribuzione,Emilia Romagna,FE,CENTO,71,True,False,2025
+e-distribuzione,Emilia Romagna,FE,CENTO,72,True,False,2025
+e-distribuzione,Emilia Romagna,FE,CODIGORO,71,True,True,2025
+e-distribuzione,Emilia Romagna,FE,CODIGORO,72,True,True,2025
+e-distribuzione,Emilia Romagna,FE,COPPARO,71,True,True,2025
+e-distribuzione,Emilia Romagna,FE,COPPARO,72,True,True,2025
+e-distribuzione,Emilia Romagna,FE,FERRARA CASSANA,71,True,True,2025
+e-distribuzione,Emilia Romagna,FE,FERRARA CASSANA,72,True,True,2025
+e-distribuzione,Emilia Romagna,FE,FERRARA SUD,71,True,False,2025
+e-distribuzione,Emilia Romagna,FE,FERRARA SUD,72,True,True,2025
+e-distribuzione,Emilia Romagna,FE,FOCOMORTO,71,True,True,2025
+e-distribuzione,Emilia Romagna,FE,LONGASTRINO,71,True,True,2025
+e-distribuzione,Emilia Romagna,FE,LONGASTRINO,72,True,True,2025
+e-distribuzione,Emilia Romagna,FE,PORTOMAGGIORE,71,True,True,2025
+e-distribuzione,Emilia Romagna,FE,PORTOMAGGIORE,72,True,True,2025
+e-distribuzione,Emilia Romagna,FE,S.AGOSTINO,71,True,True,2025
+e-distribuzione,Emilia Romagna,FE,S.AGOSTINO,72,True,True,2025
+e-distribuzione,Emilia Romagna,FE,TRESIGALLO,71,True,True,2025
+e-distribuzione,Emilia Romagna,FE,TRESIGALLO,72,True,True,2025
+e-distribuzione,Emilia Romagna,FE,VOLANIA,71,True,True,2025
+e-distribuzione,Emilia Romagna,FE,VOLANIA,72,True,True,2025
+e-distribuzione,Emilia Romagna,MO,CASTELFRANCO,71,True,False,2025
+e-distribuzione,Emilia Romagna,MO,CASTELFRANCO,72,True,False,2025
+e-distribuzione,Emilia Romagna,MO,FINALE EMILIA,71,True,False,2025
+e-distribuzione,Emilia Romagna,MO,FOSSOLI,71,True,True,2025
+e-distribuzione,Emilia Romagna,MO,MIRANDOLA,72,True,False,2025
+e-distribuzione,Emilia Romagna,MO,PONTE FOSSA,72,True,True,2025
+e-distribuzione,Emilia Romagna,MO,S.PROSPERO,71,True,False,2025
+e-distribuzione,Emilia Romagna,MO,S.PROSPERO,72,True,True,2025
+e-distribuzione,Emilia Romagna,PC,BORGONOVO VT,71,True,True,2025
+e-distribuzione,Emilia Romagna,PC,BORGONOVO VT,72,True,True,2025
+e-distribuzione,Emilia Romagna,PC,CORTEMAGGIORE,71,True,True,2025
+e-distribuzione,Emilia Romagna,PC,CORTEMAGGIORE,72,True,True,2025
+e-distribuzione,Emilia Romagna,PC,FIORENZUOLA,71,True,False,2025
+e-distribuzione,Emilia Romagna,PC,FIORENZUOLA,72,True,True,2025
+e-distribuzione,Emilia Romagna,PC,GRAZZANO V.,71,True,True,2025
+e-distribuzione,Emilia Romagna,PC,GRAZZANO V.,72,True,True,2025
+e-distribuzione,Emilia Romagna,PC,LUGAGNANO,71,True,False,2025
+e-distribuzione,Emilia Romagna,PC,LUGAGNANO,72,True,False,2025
+e-distribuzione,Emilia Romagna,PC,MONTALE,71,True,True,2025
+e-distribuzione,Emilia Romagna,PC,MONTALE,72,True,False,2025
+e-distribuzione,Emilia Romagna,PC,MONTICELLI,71,True,True,2025
+e-distribuzione,Emilia Romagna,PC,MONTICELLI,72,True,True,2025
+e-distribuzione,Emilia Romagna,PC,PC OVEST,72,True,False,2025
+e-distribuzione,Emilia Romagna,PC,ROTTOFRENO,71,True,True,2025
+e-distribuzione,Emilia Romagna,PC,ROTTOFRENO,72,True,True,2025
+e-distribuzione,Emilia Romagna,PR,BORGOTARO,71,True,True,2025
+e-distribuzione,Emilia Romagna,PR,COLLECCHIO,72,True,False,2025
+e-distribuzione,Emilia Romagna,PR,SORAGNA,71,True,False,2025
+e-distribuzione,Emilia Romagna,PR,TORRILE,71,True,True,2025
+e-distribuzione,Emilia Romagna,PR,TORRILE,72,True,True,2025
+e-distribuzione,Emilia Romagna,PR,VIDALENZO,72,True,True,2025
+e-distribuzione,Emilia Romagna,RA,CASOLA VALSENIO,71,True,True,2025
+e-distribuzione,Emilia Romagna,RA,CASOLA VALSENIO,72,True,False,2025
+e-distribuzione,Emilia Romagna,RA,CONSELICE,71,True,True,2025
+e-distribuzione,Emilia Romagna,RA,CONSELICE,72,True,True,2025
+e-distribuzione,Emilia Romagna,RA,COTIGNOLA,71,True,True,2025
+e-distribuzione,Emilia Romagna,RA,COTIGNOLA,72,True,False,2025
+e-distribuzione,Emilia Romagna,RA,FAENZA,71,True,True,2025
+e-distribuzione,Emilia Romagna,RA,FAENZA NORD,71,True,False,2025
+e-distribuzione,Emilia Romagna,RA,FAENZA NORD,72,True,True,2025
+e-distribuzione,Emilia Romagna,RA,FUSIGNANO,71,True,True,2025
+e-distribuzione,Emilia Romagna,RA,FUSIGNANO,72,True,True,2025
+e-distribuzione,Emilia Romagna,RA,RA BAIONA,71,True,False,2025
+e-distribuzione,Emilia Romagna,RA,RA BAIONA,72,True,True,2025
+e-distribuzione,Emilia Romagna,RA,RA CANALA,71,True,False,2025
+e-distribuzione,Emilia Romagna,RA,RA CANALA,72,True,False,2025
+e-distribuzione,Emilia Romagna,RA,RA PORTO,71,True,True,2025
+e-distribuzione,Emilia Romagna,RA,RA PORTO,72,True,True,2025
+e-distribuzione,Emilia Romagna,RA,RA SUD,71,True,True,2025
+e-distribuzione,Emilia Romagna,RA,SAVIO,71,True,True,2025
+e-distribuzione,Emilia Romagna,RA,SAVIO,72,True,True,2025
+e-distribuzione,Emilia Romagna,RE,BORETTO,71,True,True,2025
+e-distribuzione,Emilia Romagna,RE,BORETTO,72,True,True,2025
+e-distribuzione,Emilia Romagna,RE,CA'DE'CAROLI,71,True,False,2025
+e-distribuzione,Emilia Romagna,RE,CA'DE'CAROLI,72,True,False,2025
+e-distribuzione,Emilia Romagna,RE,CASALGRANDE,71,True,True,2025
+e-distribuzione,Emilia Romagna,RE,CASTELLARANO,71,True,True,2025
+e-distribuzione,Emilia Romagna,RE,CASTELLARANO,72,True,False,2025
+e-distribuzione,Emilia Romagna,RE,CASTELNOVO S,72,True,False,2025
+e-distribuzione,Emilia Romagna,RE,CORREGGIO,71,True,True,2025
+e-distribuzione,Emilia Romagna,RE,CORREGGIO EST,71,True,False,2025
+e-distribuzione,Emilia Romagna,RE,CORREGGIO EST,72,True,False,2025
+e-distribuzione,Emilia Romagna,RE,FABBRICO,71,True,False,2025
+e-distribuzione,Emilia Romagna,RE,FABBRICO,72,True,True,2025
+e-distribuzione,Emilia Romagna,RE,GUASTALLA,71,True,True,2025
+e-distribuzione,Emilia Romagna,RE,GUASTALLA,72,True,False,2025
+e-distribuzione,Emilia Romagna,RE,LUZZARA,71,True,False,2025
+e-distribuzione,Emilia Romagna,RE,LUZZARA,72,True,False,2025
+e-distribuzione,Emilia Romagna,RE,ROTEGLIA,71,True,True,2025
+e-distribuzione,Emilia Romagna,RE,ROTEGLIA,72,True,False,2025
+e-distribuzione,Emilia Romagna,RE,RUBIERA NORD,72,True,False,2025
+e-distribuzione,Emilia Romagna,RE,S.ILARIO,71,True,False,2025
+e-distribuzione,Emilia Romagna,RE,S.ILARIO,72,True,True,2025
+e-distribuzione,Emilia Romagna,RE,SAN POLO,71,True,False,2025
+e-distribuzione,Emilia Romagna,RE,SAN POLO,72,True,False,2025
+e-distribuzione,Emilia Romagna,RN,BELLARIA,72,True,False,2025
+e-distribuzione,Emilia Romagna,RN,RIMINI NORD,71,True,False,2025
+e-distribuzione,Emilia Romagna,RN,S.MARTINO XX,71,True,False,2025
+e-distribuzione,Emilia Romagna,RN,S.MARTINO XX,72,True,False,2025
+e-distribuzione,Emilia Romagna,RN,SANTARCANGELO,71,True,True,2025
+e-distribuzione,Emilia Romagna,RN,TALAMELLO,60,True,True,2025
+e-distribuzione,Emilia Romagna,RN,TALAMELLO,61,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,GO,CORMONS,17,True,False,2025
+e-distribuzione,Friuli Venezia Giulia,GO,GORIZIA,75,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,GO,GORIZIA,76,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,GO,REDIPUGLIA,75,True,False,2025
+e-distribuzione,Friuli Venezia Giulia,GO,REDIPUGLIA,76,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,GO,SCHIAVETTI,75,True,False,2025
+e-distribuzione,Friuli Venezia Giulia,PN,BARCIS,75,True,False,2025
+e-distribuzione,Friuli Venezia Giulia,PN,GIAIS,77,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,PN,GIAIS,78,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,PN,GIAIS,79,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,PN,MANIAGO,24,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,PN,MANIAGO,47,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,PN,PONTEROSSO,75,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,PN,PONTEROSSO,76,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,PN,PORCIA,69,True,False,2025
+e-distribuzione,Friuli Venezia Giulia,PN,PORCIA,75,True,False,2025
+e-distribuzione,Friuli Venezia Giulia,PN,PORDENONE,75,True,False,2025
+e-distribuzione,Friuli Venezia Giulia,PN,PORDENONE,76,True,False,2025
+e-distribuzione,Friuli Venezia Giulia,PN,PRATA,80,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,PN,PRATA,81,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,PN,S.QUIRINO,77,True,False,2025
+e-distribuzione,Friuli Venezia Giulia,PN,SACILE,75,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,PN,SACILE,76,True,False,2025
+e-distribuzione,Friuli Venezia Giulia,PN,SESTO REGHENA,76,True,False,2025
+e-distribuzione,Friuli Venezia Giulia,PN,SPILIMBERGO,75,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,PN,SPILIMBERGO,76,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,PN,TRAVESIO,76,True,False,2025
+e-distribuzione,Friuli Venezia Giulia,PN,ZOPPOLA,75,True,False,2025
+e-distribuzione,Friuli Venezia Giulia,PN,ZOPPOLA,76,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,TS,ZAULE,76,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,UD,AMPEZZO,77,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,UD,BUIA,75,True,False,2025
+e-distribuzione,Friuli Venezia Giulia,UD,BUIA,76,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,UD,CA' POIA,35,True,False,2025
+e-distribuzione,Friuli Venezia Giulia,UD,CA' POIA,36,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,UD,CHIUSAFORTE,75,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,UD,CIVIDALE,75,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,UD,CIVIDALE,76,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,UD,CODROIPO,75,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,UD,CODROIPO,76,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,UD,FAGAGNA,74,True,False,2025
+e-distribuzione,Friuli Venezia Giulia,UD,FAGAGNA,78,True,False,2025
+e-distribuzione,Friuli Venezia Giulia,UD,LATISANA,75,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,UD,LATISANA,76,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,UD,MANZANO,75,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,UD,MANZANO,76,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,UD,OVARO,75,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,UD,OVARO,76,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,UD,PALMANOVA,75,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,UD,PALMANOVA,76,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,UD,PLANAIS,75,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,UD,PLANAIS,76,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,UD,REANA,75,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,UD,REANA,76,True,False,2025
+e-distribuzione,Friuli Venezia Giulia,UD,S.DANIELE,75,True,False,2025
+e-distribuzione,Friuli Venezia Giulia,UD,S.GIOVANNI,75,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,UD,S.GIOVANNI,76,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,UD,STRADALTA,75,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,UD,STRADALTA,76,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,UD,TARVISIO,75,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,UD,TARVISIO,76,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,UD,TAVAGNACCO,75,True,False,2025
+e-distribuzione,Friuli Venezia Giulia,UD,TOLMEZZO,75,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,UD,UDINE NORD EST,75,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,UD,UDINE NORD EST,76,True,True,2025
+e-distribuzione,Friuli Venezia Giulia,UD,UDINE SUD,76,True,False,2025
+e-distribuzione,Lazio,FR,ANAGNI ZI,60,True,True,2025
+e-distribuzione,Lazio,FR,ATINA,61,True,False,2025
+e-distribuzione,Lazio,FR,CASSINO 2,61,True,True,2025
+e-distribuzione,Lazio,FR,CASTELLACCIO,60,True,True,2025
+e-distribuzione,Lazio,FR,CECCANO,60,True,False,2025
+e-distribuzione,Lazio,FR,CEPRANO,60,True,True,2025
+e-distribuzione,Lazio,FR,CEPRANO,61,True,True,2025
+e-distribuzione,Lazio,FR,CEPRANO ZI,61,True,True,2025
+e-distribuzione,Lazio,FR,FERENTINO,60,True,True,2025
+e-distribuzione,Lazio,FR,FONTECUPA,60,True,True,2025
+e-distribuzione,Lazio,FR,PIEDIMONTE SAN GERMANO,60,True,True,2025
+e-distribuzione,Lazio,FR,PIEDIMONTE SAN GERMANO,61,True,False,2025
+e-distribuzione,Lazio,FR,POFI,61,True,True,2025
+e-distribuzione,Lazio,FR,ROCCASECCA,60,True,False,2025
+e-distribuzione,Lazio,FR,ROCCASECCA,61,True,False,2025
+e-distribuzione,Lazio,FR,SORA,60,True,True,2025
+e-distribuzione,Lazio,FR,VALLE FIORETTA,60,True,False,2025
+e-distribuzione,Lazio,FR,VALLESACCO,60,True,True,2025
+e-distribuzione,Lazio,LT,APRILIA,64,True,False,2025
+e-distribuzione,Lazio,LT,APRILIA 2,66,True,False,2025
+e-distribuzione,Lazio,LT,CISTERNA,66,True,True,2025
+e-distribuzione,Lazio,LT,CISTERNA ZI,60,True,False,2025
+e-distribuzione,Lazio,LT,FOSSIGNANO,60,True,True,2025
+e-distribuzione,Lazio,LT,LATINA LIDO,60,True,True,2025
+e-distribuzione,Lazio,LT,LATINA LIDO,61,True,True,2025
+e-distribuzione,Lazio,LT,LATINA TLF,64,True,True,2025
+e-distribuzione,Lazio,LT,LATINA TLF,66,True,True,2025
+e-distribuzione,Lazio,LT,LE FERRIERE,60,True,True,2025
+e-distribuzione,Lazio,LT,LE FERRIERE,61,True,True,2025
+e-distribuzione,Lazio,LT,MAZZOCCHIO,60,True,True,2025
+e-distribuzione,Lazio,LT,MAZZOCCHIO,61,True,True,2025
+e-distribuzione,Lazio,LT,MINTURNO,60,True,True,2025
+e-distribuzione,Lazio,LT,MINTURNO,61,True,False,2025
+e-distribuzione,Lazio,LT,OLIMPO,60,True,False,2025
+e-distribuzione,Lazio,LT,PONTINA,60,True,True,2025
+e-distribuzione,Lazio,LT,PONTINA,61,True,True,2025
+e-distribuzione,Lazio,LT,PONTINA ZI,60,True,True,2025
+e-distribuzione,Lazio,LT,PONTINA ZI,61,True,True,2025
+e-distribuzione,Lazio,LT,SAN MICHELE,60,True,True,2025
+e-distribuzione,Lazio,RI,COLONNETTA,64,True,False,2025
+e-distribuzione,Lazio,RI,FARA AMAZON,60,True,False,2025
+e-distribuzione,Lazio,RI,LEONESSA,60,True,True,2025
+e-distribuzione,Lazio,RM,CAMPOLEONE,60,True,True,2025
+e-distribuzione,Lazio,RM,COLLEFERRO,60,True,False,2025
+e-distribuzione,Lazio,RM,COLLEFERRO,61,True,True,2025
+e-distribuzione,Lazio,RM,FIANO,60,True,False,2025
+e-distribuzione,Lazio,RM,FIANO,61,True,True,2025
+e-distribuzione,Lazio,RM,FURBARA,61,True,True,2025
+e-distribuzione,Lazio,RM,PARCO,20,True,True,2025
+e-distribuzione,Lazio,RM,PARCO,61,True,True,2025
+e-distribuzione,Lazio,RM,POMEZIA,60,True,False,2025
+e-distribuzione,Lazio,RM,POMEZIA,61,True,False,2025
+e-distribuzione,Lazio,RM,SANTA PALOMBA,66,True,False,2025
+e-distribuzione,Lazio,RM,SANTA PROCULA,60,True,False,2025
+e-distribuzione,Lazio,RM,SORATTE,61,True,True,2025
+e-distribuzione,Lazio,RM,TORRIMPIETRA,60,True,False,2025
+e-distribuzione,Lazio,RM,VIGNATURCI,60,True,True,2025
+e-distribuzione,Lazio,RM,VIGNATURCI,61,True,False,2025
+e-distribuzione,Lazio,VT,ACQUAPENDENTE,60,True,True,2025
+e-distribuzione,Lazio,VT,ACQUAPENDENTE,61,True,True,2025
+e-distribuzione,Lazio,VT,BASSANO,61,True,False,2025
+e-distribuzione,Lazio,VT,CAMPOSCALA,66,True,True,2025
+e-distribuzione,Lazio,VT,CAMPOSCALA,67,True,True,2025
+e-distribuzione,Lazio,VT,CAMPOSCALA 2,60,True,False,2025
+e-distribuzione,Lazio,VT,CAMPOSCALA 2,61,True,True,2025
+e-distribuzione,Lazio,VT,CANINO,65,True,True,2025
+e-distribuzione,Lazio,VT,LATERA,81,True,True,2025
+e-distribuzione,Lazio,VT,MONTALTO,60,True,True,2025
+e-distribuzione,Lazio,VT,MONTEFIASCONE,60,True,True,2025
+e-distribuzione,Lazio,VT,MONTEFIASCONE,61,True,True,2025
+e-distribuzione,Lazio,VT,ORTE,60,True,True,2025
+e-distribuzione,Lazio,VT,PIAN DI TORTORA,61,True,True,2025
+e-distribuzione,Lazio,VT,QMC.CASTELLANA,63,True,True,2025
+e-distribuzione,Lazio,VT,QMC.CASTELLANA,65,True,False,2025
+e-distribuzione,Lazio,VT,SAN SAVINO,60,True,True,2025
+e-distribuzione,Lazio,VT,SAN SAVINO,61,True,True,2025
+e-distribuzione,Lazio,VT,SETTEVENE,64,True,True,2025
+e-distribuzione,Lazio,VT,TARQUINIA,60,True,True,2025
+e-distribuzione,Lazio,VT,TARQUINIA,61,True,True,2025
+e-distribuzione,Lazio,VT,VIGNANELLO,60,True,False,2025
+e-distribuzione,Lazio,VT,VITERBO,18,True,True,2025
+e-distribuzione,Lazio,VT,VITERBO,37,True,True,2025
+e-distribuzione,Liguria,GE,BUSALLA,61,True,True,2025
+e-distribuzione,Liguria,GE,PONTEDECIMO,60,True,False,2025
+e-distribuzione,Liguria,GE,ROSSIGLIONE,60,True,True,2025
+e-distribuzione,Liguria,GE,VOLTRI,61,True,True,2025
+e-distribuzione,Liguria,IM,NAVA,60,True,True,2025
+e-distribuzione,Liguria,SP,VIZZA,61,True,False,2025
+e-distribuzione,Liguria,SV,ALBISSOLA,61,True,True,2025
+e-distribuzione,Liguria,SV,ALTARE,60,True,True,2025
+e-distribuzione,Liguria,SV,ALTARE,61,True,True,2025
+e-distribuzione,Liguria,SV,FINALE LIGURE,61,True,True,2025
+e-distribuzione,Liguria,SV,MURIALDO,60,True,True,2025
+e-distribuzione,Liguria,SV,PIETRA LIGURE,60,True,False,2025
+e-distribuzione,Liguria,SV,SASSELLO,61,True,True,2025
+e-distribuzione,Liguria,SV,VADO BOSSARINO,61,True,True,2025
+e-distribuzione,Lombardia,BG,ALBINO,25,True,False,2025
+e-distribuzione,Lombardia,BG,ALBINO,26,True,False,2025
+e-distribuzione,Lombardia,BG,CASNIGO,25,True,True,2025
+e-distribuzione,Lombardia,BG,CASNIGO,26,True,False,2025
+e-distribuzione,Lombardia,BG,CHIUDUNO,25,True,False,2025
+e-distribuzione,Lombardia,BG,CISANO B.,25,True,True,2025
+e-distribuzione,Lombardia,BG,CISERANO,25,True,False,2025
+e-distribuzione,Lombardia,BG,CISERANO,26,True,False,2025
+e-distribuzione,Lombardia,BG,CORTENUOVA,25,True,True,2025
+e-distribuzione,Lombardia,BG,CP VALBONA,26,True,True,2025
+e-distribuzione,Lombardia,BG,DOSSI,6,True,True,2025
+e-distribuzione,Lombardia,BG,FORNOVO,25,True,True,2025
+e-distribuzione,Lombardia,BG,GHISALBA,25,True,False,2025
+e-distribuzione,Lombardia,BG,GHISALBA,26,True,False,2025
+e-distribuzione,Lombardia,BG,LOCATE,25,True,False,2025
+e-distribuzione,Lombardia,BG,LUDRIGNO,35,True,True,2025
+e-distribuzione,Lombardia,BG,LUDRIGNO,36,True,True,2025
+e-distribuzione,Lombardia,BG,MADONE,26,True,False,2025
+e-distribuzione,Lombardia,BG,MARNE,26,True,True,2025
+e-distribuzione,Lombardia,BG,MOIO,25,True,True,2025
+e-distribuzione,Lombardia,BG,MOIO,26,True,True,2025
+e-distribuzione,Lombardia,BG,PIANICO,26,True,True,2025
+e-distribuzione,Lombardia,BG,ROMANO LOMBARDO,25,True,True,2025
+e-distribuzione,Lombardia,BG,ROMANO LOMBARDO,26,True,False,2025
+e-distribuzione,Lombardia,BG,S.P.D'ORZIO,25,True,True,2025
+e-distribuzione,Lombardia,BG,TAGLIUNO,25,True,False,2025
+e-distribuzione,Lombardia,BG,TAGLIUNO,26,True,True,2025
+e-distribuzione,Lombardia,BG,TREVIGLIO,25,True,False,2025
+e-distribuzione,Lombardia,BG,VERDELLINO,25,True,False,2025
+e-distribuzione,Lombardia,BG,ZOGNO,25,True,False,2025
+e-distribuzione,Lombardia,BS,BASSANO B.,25,True,False,2025
+e-distribuzione,Lombardia,BS,BASSANO B.,26,True,False,2025
+e-distribuzione,Lombardia,BS,BORGO S.G.,25,True,True,2025
+e-distribuzione,Lombardia,BS,BORGO S.G.,26,True,True,2025
+e-distribuzione,Lombardia,BS,BRANDICO,25,True,True,2025
+e-distribuzione,Lombardia,BS,BRANDICO,26,True,True,2025
+e-distribuzione,Lombardia,BS,CALCINATO,25,True,False,2025
+e-distribuzione,Lombardia,BS,CALVAGESE,25,True,False,2025
+e-distribuzione,Lombardia,BS,CHIARI,25,True,True,2025
+e-distribuzione,Lombardia,BS,COCCAGLIO,25,True,False,2025
+e-distribuzione,Lombardia,BS,COCCAGLIO,26,True,True,2025
+e-distribuzione,Lombardia,BS,DARFO,25,True,True,2025
+e-distribuzione,Lombardia,BS,EDOLO,25,True,True,2025
+e-distribuzione,Lombardia,BS,EDOLO,26,True,True,2025
+e-distribuzione,Lombardia,BS,FLERO,25,True,False,2025
+e-distribuzione,Lombardia,BS,FLERO,26,True,False,2025
+e-distribuzione,Lombardia,BS,GHEDI,25,True,False,2025
+e-distribuzione,Lombardia,BS,GHEDI,26,True,False,2025
+e-distribuzione,Lombardia,BS,GUSSAGO,25,True,False,2025
+e-distribuzione,Lombardia,BS,ISORELLA,25,True,True,2025
+e-distribuzione,Lombardia,BS,ISORELLA,26,True,True,2025
+e-distribuzione,Lombardia,BS,MALEGNO,25,True,False,2025
+e-distribuzione,Lombardia,BS,MALEGNO,26,True,True,2025
+e-distribuzione,Lombardia,BS,MANERBIO,25,True,True,2025
+e-distribuzione,Lombardia,BS,MANERBIO,26,True,True,2025
+e-distribuzione,Lombardia,BS,MAZZANO,25,True,False,2025
+e-distribuzione,Lombardia,BS,MONTICHIARI,25,True,True,2025
+e-distribuzione,Lombardia,BS,MONTICHIARI,26,True,False,2025
+e-distribuzione,Lombardia,BS,ORZIVECCHI,25,True,True,2025
+e-distribuzione,Lombardia,BS,ORZIVECCHI,26,True,True,2025
+e-distribuzione,Lombardia,BS,OSPITALETTO,25,True,False,2025
+e-distribuzione,Lombardia,BS,OSPITALETTO,26,True,False,2025
+e-distribuzione,Lombardia,BS,PADERNO F.C.,26,True,False,2025
+e-distribuzione,Lombardia,BS,PALAZZOLO,25,True,False,2025
+e-distribuzione,Lombardia,BS,PALAZZOLO,26,True,True,2025
+e-distribuzione,Lombardia,BS,PIANCAMUNO,25,True,False,2025
+e-distribuzione,Lombardia,BS,PIANCAMUNO,26,True,True,2025
+e-distribuzione,Lombardia,BS,PONTEVICO,25,True,True,2025
+e-distribuzione,Lombardia,BS,PONTEVICO,26,True,False,2025
+e-distribuzione,Lombardia,BS,PRALBOINO,25,True,False,2025
+e-distribuzione,Lombardia,BS,PRALBOINO,26,True,True,2025
+e-distribuzione,Lombardia,BS,S. FIORANO,25,True,True,2025
+e-distribuzione,Lombardia,BS,S. FIORANO,26,True,True,2025
+e-distribuzione,Lombardia,BS,TEMU',25,True,True,2025
+e-distribuzione,Lombardia,BS,TEMU',26,True,True,2025
+e-distribuzione,Lombardia,CO,ALBATE,10,True,True,2025
+e-distribuzione,Lombardia,CO,GRANDOLA,10,True,True,2025
+e-distribuzione,Lombardia,CO,GRAVEDONA,10,True,True,2025
+e-distribuzione,Lombardia,CO,GRAVEDONA,20,True,True,2025
+e-distribuzione,Lombardia,CO,MARIANO C.,10,True,False,2025
+e-distribuzione,Lombardia,CO,NOVEDRATE,20,True,True,2025
+e-distribuzione,Lombardia,CR,ACQUANEGRA,25,True,True,2025
+e-distribuzione,Lombardia,CR,ACQUANEGRA,26,True,True,2025
+e-distribuzione,Lombardia,CR,CASALBUTTANO,25,True,True,2025
+e-distribuzione,Lombardia,CR,CASALBUTTANO,26,True,True,2025
+e-distribuzione,Lombardia,CR,CASALE CREMASCO,25,True,True,2025
+e-distribuzione,Lombardia,CR,CASALE CREMASCO,26,True,True,2025
+e-distribuzione,Lombardia,CR,CASALMAGGIOR,25,True,True,2025
+e-distribuzione,Lombardia,CR,CASALMAGGIOR,26,True,False,2025
+e-distribuzione,Lombardia,CR,CASTELLEONE,25,True,True,2025
+e-distribuzione,Lombardia,CR,CASTELLEONE,26,True,True,2025
+e-distribuzione,Lombardia,CR,CELLA DATI,25,True,True,2025
+e-distribuzione,Lombardia,CR,CELLA DATI,26,True,True,2025
+e-distribuzione,Lombardia,CR,CREMA,26,True,False,2025
+e-distribuzione,Lombardia,CR,CREMONA EST,25,True,False,2025
+e-distribuzione,Lombardia,CR,CREMONA EST,26,True,True,2025
+e-distribuzione,Lombardia,CR,MARTIGNANA,25,True,False,2025
+e-distribuzione,Lombardia,CR,MARTIGNANA,26,True,True,2025
+e-distribuzione,Lombardia,CR,PANDINO EST,25,True,True,2025
+e-distribuzione,Lombardia,CR,PANDINO EST,26,True,False,2025
+e-distribuzione,Lombardia,CR,PESSINA,25,True,True,2025
+e-distribuzione,Lombardia,CR,PESSINA,26,True,True,2025
+e-distribuzione,Lombardia,CR,PIADENA (PIADENA FS),25,True,True,2025
+e-distribuzione,Lombardia,CR,PIADENA (PIADENA FS),26,True,True,2025
+e-distribuzione,Lombardia,CR,PIZZIGHETTONE,25,True,True,2025
+e-distribuzione,Lombardia,CR,PIZZIGHETTONE,26,True,True,2025
+e-distribuzione,Lombardia,CR,ROMANENGO,25,True,True,2025
+e-distribuzione,Lombardia,CR,ROMANENGO,26,True,True,2025
+e-distribuzione,Lombardia,LC,BOSISIO,10,True,False,2025
+e-distribuzione,Lombardia,LC,CIVATE,20,True,True,2025
+e-distribuzione,Lombardia,LC,DERVIO,10,True,True,2025
+e-distribuzione,Lombardia,LC,DERVIO,20,True,True,2025
+e-distribuzione,Lombardia,LC,NIBIONNO,10,True,False,2025
+e-distribuzione,Lombardia,LC,OLGINATE,20,True,False,2025
+e-distribuzione,Lombardia,LC,PRIMALUNA,10,True,False,2025
+e-distribuzione,Lombardia,LC,PRIMALUNA,20,True,False,2025
+e-distribuzione,Lombardia,LC,ROGENO,20,True,False,2025
+e-distribuzione,Lombardia,LC,VERDERIO,20,True,False,2025
+e-distribuzione,Lombardia,LO,BREMBIO,25,True,True,2025
+e-distribuzione,Lombardia,LO,BREMBIO,26,True,True,2025
+e-distribuzione,Lombardia,LO,CASALPUSTERLENGO,25,True,False,2025
+e-distribuzione,Lombardia,LO,CASALPUSTERLENGO,26,True,True,2025
+e-distribuzione,Lombardia,LO,CASALPUSTERLENGO,27,True,True,2025
+e-distribuzione,Lombardia,LO,LODI,25,True,False,2025
+e-distribuzione,Lombardia,LO,MONTANASO,25,True,False,2025
+e-distribuzione,Lombardia,LO,MONTANASO,26,True,True,2025
+e-distribuzione,Lombardia,LO,S. ANGELO,25,True,True,2025
+e-distribuzione,Lombardia,LO,S. ANGELO,26,True,True,2025
+e-distribuzione,Lombardia,LO,S.STEFANO,25,True,True,2025
+e-distribuzione,Lombardia,LO,S.STEFANO,26,True,True,2025
+e-distribuzione,Lombardia,LO,ZELO BUON PERSICO,25,True,True,2025
+e-distribuzione,Lombardia,MB,BESANA,25,True,False,2025
+e-distribuzione,Lombardia,MB,LANZANO,26,True,False,2025
+e-distribuzione,Lombardia,MB,MUGGIO',26,True,True,2025
+e-distribuzione,Lombardia,MI,TREZZO,26,True,False,2025
+e-distribuzione,Lombardia,MN,ASOLA,25,True,True,2025
+e-distribuzione,Lombardia,MN,ASOLA,26,True,True,2025
+e-distribuzione,Lombardia,MN,BAGNOLO SAN VITO,26,True,False,2025
+e-distribuzione,Lombardia,MN,BIGARELLO,25,True,True,2025
+e-distribuzione,Lombardia,MN,BIGARELLO,26,True,False,2025
+e-distribuzione,Lombardia,MN,CASTELGOFFREDO,25,True,True,2025
+e-distribuzione,Lombardia,MN,CASTELGOFFREDO,26,True,True,2025
+e-distribuzione,Lombardia,MN,CASTIGLIONE STIVIERE,25,True,False,2025
+e-distribuzione,Lombardia,MN,COMMESSAGGIO,25,True,True,2025
+e-distribuzione,Lombardia,MN,COMMESSAGGIO,26,True,True,2025
+e-distribuzione,Lombardia,MN,GUIDIZZOLO,25,True,True,2025
+e-distribuzione,Lombardia,MN,GUIDIZZOLO,26,True,False,2025
+e-distribuzione,Lombardia,MN,MARCARIA,25,True,False,2025
+e-distribuzione,Lombardia,MN,MARCARIA,26,True,False,2025
+e-distribuzione,Lombardia,MN,MARMIROLO,25,True,False,2025
+e-distribuzione,Lombardia,MN,MARMIROLO,26,True,True,2025
+e-distribuzione,Lombardia,MN,MONTANARA,25,True,True,2025
+e-distribuzione,Lombardia,MN,MONTANARA,26,True,False,2025
+e-distribuzione,Lombardia,MN,OSTIGLIA,25,True,True,2025
+e-distribuzione,Lombardia,MN,OSTIGLIA,26,True,True,2025
+e-distribuzione,Lombardia,MN,PEGOGNAGA,25,True,False,2025
+e-distribuzione,Lombardia,MN,PEGOGNAGA,26,True,True,2025
+e-distribuzione,Lombardia,MN,S.BENEDETTO,25,True,True,2025
+e-distribuzione,Lombardia,MN,S.BENEDETTO,26,True,False,2025
+e-distribuzione,Lombardia,MN,SERMIDE,25,True,True,2025
+e-distribuzione,Lombardia,MN,VIADANA,25,True,False,2025
+e-distribuzione,Lombardia,MN,VIADANA,26,True,True,2025
+e-distribuzione,Lombardia,MN,VILLA POMA,25,True,True,2025
+e-distribuzione,Lombardia,MN,VILLA POMA,26,True,True,2025
+e-distribuzione,Lombardia,MN,VOLTA MANTOVANA,25,True,True,2025
+e-distribuzione,Lombardia,MN,VOLTA MANTOVANA,26,True,False,2025
+e-distribuzione,Lombardia,PV,ALAGNA,25,True,True,2025
+e-distribuzione,Lombardia,PV,ALAGNA,26,True,True,2025
+e-distribuzione,Lombardia,PV,ARENA PO,25,True,True,2025
+e-distribuzione,Lombardia,PV,BRESSANA,25,True,True,2025
+e-distribuzione,Lombardia,PV,BRESSANA,26,True,True,2025
+e-distribuzione,Lombardia,PV,CASTEGGIO,25,True,True,2025
+e-distribuzione,Lombardia,PV,COPIANO,25,True,True,2025
+e-distribuzione,Lombardia,PV,COPIANO,26,True,True,2025
+e-distribuzione,Lombardia,PV,GROPELLO C,26,True,False,2025
+e-distribuzione,Lombardia,PV,MEDE,25,True,True,2025
+e-distribuzione,Lombardia,PV,MEDE,26,True,True,2025
+e-distribuzione,Lombardia,PV,MIRADOLO,25,True,True,2025
+e-distribuzione,Lombardia,PV,MIRADOLO,26,True,True,2025
+e-distribuzione,Lombardia,PV,MORTARA,26,True,True,2025
+e-distribuzione,Lombardia,PV,PAVIA EST,26,True,False,2025
+e-distribuzione,Lombardia,PV,PAVIA OVEST,26,True,False,2025
+e-distribuzione,Lombardia,PV,RIVANAZZANO,25,True,True,2025
+e-distribuzione,Lombardia,PV,ROBBIO,25,True,False,2025
+e-distribuzione,Lombardia,PV,ROBBIO,26,True,True,2025
+e-distribuzione,Lombardia,PV,SANNAZZARO,25,True,True,2025
+e-distribuzione,Lombardia,PV,SANNAZZARO,26,True,True,2025
+e-distribuzione,Lombardia,PV,VARZI,27,True,True,2025
+e-distribuzione,Lombardia,PV,VOGHERA,26,True,False,2025
+e-distribuzione,Lombardia,SO,ARDENNO,10,True,True,2025
+e-distribuzione,Lombardia,SO,CASTIONE ANDEVENNO,10,True,True,2025
+e-distribuzione,Lombardia,SO,COSIO V.,10,True,True,2025
+e-distribuzione,Lombardia,SO,COSIO V.,20,True,True,2025
+e-distribuzione,Lombardia,SO,DUBINO,10,True,False,2025
+e-distribuzione,Lombardia,SO,DUBINO,20,True,False,2025
+e-distribuzione,Lombardia,SO,LANZADA,10,True,True,2025
+e-distribuzione,Lombardia,SO,MESE,10,True,True,2025
+e-distribuzione,Lombardia,SO,MESE,20,True,True,2025
+e-distribuzione,Lombardia,SO,PREMADIO ED,10,True,True,2025
+e-distribuzione,Lombardia,SO,PREMADIO ED,20,True,True,2025
+e-distribuzione,Lombardia,SO,SONDALO,10,True,True,2025
+e-distribuzione,Lombardia,SO,SONDRIO,10,True,True,2025
+e-distribuzione,Lombardia,SO,TEGLIO,20,True,True,2025
+e-distribuzione,Lombardia,SO,VILLA TIRANO,10,True,True,2025
+e-distribuzione,Lombardia,SO,VILLA TIRANO,20,True,False,2025
+e-distribuzione,Lombardia,VA,ALBIZZATE,10,True,False,2025
+e-distribuzione,Lombardia,VA,ALBIZZATE,20,True,False,2025
+e-distribuzione,Lombardia,VA,BARASSO,20,True,True,2025
+e-distribuzione,Lombardia,VA,BUSTO SUD,10,True,False,2025
+e-distribuzione,Lombardia,VA,CREVA,20,True,True,2025
+e-distribuzione,Lombardia,VA,CUNARDO,20,True,False,2025
+e-distribuzione,Lombardia,VA,GORLA,20,True,True,2025
+e-distribuzione,Lombardia,VA,TRADATE,20,True,False,2025
+e-distribuzione,Marche,AN,ANCONA Z.I.P.A.,60,True,True,2025
+e-distribuzione,Marche,AN,BORGO TUFICO 120KV,60,True,True,2025
+e-distribuzione,Marche,AN,CAMERATA P.,60,True,True,2025
+e-distribuzione,Marche,AN,CAMERATA P.,61,True,True,2025
+e-distribuzione,Marche,AN,CASTELBELLINO,60,True,True,2025
+e-distribuzione,Marche,AN,FABRIANO,61,True,False,2025
+e-distribuzione,Marche,AN,FALCONARA,61,True,True,2025
+e-distribuzione,Marche,AN,JESI,60,True,True,2025
+e-distribuzione,Marche,AN,LORETO,61,True,False,2025
+e-distribuzione,Marche,AN,OSIMO,60,True,True,2025
+e-distribuzione,Marche,AN,OSIMO,61,True,True,2025
+e-distribuzione,Marche,AN,ROCCA PRIORA,60,True,False,2025
+e-distribuzione,Marche,AN,ROCCA PRIORA,61,True,True,2025
+e-distribuzione,Marche,AN,S.ELENA,60,True,True,2025
+e-distribuzione,Marche,AN,S.ELENA,61,True,False,2025
+e-distribuzione,Marche,AN,SASSOFERRATO,60,True,False,2025
+e-distribuzione,Marche,AN,SASSOFERRATO,61,True,True,2025
+e-distribuzione,Marche,AN,SIROLO,60,True,True,2025
+e-distribuzione,Marche,AN,SIROLO,61,True,True,2025
+e-distribuzione,Marche,AP,CAMPOLUNGO,60,True,True,2025
+e-distribuzione,Marche,AP,CAMPOLUNGO,61,True,True,2025
+e-distribuzione,Marche,AP,CARASSAI,60,True,True,2025
+e-distribuzione,Marche,AP,CARASSAI,61,True,True,2025
+e-distribuzione,Marche,AP,FORCE,60,True,True,2025
+e-distribuzione,Marche,AP,FORCE,61,True,True,2025
+e-distribuzione,Marche,AP,MARINO D.T.,60,True,False,2025
+e-distribuzione,Marche,AP,MARINO D.T.,61,True,True,2025
+e-distribuzione,Marche,AP,MONSAMPOLO,60,True,True,2025
+e-distribuzione,Marche,AP,MONSAMPOLO,61,True,True,2025
+e-distribuzione,Marche,AP,PORTO ASCOLI,61,True,True,2025
+e-distribuzione,Marche,AP,S.GAETANO,61,True,True,2025
+e-distribuzione,Marche,FM,BELMONTE,60,True,True,2025
+e-distribuzione,Marche,FM,BELMONTE,61,True,True,2025
+e-distribuzione,Marche,FM,FERMO Z.I.,60,True,True,2025
+e-distribuzione,Marche,FM,FERMO Z.I.,61,True,True,2025
+e-distribuzione,Marche,FM,PEDASO,60,True,True,2025
+e-distribuzione,Marche,FM,PORTO S.ELPIDIO,62,True,False,2025
+e-distribuzione,Marche,FM,PORTO S.ELPIDIO,63,True,False,2025
+e-distribuzione,Marche,MC,ABBADIA,60,True,True,2025
+e-distribuzione,Marche,MC,ABBADIA,61,True,True,2025
+e-distribuzione,Marche,MC,BELFORTE,60,True,True,2025
+e-distribuzione,Marche,MC,BELFORTE,61,True,True,2025
+e-distribuzione,Marche,MC,CAMERINO,60,True,True,2025
+e-distribuzione,Marche,MC,CAMERINO,61,True,True,2025
+e-distribuzione,Marche,MC,CIVITANOVA,61,True,True,2025
+e-distribuzione,Marche,MC,CORNETO,61,True,True,2025
+e-distribuzione,Marche,MC,MATELICA,60,True,True,2025
+e-distribuzione,Marche,MC,MATELICA,61,True,True,2025
+e-distribuzione,Marche,MC,MONTE S.GIUSTO,60,True,True,2025
+e-distribuzione,Marche,MC,MONTE S.GIUSTO,61,True,True,2025
+e-distribuzione,Marche,MC,POTENZA PICENA,60,True,True,2025
+e-distribuzione,Marche,MC,POTENZA PICENA,61,True,True,2025
+e-distribuzione,Marche,MC,RECANATI,60,True,False,2025
+e-distribuzione,Marche,MC,TREIA,60,True,True,2025
+e-distribuzione,Marche,MC,TREIA,61,True,True,2025
+e-distribuzione,Marche,MC,TREIA,62,True,True,2025
+e-distribuzione,Marche,MC,VISSO,61,True,True,2025
+e-distribuzione,Marche,PU,CAGLI,60,True,False,2025
+e-distribuzione,Marche,PU,CAGLI,61,True,True,2025
+e-distribuzione,Marche,PU,COLBORDOLO,60,True,True,2025
+e-distribuzione,Marche,PU,COLBORDOLO,61,True,True,2025
+e-distribuzione,Marche,PU,FANO,60,True,True,2025
+e-distribuzione,Marche,PU,FANO Z.I.,60,True,True,2025
+e-distribuzione,Marche,PU,FANO Z.I.,61,True,False,2025
+e-distribuzione,Marche,PU,FERMIGNANO,60,True,True,2025
+e-distribuzione,Marche,PU,FERMIGNANO,61,True,True,2025
+e-distribuzione,Marche,PU,FOSSOMBRONE,60,True,True,2025
+e-distribuzione,Marche,PU,FOSSOMBRONE,61,True,True,2025
+e-distribuzione,Marche,PU,GABICCE,61,True,True,2025
+e-distribuzione,Marche,PU,MONDOLFO,60,True,True,2025
+e-distribuzione,Marche,PU,MONDOLFO,61,True,True,2025
+e-distribuzione,Marche,PU,MONTECCHIO,60,True,True,2025
+e-distribuzione,Marche,PU,MONTECCHIO,61,True,False,2025
+e-distribuzione,Marche,PU,MONTELABBATE,60,True,True,2025
+e-distribuzione,Marche,PU,MONTELABBATE,61,True,True,2025
+e-distribuzione,Marche,PU,S.ANGELO V,60,True,True,2025
+e-distribuzione,Marche,PU,S.ANGELO V,61,True,False,2025
+e-distribuzione,Marche,PU,S.COLOMBA,60,True,False,2025
+e-distribuzione,Marche,PU,S.COLOMBA,61,True,False,2025
+e-distribuzione,Marche,PU,S.LORENZO C.,60,True,True,2025
+e-distribuzione,Marche,PU,S.LORENZO C.,61,True,True,2025
+e-distribuzione,Marche,PU,S.LORENZO C.,62,True,True,2025
+e-distribuzione,Marche,PU,S.LORENZO C.,63,True,True,2025
+e-distribuzione,Marche,PU,SALTARA,60,True,True,2025
+e-distribuzione,Marche,PU,SALTARA,61,True,True,2025
+e-distribuzione,Marche,PU,SASSOCORVARO,60,True,True,2025
+e-distribuzione,Marche,PU,SASSOCORVARO,61,True,False,2025
+e-distribuzione,Molise,CB,CAMPOBASSO,61,True,False,2025
+e-distribuzione,Molise,CB,CERCEMAGGIORE,61,True,True,2025
+e-distribuzione,Molise,CB,LARINO,61,True,True,2025
+e-distribuzione,Molise,CB,LARINO,62,True,True,2025
+e-distribuzione,Molise,CB,MONTECILFONE,60,True,True,2025
+e-distribuzione,Molise,CB,MORRONE,61,True,True,2025
+e-distribuzione,Molise,CB,PIETRACATELLA,61,True,True,2025
+e-distribuzione,Molise,CB,PORTOCANNONE,61,True,True,2025
+e-distribuzione,Molise,CB,PORTOCANNONE,62,True,True,2025
+e-distribuzione,Molise,CB,RIPALIMOSANI,61,True,True,2025
+e-distribuzione,Molise,CB,ROCCAVIVARA,61,True,True,2025
+e-distribuzione,Molise,CB,ROCCAVIVARA,62,True,True,2025
+e-distribuzione,Molise,CB,ROTELLO,61,True,True,2025
+e-distribuzione,Molise,CB,SAN MASSIMO,61,True,True,2025
+e-distribuzione,Molise,CB,SAN MASSIMO,62,True,True,2025
+e-distribuzione,Molise,CB,SAN POLO,64,True,False,2025
+e-distribuzione,Molise,CB,TERMOLI ZI,61,True,False,2025
+e-distribuzione,Molise,IS,AGNONE,61,True,True,2025
+e-distribuzione,Molise,IS,CARPINONE,62,True,True,2025
+e-distribuzione,Molise,IS,CASTEL DEL GIUDICE,61,True,True,2025
+e-distribuzione,Molise,IS,ISERNIA,60,True,True,2025
+e-distribuzione,Molise,IS,POZZILLI,61,True,True,2025
+e-distribuzione,Molise,IS,POZZILLI,62,True,True,2025
+e-distribuzione,Molise,IS,SESTO CAMPANO,61,True,True,2025
+e-distribuzione,Piemonte,AL,ACQUI TERME,60,True,True,2025
+e-distribuzione,Piemonte,AL,ALESSANDRIA SUD,61,True,True,2025
+e-distribuzione,Piemonte,AL,AULARA,60,True,True,2025
+e-distribuzione,Piemonte,AL,AULARA,61,True,True,2025
+e-distribuzione,Piemonte,AL,BALZOLA,60,True,False,2025
+e-distribuzione,Piemonte,AL,BALZOLA,61,True,True,2025
+e-distribuzione,Piemonte,AL,CASALE MONFERRATO,60,True,False,2025
+e-distribuzione,Piemonte,AL,CASALE MONFERRATO,61,True,True,2025
+e-distribuzione,Piemonte,AL,CASTELNUOVO SCRIVIA,60,True,True,2025
+e-distribuzione,Piemonte,AL,CASTELNUOVO SCRIVIA,61,True,True,2025
+e-distribuzione,Piemonte,AL,CERESETO,60,True,False,2025
+e-distribuzione,Piemonte,AL,CERESETO,61,True,False,2025
+e-distribuzione,Piemonte,AL,FELIZZANO,60,True,True,2025
+e-distribuzione,Piemonte,AL,FELIZZANO,61,True,True,2025
+e-distribuzione,Piemonte,AL,FRUGAROLO,60,True,True,2025
+e-distribuzione,Piemonte,AL,FRUGAROLO,61,True,True,2025
+e-distribuzione,Piemonte,AL,NOVI LIGURE,60,True,True,2025
+e-distribuzione,Piemonte,AL,OVADA,61,True,True,2025
+e-distribuzione,Piemonte,AL,S. BARTOLOMEO,60,True,False,2025
+e-distribuzione,Piemonte,AL,S. BARTOLOMEO,61,True,True,2025
+e-distribuzione,Piemonte,AL,SEZZADIO,61,True,True,2025
+e-distribuzione,Piemonte,AL,SPIGNO,60,True,True,2025
+e-distribuzione,Piemonte,AL,SPINETTA,60,True,True,2025
+e-distribuzione,Piemonte,AL,SPINETTA,61,True,True,2025
+e-distribuzione,Piemonte,AL,TORTONA,60,True,True,2025
+e-distribuzione,Piemonte,AL,VALENZA,60,True,False,2025
+e-distribuzione,Piemonte,AL,VALENZA,61,True,True,2025
+e-distribuzione,Piemonte,AT,ASTI NORD,61,True,True,2025
+e-distribuzione,Piemonte,AT,CALLIANO,60,True,True,2025
+e-distribuzione,Piemonte,AT,CANELLI,60,True,False,2025
+e-distribuzione,Piemonte,AT,CANELLI,61,True,False,2025
+e-distribuzione,Piemonte,AT,CASTAGNOLE LANZE,60,True,True,2025
+e-distribuzione,Piemonte,AT,CASTAGNOLE LANZE,61,True,False,2025
+e-distribuzione,Piemonte,AT,CASTELLO D ANNONE,61,True,True,2025
+e-distribuzione,Piemonte,AT,CERRETO,60,True,True,2025
+e-distribuzione,Piemonte,AT,CERRETO,61,True,False,2025
+e-distribuzione,Piemonte,AT,INCISA SCAPACCINO,60,True,False,2025
+e-distribuzione,Piemonte,AT,MONTEGROSSO,60,True,False,2025
+e-distribuzione,Piemonte,AT,VILLAFRANCA D ASTI,61,True,False,2025
+e-distribuzione,Piemonte,AT,VILLANOVA D'ASTI,60,True,False,2025
+e-distribuzione,Piemonte,AT,VILLANOVA D'ASTI,61,True,True,2025
+e-distribuzione,Piemonte,BI,BIELLA NORD,60,True,True,2025
+e-distribuzione,Piemonte,BI,BIELLA OVEST,60,True,False,2025
+e-distribuzione,Piemonte,BI,BIELLA SUD,60,True,True,2025
+e-distribuzione,Piemonte,BI,BIELLA SUD,61,True,True,2025
+e-distribuzione,Piemonte,BI,CERRETO CASTELLO,60,True,True,2025
+e-distribuzione,Piemonte,BI,CERRETO CASTELLO,61,True,True,2025
+e-distribuzione,Piemonte,BI,COSSATO,60,True,False,2025
+e-distribuzione,Piemonte,BI,COSSATO,61,True,True,2025
+e-distribuzione,Piemonte,BI,MASSERANO,60,True,False,2025
+e-distribuzione,Piemonte,BI,MASSERANO,61,True,True,2025
+e-distribuzione,Piemonte,BI,MONGRANDO,60,True,False,2025
+e-distribuzione,Piemonte,BI,MONGRANDO,61,True,True,2025
+e-distribuzione,Piemonte,BI,PRAY,60,True,True,2025
+e-distribuzione,Piemonte,BI,PRAY,61,True,True,2025
+e-distribuzione,Piemonte,BI,VALLEMOSSO,60,True,False,2025
+e-distribuzione,Piemonte,BI,VALLEMOSSO,61,True,True,2025
+e-distribuzione,Piemonte,BI,VIVERONE,61,True,True,2025
+e-distribuzione,Piemonte,CN,ACCEGLIO CP,61,True,True,2025
+e-distribuzione,Piemonte,CN,ANDONNO,61,True,True,2025
+e-distribuzione,Piemonte,CN,BRA,61,True,True,2025
+e-distribuzione,Piemonte,CN,BROSSASCO,61,True,True,2025
+e-distribuzione,Piemonte,CN,BUSCA,60,True,True,2025
+e-distribuzione,Piemonte,CN,BUSCA,61,True,True,2025
+e-distribuzione,Piemonte,CN,CAPPELLAZZO,60,True,True,2025
+e-distribuzione,Piemonte,CN,CAPPELLAZZO,61,True,True,2025
+e-distribuzione,Piemonte,CN,CARRU,60,True,True,2025
+e-distribuzione,Piemonte,CN,CARRU,61,True,True,2025
+e-distribuzione,Piemonte,CN,CASTELDELFINO,61,True,True,2025
+e-distribuzione,Piemonte,CN,CEVA,60,True,True,2025
+e-distribuzione,Piemonte,CN,CEVA,61,True,True,2025
+e-distribuzione,Piemonte,CN,CHIUSA PESIO,60,True,True,2025
+e-distribuzione,Piemonte,CN,CHIUSA PESIO,61,True,True,2025
+e-distribuzione,Piemonte,CN,CUNEO EST,61,True,True,2025
+e-distribuzione,Piemonte,CN,CUNEO S. GIACOMO,60,True,False,2025
+e-distribuzione,Piemonte,CN,CUNEO S. GIACOMO,61,True,True,2025
+e-distribuzione,Piemonte,CN,DEMONTE,60,True,True,2025
+e-distribuzione,Piemonte,CN,DOGLIANI,61,True,True,2025
+e-distribuzione,Piemonte,CN,DRONERO,61,True,True,2025
+e-distribuzione,Piemonte,CN,FOSSANO,60,True,True,2025
+e-distribuzione,Piemonte,CN,FOSSANO,61,True,True,2025
+e-distribuzione,Piemonte,CN,FRABOSA,61,True,True,2025
+e-distribuzione,Piemonte,CN,GARESSIO,60,True,True,2025
+e-distribuzione,Piemonte,CN,GARESSIO,61,True,True,2025
+e-distribuzione,Piemonte,CN,ISORELLA,60,True,True,2025
+e-distribuzione,Piemonte,CN,ISORELLA,61,True,True,2025
+e-distribuzione,Piemonte,CN,LIMONE,60,True,False,2025
+e-distribuzione,Piemonte,CN,MONDOVI,60,True,True,2025
+e-distribuzione,Piemonte,CN,MONDOVI,61,True,True,2025
+e-distribuzione,Piemonte,CN,MORETTA,60,True,True,2025
+e-distribuzione,Piemonte,CN,MORETTA,61,True,True,2025
+e-distribuzione,Piemonte,CN,PONTE MARMORA,61,True,True,2025
+e-distribuzione,Piemonte,CN,RACCONIGI,60,True,True,2025
+e-distribuzione,Piemonte,CN,RACCONIGI,61,True,True,2025
+e-distribuzione,Piemonte,CN,ROBILANTE,60,True,True,2025
+e-distribuzione,Piemonte,CN,ROBILANTE,61,True,True,2025
+e-distribuzione,Piemonte,CN,S. ROCCO,60,True,True,2025
+e-distribuzione,Piemonte,CN,S. ROCCO,61,True,True,2025
+e-distribuzione,Piemonte,CN,S. VITTORIA,60,True,False,2025
+e-distribuzione,Piemonte,CN,S. VITTORIA,61,True,True,2025
+e-distribuzione,Piemonte,CN,SALUZZO,60,True,True,2025
+e-distribuzione,Piemonte,CN,SALUZZO,61,True,True,2025
+e-distribuzione,Piemonte,CN,SANFRONT CP,62,True,True,2025
+e-distribuzione,Piemonte,CN,SAVIGLIANO,60,True,True,2025
+e-distribuzione,Piemonte,CN,SAVIGLIANO,61,True,True,2025
+e-distribuzione,Piemonte,CN,SOMMARIVA BOSCO,61,True,True,2025
+e-distribuzione,Piemonte,CN,VALPONE,61,True,False,2025
+e-distribuzione,Piemonte,CN,VINADIO C.P.,60,True,True,2025
+e-distribuzione,Piemonte,NO,ARONA,46,True,True,2025
+e-distribuzione,Piemonte,NO,BIANDRATE,60,True,False,2025
+e-distribuzione,Piemonte,NO,BIANDRATE,62,True,True,2025
+e-distribuzione,Piemonte,NO,BORGOMANERO EST,61,True,False,2025
+e-distribuzione,Piemonte,NO,CAMERI,60,True,True,2025
+e-distribuzione,Piemonte,NO,CAMERI,61,True,True,2025
+e-distribuzione,Piemonte,NO,CRESSA,61,True,False,2025
+e-distribuzione,Piemonte,NO,GALLIATE,61,True,True,2025
+e-distribuzione,Piemonte,NO,MOMO,60,True,True,2025
+e-distribuzione,Piemonte,NO,MOMO,61,True,True,2025
+e-distribuzione,Piemonte,NO,NOVARA OVEST,61,True,True,2025
+e-distribuzione,Piemonte,NO,S. MAURIZIO D'OPAGLIO,60,True,False,2025
+e-distribuzione,Piemonte,NO,S. MAURIZIO D'OPAGLIO,61,True,False,2025
+e-distribuzione,Piemonte,NO,TRECATE,60,True,True,2025
+e-distribuzione,Piemonte,NO,TRECATE,61,True,False,2025
+e-distribuzione,Piemonte,TO,AIRASCA,60,True,True,2025
+e-distribuzione,Piemonte,TO,AIRASCA,61,True,True,2025
+e-distribuzione,Piemonte,TO,AVIGLIANA,60,True,False,2025
+e-distribuzione,Piemonte,TO,BALANGERO,60,True,True,2025
+e-distribuzione,Piemonte,TO,BALANGERO,61,True,True,2025
+e-distribuzione,Piemonte,TO,BARDONECCHIA,60,True,True,2025
+e-distribuzione,Piemonte,TO,BARDONECCHIA,61,True,True,2025
+e-distribuzione,Piemonte,TO,BORGARO,63,True,True,2025
+e-distribuzione,Piemonte,TO,CALUSO,60,True,True,2025
+e-distribuzione,Piemonte,TO,CALUSO,61,True,True,2025
+e-distribuzione,Piemonte,TO,CAMPORE,60,True,True,2025
+e-distribuzione,Piemonte,TO,CAMPORE,61,True,True,2025
+e-distribuzione,Piemonte,TO,CANDIOLO,61,True,False,2025
+e-distribuzione,Piemonte,TO,CARIGNANO,60,True,True,2025
+e-distribuzione,Piemonte,TO,CARMAGNOLA,61,True,True,2025
+e-distribuzione,Piemonte,TO,CASTELLAMONTE,60,True,True,2025
+e-distribuzione,Piemonte,TO,CASTELLAMONTE,61,True,True,2025
+e-distribuzione,Piemonte,TO,CAVOUR,60,True,True,2025
+e-distribuzione,Piemonte,TO,CAVOUR,61,True,True,2025
+e-distribuzione,Piemonte,TO,CEAT,62,True,True,2025
+e-distribuzione,Piemonte,TO,CEAT,70,True,True,2025
+e-distribuzione,Piemonte,TO,CESANA,60,True,True,2025
+e-distribuzione,Piemonte,TO,CESANA,61,True,True,2025
+e-distribuzione,Piemonte,TO,CHIERI,60,True,True,2025
+e-distribuzione,Piemonte,TO,CHIVASSO,62,True,False,2025
+e-distribuzione,Piemonte,TO,CIRIE,60,True,False,2025
+e-distribuzione,Piemonte,TO,CONDOVE,61,True,True,2025
+e-distribuzione,Piemonte,TO,DRUENTO,60,True,False,2025
+e-distribuzione,Piemonte,TO,DRUENTO,61,True,True,2025
+e-distribuzione,Piemonte,TO,FAVRIA,60,True,True,2025
+e-distribuzione,Piemonte,TO,FAVRIA,61,True,False,2025
+e-distribuzione,Piemonte,TO,FRONT,60,True,True,2025
+e-distribuzione,Piemonte,TO,FRONT,61,True,True,2025
+e-distribuzione,Piemonte,TO,FUNGHERA,60,True,True,2025
+e-distribuzione,Piemonte,TO,FUNGHERA,71,True,True,2025
+e-distribuzione,Piemonte,TO,GIAVENO,60,True,True,2025
+e-distribuzione,Piemonte,TO,GIAVENO,61,True,False,2025
+e-distribuzione,Piemonte,TO,IVREA,60,True,True,2025
+e-distribuzione,Piemonte,TO,LUSERNA,60,True,True,2025
+e-distribuzione,Piemonte,TO,LUSERNA,61,True,True,2025
+e-distribuzione,Piemonte,TO,MOMPANTERO,60,True,True,2025
+e-distribuzione,Piemonte,TO,MOMPANTERO,61,True,True,2025
+e-distribuzione,Piemonte,TO,MONTESTRUTTO,61,True,True,2025
+e-distribuzione,Piemonte,TO,ORBASSANO,61,True,False,2025
+e-distribuzione,Piemonte,TO,OULX,60,True,True,2025
+e-distribuzione,Piemonte,TO,OULX,61,True,True,2025
+e-distribuzione,Piemonte,TO,PINASCA,60,True,True,2025
+e-distribuzione,Piemonte,TO,PINASCA,63,True,True,2025
+e-distribuzione,Piemonte,TO,PINEROLO,60,True,False,2025
+e-distribuzione,Piemonte,TO,PINEROLO,63,True,False,2025
+e-distribuzione,Piemonte,TO,PINEROLO NORD,61,True,False,2025
+e-distribuzione,Piemonte,TO,PIOSSASCO,61,True,True,2025
+e-distribuzione,Piemonte,TO,POIRINO,60,True,True,2025
+e-distribuzione,Piemonte,TO,POIRINO,61,True,True,2025
+e-distribuzione,Piemonte,TO,PRAGELATO,60,True,True,2025
+e-distribuzione,Piemonte,TO,PRAGELATO,61,True,True,2025
+e-distribuzione,Piemonte,TO,RIVARA,60,True,False,2025
+e-distribuzione,Piemonte,TO,RIVARA,61,True,False,2025
+e-distribuzione,Piemonte,TO,RIVOLI,60,True,True,2025
+e-distribuzione,Piemonte,TO,S. BERNARDO,61,True,False,2025
+e-distribuzione,Piemonte,TO,S. GIORGIO,60,True,True,2025
+e-distribuzione,Piemonte,TO,S. GIORGIO,61,True,False,2025
+e-distribuzione,Piemonte,TO,SAN GILLIO,61,True,True,2025
+e-distribuzione,Piemonte,TO,SPARONE,61,True,True,2025
+e-distribuzione,Piemonte,TO,STELLA,60,True,True,2025
+e-distribuzione,Piemonte,TO,STELLA,61,True,True,2025
+e-distribuzione,Piemonte,TO,TORRAZZA,60,True,True,2025
+e-distribuzione,Piemonte,TO,TORRAZZA,61,True,True,2025
+e-distribuzione,Piemonte,TO,VENARIA,61,True,False,2025
+e-distribuzione,Piemonte,TO,VINOVO,61,True,False,2025
+e-distribuzione,Piemonte,TO,VIRLE,61,True,True,2025
+e-distribuzione,Piemonte,TO,VOLPIANO,60,True,True,2025
+e-distribuzione,Piemonte,TO,VOLPIANO,61,True,True,2025
+e-distribuzione,Piemonte,VB,CANNOBIO,60,True,True,2025
+e-distribuzione,Piemonte,VB,CREVOLA TOCE,60,True,True,2025
+e-distribuzione,Piemonte,VB,DOMODOSSOLA,60,True,True,2025
+e-distribuzione,Piemonte,VB,DOMODOSSOLA,61,True,True,2025
+e-distribuzione,Piemonte,VB,GRAVELLONA,60,True,False,2025
+e-distribuzione,Piemonte,VB,OMEGNA,60,True,True,2025
+e-distribuzione,Piemonte,VB,OMEGNA,61,True,True,2025
+e-distribuzione,Piemonte,VB,PIEDIMULERA,60,True,True,2025
+e-distribuzione,Piemonte,VB,PIEDIMULERA,61,True,True,2025
+e-distribuzione,Piemonte,VB,PONTE FORMAZZA,61,True,True,2025
+e-distribuzione,Piemonte,VB,VARZO,60,True,True,2025
+e-distribuzione,Piemonte,VB,VERAMPIO CP,63,True,True,2025
+e-distribuzione,Piemonte,VB,VERBANIA,61,True,True,2025
+e-distribuzione,Piemonte,VB,VERBANIA,62,True,True,2025
+e-distribuzione,Piemonte,VC,BORNATE,60,True,False,2025
+e-distribuzione,Piemonte,VC,BORNATE,61,True,True,2025
+e-distribuzione,Piemonte,VC,BURONZO,60,True,True,2025
+e-distribuzione,Piemonte,VC,CRESCENTINO,60,True,True,2025
+e-distribuzione,Piemonte,VC,CRESCENTINO,61,True,True,2025
+e-distribuzione,Piemonte,VC,FERVENTO,62,True,True,2025
+e-distribuzione,Piemonte,VC,GATTINARA,60,True,False,2025
+e-distribuzione,Piemonte,VC,GATTINARA,61,True,True,2025
+e-distribuzione,Piemonte,VC,LERI CAVOUR,61,True,False,2025
+e-distribuzione,Piemonte,VC,LIVORNO FERRARIS,60,True,True,2025
+e-distribuzione,Piemonte,VC,LIVORNO FERRARIS,61,True,True,2025
+e-distribuzione,Piemonte,VC,RIVA VALDOBBIA,61,True,True,2025
+e-distribuzione,Piemonte,VC,SANTHIA,60,True,True,2025
+e-distribuzione,Piemonte,VC,SANTHIA,61,True,True,2025
+e-distribuzione,Piemonte,VC,SANTHIA,62,True,True,2025
+e-distribuzione,Piemonte,VC,TRINO,60,True,False,2025
+e-distribuzione,Piemonte,VC,VARALLO SESIA,60,True,True,2025
+e-distribuzione,Piemonte,VC,VARALLO SESIA,61,True,True,2025
+e-distribuzione,Puglia,BA,ACQUAVIVA DELLE FONTI CP,72,True,True,2025
+e-distribuzione,Puglia,BA,ACQUAVIVA DELLE FONTI CP,73,True,True,2025
+e-distribuzione,Puglia,BA,ALTAMURA CP,76,True,True,2025
+e-distribuzione,Puglia,BA,BARI IND. 2 CP,72,True,False,2025
+e-distribuzione,Puglia,BA,BITONTO CP,73,True,True,2025
+e-distribuzione,Puglia,BA,CASAMASSIMA CP,72,True,False,2025
+e-distribuzione,Puglia,BA,CASAMASSIMA CP,73,True,True,2025
+e-distribuzione,Puglia,BA,CASAMASSIMA SUD CP,71,True,True,2025
+e-distribuzione,Puglia,BA,CASAMASSIMA SUD CP,73,True,True,2025
+e-distribuzione,Puglia,BA,CONVERSANO CP,72,True,True,2025
+e-distribuzione,Puglia,BA,CONVERSANO CP,73,True,False,2025
+e-distribuzione,Puglia,BA,CORATO CP,72,True,False,2025
+e-distribuzione,Puglia,BA,CORATO CP,73,True,True,2025
+e-distribuzione,Puglia,BA,GIOIA DEL COLLE CP,72,True,True,2025
+e-distribuzione,Puglia,BA,GIOIA DEL COLLE CP,73,True,True,2025
+e-distribuzione,Puglia,BA,GIOIA DEL COLLE CP,84,True,False,2025
+e-distribuzione,Puglia,BA,GIOVINAZZO CP,77,True,False,2025
+e-distribuzione,Puglia,BA,GRAVINA CP,71,True,False,2025
+e-distribuzione,Puglia,BA,GRAVINA CP,72,True,True,2025
+e-distribuzione,Puglia,BA,GRUMO APPULA CP,72,True,True,2025
+e-distribuzione,Puglia,BA,GRUMO APPULA CP,73,True,True,2025
+e-distribuzione,Puglia,BA,LOSETO CP,72,True,False,2025
+e-distribuzione,Puglia,BA,MODUGNO CP,72,True,False,2025
+e-distribuzione,Puglia,BA,MODUGNO CP,73,True,True,2025
+e-distribuzione,Puglia,BA,MOLA DI BARI CP,72,True,True,2025
+e-distribuzione,Puglia,BA,NOCI CP,73,True,True,2025
+e-distribuzione,Puglia,BA,PUTIGNANO CP,73,True,False,2025
+e-distribuzione,Puglia,BA,PUTIGNANO CP,75,True,False,2025
+e-distribuzione,Puglia,BA,RUTIGLIANO CP,72,True,True,2025
+e-distribuzione,Puglia,BA,RUTIGLIANO CP,73,True,False,2025
+e-distribuzione,Puglia,BA,TERLIZZI CP,72,True,True,2025
+e-distribuzione,Puglia,BA,TERLIZZI CP,73,True,True,2025
+e-distribuzione,Puglia,BA,TURI CP,80,True,True,2025
+e-distribuzione,Puglia,BR,BLASI CP,72,True,True,2025
+e-distribuzione,Puglia,BR,BLASI CP,73,True,True,2025
+e-distribuzione,Puglia,BR,BLASI CP,87,True,True,2025
+e-distribuzione,Puglia,BR,BRINDISI IND. 2 CP,72,True,False,2025
+e-distribuzione,Puglia,BR,CAMPOFREDDO CP,80,True,True,2025
+e-distribuzione,Puglia,BR,CAMPOFREDDO CP,81,True,True,2025
+e-distribuzione,Puglia,BR,CASIGNANO CP,72,True,True,2025
+e-distribuzione,Puglia,BR,CASIGNANO CP,74,True,True,2025
+e-distribuzione,Puglia,BR,FRANCAVILLA FONTANA CP,76,True,True,2025
+e-distribuzione,Puglia,BR,FRANCAVILLA FONTANA CP,77,True,True,2025
+e-distribuzione,Puglia,BR,MESAGNE CP,72,True,True,2025
+e-distribuzione,Puglia,BR,MESAGNE CP,73,True,True,2025
+e-distribuzione,Puglia,BR,OSTUNI CP,73,True,False,2025
+e-distribuzione,Puglia,BR,SAN DONACI CP,71,True,True,2025
+e-distribuzione,Puglia,BR,SAN PANCRAZIO SALENTINO CP,72,True,True,2025
+e-distribuzione,Puglia,BR,SAN PANCRAZIO SALENTINO CP,73,True,True,2025
+e-distribuzione,Puglia,BR,SAN PAOLO CP,71,True,True,2025
+e-distribuzione,Puglia,BR,SAN PAOLO CP,74,True,True,2025
+e-distribuzione,Puglia,BR,SAN PAOLO CP,86,True,True,2025
+e-distribuzione,Puglia,BR,SAN PIETRO VERNOTICO CP,72,True,True,2025
+e-distribuzione,Puglia,BR,SAN PIETRO VERNOTICO CP,73,True,True,2025
+e-distribuzione,Puglia,BR,SAN VITO DEI NORMANNI CP,72,True,True,2025
+e-distribuzione,Puglia,BR,SAN VITO DEI NORMANNI CP,73,True,True,2025
+e-distribuzione,Puglia,BR,VACCARO CP,71,True,True,2025
+e-distribuzione,Puglia,BT,ANDRIA CP,77,True,True,2025
+e-distribuzione,Puglia,BT,ANDRIA NORD CP,73,True,True,2025
+e-distribuzione,Puglia,BT,BARLETTA NORD CP,73,True,True,2025
+e-distribuzione,Puglia,BT,CANOSA DI PUGLIA CP,72,True,True,2025
+e-distribuzione,Puglia,BT,LAMALUNGA CP,72,True,True,2025
+e-distribuzione,Puglia,BT,LAMALUNGA CP,73,True,True,2025
+e-distribuzione,Puglia,BT,MINERVINO MURGE CP,73,True,True,2025
+e-distribuzione,Puglia,BT,SPINAZZOLA CP,72,True,True,2025
+e-distribuzione,Puglia,BT,SPINAZZOLA CP,73,True,True,2025
+e-distribuzione,Puglia,BT,TRINITAPOLI CP,72,True,False,2025
+e-distribuzione,Puglia,BT,TRINITAPOLI CP,73,True,True,2025
+e-distribuzione,Puglia,FG,APRICENA CP,72,True,True,2025
+e-distribuzione,Puglia,FG,APRICENA CP,73,True,True,2025
+e-distribuzione,Puglia,FG,ASCOLI SATRIANO CP,72,True,True,2025
+e-distribuzione,Puglia,FG,ASCOLI SATRIANO CP,73,True,True,2025
+e-distribuzione,Puglia,FG,BOVINO CP,72,True,True,2025
+e-distribuzione,Puglia,FG,BOVINO CP,73,True,True,2025
+e-distribuzione,Puglia,FG,CASALVECCHIO CP,72,True,True,2025
+e-distribuzione,Puglia,FG,CASALVECCHIO CP,73,True,True,2025
+e-distribuzione,Puglia,FG,CASALVECCHIO CP,75,True,True,2025
+e-distribuzione,Puglia,FG,CERIGNOLA CP,72,True,True,2025
+e-distribuzione,Puglia,FG,FOGGIA CITTA CP,96,True,False,2025
+e-distribuzione,Puglia,FG,FOGGIA IND. CP,72,True,True,2025
+e-distribuzione,Puglia,FG,FOGGIA IND. CP,73,True,True,2025
+e-distribuzione,Puglia,FG,FOGGIA IND. CP,75,True,True,2025
+e-distribuzione,Puglia,FG,LUCERA CP,72,True,True,2025
+e-distribuzione,Puglia,FG,LUCERA CP,75,True,True,2025
+e-distribuzione,Puglia,FG,LUCERA CP,77,True,True,2025
+e-distribuzione,Puglia,FG,MANFREDONIA SUD CP,73,True,True,2025
+e-distribuzione,Puglia,FG,ONORANZA CP,81,True,False,2025
+e-distribuzione,Puglia,FG,ORTA NOVA CP,72,True,False,2025
+e-distribuzione,Puglia,FG,ORTA NOVA CP,73,True,True,2025
+e-distribuzione,Puglia,FG,ORTA NOVA CP,75,True,True,2025
+e-distribuzione,Puglia,FG,SAN NICANDRO GARGANICO CP,72,True,True,2025
+e-distribuzione,Puglia,FG,SAN NICANDRO GARGANICO CP,73,True,False,2025
+e-distribuzione,Puglia,FG,SAN SEVERO CP,72,True,True,2025
+e-distribuzione,Puglia,FG,SAN SEVERO CP,73,True,True,2025
+e-distribuzione,Puglia,FG,SAN SEVERO CP,75,True,True,2025
+e-distribuzione,Puglia,FG,SAN SEVERO SUD CP,80,True,True,2025
+e-distribuzione,Puglia,FG,SAN SEVERO SUD CP,81,True,True,2025
+e-distribuzione,Puglia,FG,TROIA CP,72,True,True,2025
+e-distribuzione,Puglia,FG,TROIA CP,73,True,True,2025
+e-distribuzione,Puglia,FG,TROIA CP,77,True,True,2025
+e-distribuzione,Puglia,FG,TROIA OVEST CP,80,True,True,2025
+e-distribuzione,Puglia,FG,TROIA OVEST CP,81,True,True,2025
+e-distribuzione,Puglia,LE,CAMPI SALENTINA CP,72,True,True,2025
+e-distribuzione,Puglia,LE,CAMPI SALENTINA CP,73,True,True,2025
+e-distribuzione,Puglia,LE,CAMPI SALENTINA CP,75,True,True,2025
+e-distribuzione,Puglia,LE,CARPIGNANO SALENTINO CP,72,True,True,2025
+e-distribuzione,Puglia,LE,CARPIGNANO SALENTINO CP,73,True,True,2025
+e-distribuzione,Puglia,LE,CASARANO CP,72,True,True,2025
+e-distribuzione,Puglia,LE,CASARANO CP,73,True,True,2025
+e-distribuzione,Puglia,LE,CASARANO CP,75,True,True,2025
+e-distribuzione,Puglia,LE,CASTRIGNANO DEL CAPO CP,72,True,False,2025
+e-distribuzione,Puglia,LE,CASTRIGNANO DEL CAPO CP,73,True,True,2025
+e-distribuzione,Puglia,LE,COLLEMETO CP,71,True,True,2025
+e-distribuzione,Puglia,LE,COLLEMETO CP,73,True,True,2025
+e-distribuzione,Puglia,LE,COPERTINO CP,72,True,True,2025
+e-distribuzione,Puglia,LE,COPERTINO CP,73,True,True,2025
+e-distribuzione,Puglia,LE,DISO CP,72,True,True,2025
+e-distribuzione,Puglia,LE,DISO CP,73,True,True,2025
+e-distribuzione,Puglia,LE,GALATINA CP,73,True,True,2025
+e-distribuzione,Puglia,LE,GALATINA CP,79,True,True,2025
+e-distribuzione,Puglia,LE,GALATONE CP,72,True,True,2025
+e-distribuzione,Puglia,LE,GALATONE CP,75,True,True,2025
+e-distribuzione,Puglia,LE,GALLIPOLI CP,72,True,True,2025
+e-distribuzione,Puglia,LE,LECCE CITTA CP,72,True,False,2025
+e-distribuzione,Puglia,LE,LECCE CITTA CP,73,True,True,2025
+e-distribuzione,Puglia,LE,LECCE IND. CP,72,True,True,2025
+e-distribuzione,Puglia,LE,LECCE IND. CP,73,True,True,2025
+e-distribuzione,Puglia,LE,LECCE SUD CP,72,True,True,2025
+e-distribuzione,Puglia,LE,LECCE SUD CP,73,True,True,2025
+e-distribuzione,Puglia,LE,LECCE SUD CP,76,True,False,2025
+e-distribuzione,Puglia,LE,MAGLIE CP,72,True,True,2025
+e-distribuzione,Puglia,LE,MAGLIE CP,73,True,False,2025
+e-distribuzione,Puglia,LE,MARTIGNANO CP,80,True,True,2025
+e-distribuzione,Puglia,LE,MARTIGNANO CP,81,True,True,2025
+e-distribuzione,Puglia,LE,PORTO CESAREO CP,72,True,True,2025
+e-distribuzione,Puglia,LE,PORTO CESAREO CP,73,True,True,2025
+e-distribuzione,Puglia,LE,RACALE CP,72,True,True,2025
+e-distribuzione,Puglia,LE,RACALE CP,73,True,True,2025
+e-distribuzione,Puglia,LE,TRICASE CP,72,True,True,2025
+e-distribuzione,Puglia,LE,TRICASE CP,73,True,True,2025
+e-distribuzione,Puglia,TA,CASTELLANETA CP,72,True,True,2025
+e-distribuzione,Puglia,TA,CASTELLANETA CP,73,True,True,2025
+e-distribuzione,Puglia,TA,GINOSA MARINA CP,72,True,True,2025
+e-distribuzione,Puglia,TA,GINOSA MARINA CP,75,True,True,2025
+e-distribuzione,Puglia,TA,GINOSA MARINA CP,77,True,True,2025
+e-distribuzione,Puglia,TA,GROTTAGLIE CP,72,True,True,2025
+e-distribuzione,Puglia,TA,GROTTAGLIE CP,73,True,True,2025
+e-distribuzione,Puglia,TA,LATERZA CP,73,True,True,2025
+e-distribuzione,Puglia,TA,LIZZANO CP,72,True,True,2025
+e-distribuzione,Puglia,TA,LIZZANO CP,73,True,True,2025
+e-distribuzione,Puglia,TA,LIZZANO CP,84,True,True,2025
+e-distribuzione,Puglia,TA,MANDURIA CP,72,True,True,2025
+e-distribuzione,Puglia,TA,MANDURIA CP,73,True,True,2025
+e-distribuzione,Puglia,TA,MANDURIA CP,75,True,True,2025
+e-distribuzione,Puglia,TA,MARINA CASTELLANETA CP,72,True,True,2025
+e-distribuzione,Puglia,TA,MASSAFRA CP,73,True,True,2025
+e-distribuzione,Puglia,TA,PALAGIANO CP,73,True,True,2025
+e-distribuzione,Puglia,TA,RUGGIANELLO CP,80,True,False,2025
+e-distribuzione,Puglia,TA,RUGGIANELLO CP,81,True,True,2025
+e-distribuzione,Puglia,TA,SAN GIORGIO JONICO CP,72,True,True,2025
+e-distribuzione,Puglia,TA,SAN GIORGIO JONICO CP,73,True,True,2025
+e-distribuzione,Puglia,TA,TARANTO SUD CP,75,True,False,2025
+e-distribuzione,Sardegna,CA,ISILI,10,True,True,2025
+e-distribuzione,Sardegna,CA,ISILI,20,True,True,2025
+e-distribuzione,Sardegna,CA,SARROCH,10,True,False,2025
+e-distribuzione,Sardegna,CA,SARROCH,20,True,False,2025
+e-distribuzione,Sardegna,CA,SILIQUA,10,True,True,2025
+e-distribuzione,Sardegna,CA,SILIQUA,20,True,False,2025
+e-distribuzione,Sardegna,CA,VILLASOR 2,10,True,True,2025
+e-distribuzione,Sardegna,CI,IGLESIAS 2,30,True,True,2025
+e-distribuzione,Sardegna,CI,S.G.SUERGIU,10,True,True,2025
+e-distribuzione,Sardegna,CI,SULCIS 2,10,True,True,2025
+e-distribuzione,Sardegna,CI,SULCIS 2,20,True,False,2025
+e-distribuzione,Sardegna,CI,TEULADA,10,True,False,2025
+e-distribuzione,Sardegna,CI,VILLAPERUCCI,10,True,True,2025
+e-distribuzione,Sardegna,CI,VILLAPERUCCI,20,True,True,2025
+e-distribuzione,Sardegna,NU,GALTELLI',30,True,False,2025
+e-distribuzione,Sardegna,NU,LULA,10,True,True,2025
+e-distribuzione,Sardegna,NU,MACOMER,20,True,True,2025
+e-distribuzione,Sardegna,NU,MACOMER,30,True,True,2025
+e-distribuzione,Sardegna,NU,NUORO,10,True,True,2025
+e-distribuzione,Sardegna,NU,SINISCOLA 2,10,True,True,2025
+e-distribuzione,Sardegna,NU,SINISCOLA 2,20,True,True,2025
+e-distribuzione,Sardegna,NU,TALORO 2,20,True,True,2025
+e-distribuzione,Sardegna,OG,ARBATAX,20,True,False,2025
+e-distribuzione,Sardegna,OG,FLUMENDOSA D,10,True,False,2025
+e-distribuzione,Sardegna,OG,FLUMENDOSA D,20,True,False,2025
+e-distribuzione,Sardegna,OG,LANUSEI,10,True,False,2025
+e-distribuzione,Sardegna,OR,NARBOLIA,10,True,True,2025
+e-distribuzione,Sardegna,OR,NARBOLIA 2,80,True,True,2025
+e-distribuzione,Sardegna,OR,OLLASTRA,10,True,True,2025
+e-distribuzione,Sardegna,OR,OLLASTRA,20,True,True,2025
+e-distribuzione,Sardegna,OR,SUNI,20,True,True,2025
+e-distribuzione,Sardegna,OR,ULA TIRSO,10,True,False,2025
+e-distribuzione,Sardegna,OR,ULA TIRSO,20,True,True,2025
+e-distribuzione,Sardegna,OR,URAS,20,True,True,2025
+e-distribuzione,Sardegna,OR,URAS,25,True,True,2025
+e-distribuzione,Sardegna,OT,AGLIENTU,10,True,False,2025
+e-distribuzione,Sardegna,OT,BUDDUSO',10,True,True,2025
+e-distribuzione,Sardegna,OT,BUDDUSO',20,True,True,2025
+e-distribuzione,Sardegna,OT,TEMPIO,80,True,True,2025
+e-distribuzione,Sardegna,OT,TEMPIO,90,True,True,2025
+e-distribuzione,Sardegna,SS,BONO,10,True,True,2025
+e-distribuzione,Sardegna,SS,CHEREMULE,20,True,True,2025
+e-distribuzione,Sardegna,SS,CHEREMULE,30,True,True,2025
+e-distribuzione,Sardegna,SS,CHILIVANI,10,True,True,2025
+e-distribuzione,Sardegna,SS,CHILIVANI,20,True,False,2025
+e-distribuzione,Sardegna,SS,NURRA,40,True,True,2025
+e-distribuzione,Sardegna,SS,NURRA,50,True,True,2025
+e-distribuzione,Sardegna,SS,NURRA 2,10,True,True,2025
+e-distribuzione,Sardegna,SS,OZIERI,20,True,True,2025
+e-distribuzione,Sardegna,SS,PADRIA,10,True,False,2025
+e-distribuzione,Sardegna,SS,SILIGO,30,True,True,2025
+e-distribuzione,Sardegna,VS,GUSPINI,58,True,True,2025
+e-distribuzione,Sardegna,VS,PABILLONIS,10,True,True,2025
+e-distribuzione,Sardegna,VS,S.MIALI,10,True,True,2025
+e-distribuzione,Sardegna,VS,S.MIALI,20,True,True,2025
+e-distribuzione,Sardegna,VS,TUILI,10,True,True,2025
+e-distribuzione,Sardegna,VS,TUILI,20,True,False,2025
+e-distribuzione,Sardegna,VS,VILLACIDRO,10,True,True,2025
+e-distribuzione,Sardegna,VS,VILLACIDRO,20,True,True,2025
+e-distribuzione,Sicilia,AG,AGRIGENTO,91,True,False,2025
+e-distribuzione,Sicilia,AG,CANICATTI,91,True,False,2025
+e-distribuzione,Sicilia,AG,CANICATTI,92,True,True,2025
+e-distribuzione,Sicilia,AG,CANICATTI 2,91,True,True,2025
+e-distribuzione,Sicilia,AG,CASTELTERMIN,91,True,True,2025
+e-distribuzione,Sicilia,AG,CASTELTERMIN,92,True,True,2025
+e-distribuzione,Sicilia,AG,FAVARA,91,True,True,2025
+e-distribuzione,Sicilia,AG,FAVARA,92,True,True,2025
+e-distribuzione,Sicilia,AG,LICATA,91,True,True,2025
+e-distribuzione,Sicilia,AG,LICATA,92,True,True,2025
+e-distribuzione,Sicilia,AG,NARO,91,True,True,2025
+e-distribuzione,Sicilia,AG,NARO,92,True,True,2025
+e-distribuzione,Sicilia,AG,P. EMPEDOCLE,91,True,True,2025
+e-distribuzione,Sicilia,AG,P. EMPEDOCLE,92,True,True,2025
+e-distribuzione,Sicilia,AG,RACALMUTO,91,True,True,2025
+e-distribuzione,Sicilia,AG,RACALMUTO,92,True,False,2025
+e-distribuzione,Sicilia,AG,RAVANUSA,92,True,True,2025
+e-distribuzione,Sicilia,AG,RIBERA,91,True,True,2025
+e-distribuzione,Sicilia,AG,RIBERA,92,True,True,2025
+e-distribuzione,Sicilia,AG,S. CARLO,91,True,True,2025
+e-distribuzione,Sicilia,AG,S. CARLO,92,True,True,2025
+e-distribuzione,Sicilia,AG,SCIACCA,93,True,True,2025
+e-distribuzione,Sicilia,AG,SCIACCA,94,True,False,2025
+e-distribuzione,Sicilia,CL,CALTANISSETTA,93,True,False,2025
+e-distribuzione,Sicilia,CL,GELA,95,True,True,2025
+e-distribuzione,Sicilia,CL,GELA,96,True,True,2025
+e-distribuzione,Sicilia,CL,GELA 2,91,True,True,2025
+e-distribuzione,Sicilia,CL,MAZZARINO,91,True,True,2025
+e-distribuzione,Sicilia,CL,MAZZARINO,92,True,True,2025
+e-distribuzione,Sicilia,CL,MUSSOMELI,91,True,True,2025
+e-distribuzione,Sicilia,CL,S.CATERIN,91,True,True,2025
+e-distribuzione,Sicilia,CL,S.CATERIN,92,True,True,2025
+e-distribuzione,Sicilia,CL,TERRAPELATA,91,True,True,2025
+e-distribuzione,Sicilia,CT,ADRANO,91,True,True,2025
+e-distribuzione,Sicilia,CT,BARCA,92,True,True,2025
+e-distribuzione,Sicilia,CT,CALTAGIRONE,93,True,True,2025
+e-distribuzione,Sicilia,CT,CALTAGIRONE,95,True,False,2025
+e-distribuzione,Sicilia,CT,CALTAGIRONE 2,91,True,True,2025
+e-distribuzione,Sicilia,CT,CASTIGLIONE,92,True,True,2025
+e-distribuzione,Sicilia,CT,GROTTAFUMATA,92,True,True,2025
+e-distribuzione,Sicilia,CT,MINEO,91,True,False,2025
+e-distribuzione,Sicilia,CT,MINEO,92,True,True,2025
+e-distribuzione,Sicilia,CT,PANTANO D'ARCI,91,True,True,2025
+e-distribuzione,Sicilia,CT,PANTANO D'ARCI,92,True,True,2025
+e-distribuzione,Sicilia,CT,SCORDIA,91,True,False,2025
+e-distribuzione,Sicilia,CT,SCORDIA,92,True,False,2025
+e-distribuzione,Sicilia,CT,SIGONELLA,91,True,True,2025
+e-distribuzione,Sicilia,CT,ZONA IND.2,92,True,False,2025
+e-distribuzione,Sicilia,EN,BARRAFRANCA,92,True,True,2025
+e-distribuzione,Sicilia,EN,DITTAINO,91,True,False,2025
+e-distribuzione,Sicilia,EN,DITTAINO,92,True,True,2025
+e-distribuzione,Sicilia,EN,NICOLETTI,92,True,False,2025
+e-distribuzione,Sicilia,EN,NICOSIA,91,True,True,2025
+e-distribuzione,Sicilia,EN,S. CONO,91,True,True,2025
+e-distribuzione,Sicilia,EN,S. CONO,92,True,False,2025
+e-distribuzione,Sicilia,EN,TROINA,91,True,True,2025
+e-distribuzione,Sicilia,EN,TROINA,92,True,True,2025
+e-distribuzione,Sicilia,EN,VALGUARNERA,91,True,True,2025
+e-distribuzione,Sicilia,EN,VALGUARNERA,92,True,True,2025
+e-distribuzione,Sicilia,ME,PACE MELA,92,True,False,2025
+e-distribuzione,Sicilia,ME,VILLAFRANCA,93,True,False,2025
+e-distribuzione,Sicilia,PA,ALIA,92,True,True,2025
+e-distribuzione,Sicilia,PA,BAGHERIA,92,True,False,2025
+e-distribuzione,Sicilia,PA,CALTAVUTUR,91,True,True,2025
+e-distribuzione,Sicilia,PA,CALTAVUTUR,92,True,True,2025
+e-distribuzione,Sicilia,PA,CASTRONOVO,91,True,True,2025
+e-distribuzione,Sicilia,PA,CASTRONOVO,92,True,True,2025
+e-distribuzione,Sicilia,PA,CIMINNA,91,True,False,2025
+e-distribuzione,Sicilia,PA,CIMINNA,92,True,True,2025
+e-distribuzione,Sicilia,PA,COLLESANO,92,True,True,2025
+e-distribuzione,Sicilia,PA,CORLEONE,91,True,True,2025
+e-distribuzione,Sicilia,PA,FIUMETORTO,91,True,False,2025
+e-distribuzione,Sicilia,PA,FIUMETORTO,92,True,False,2025
+e-distribuzione,Sicilia,PA,GUADALAMI,93,True,True,2025
+e-distribuzione,Sicilia,PA,GUADALAMI,94,True,True,2025
+e-distribuzione,Sicilia,PA,PARTINICO2,91,True,True,2025
+e-distribuzione,Sicilia,PA,PARTINICO2,92,True,True,2025
+e-distribuzione,Sicilia,RG,COMISO,93,True,True,2025
+e-distribuzione,Sicilia,RG,COMISO,94,True,True,2025
+e-distribuzione,Sicilia,RG,DIRILLO,91,True,True,2025
+e-distribuzione,Sicilia,RG,DIRILLO,92,True,True,2025
+e-distribuzione,Sicilia,RG,MODICA FARGIONE,91,True,False,2025
+e-distribuzione,Sicilia,RG,MODICA FARGIONE,92,True,False,2025
+e-distribuzione,Sicilia,RG,POZZALLO,91,True,True,2025
+e-distribuzione,Sicilia,RG,POZZALLO,92,True,True,2025
+e-distribuzione,Sicilia,RG,RAGUSA 2,91,True,False,2025
+e-distribuzione,Sicilia,RG,RAGUSA 3,91,True,True,2025
+e-distribuzione,Sicilia,RG,RAGUSA 3,92,True,False,2025
+e-distribuzione,Sicilia,RG,S.C. CAMERIN,91,True,True,2025
+e-distribuzione,Sicilia,RG,S.C. CAMERIN,92,True,True,2025
+e-distribuzione,Sicilia,RG,SCICLI,92,True,True,2025
+e-distribuzione,Sicilia,RG,VITTORIA,92,True,True,2025
+e-distribuzione,Sicilia,RG,VITTORIA SUD,91,True,True,2025
+e-distribuzione,Sicilia,SR,AUGUSTA,94,True,True,2025
+e-distribuzione,Sicilia,SR,AUGUSTA,95,True,True,2025
+e-distribuzione,Sicilia,SR,CASSIBILE,91,True,True,2025
+e-distribuzione,Sicilia,SR,FRANCOFONTE,91,True,True,2025
+e-distribuzione,Sicilia,SR,FRANCOFONTE,92,True,True,2025
+e-distribuzione,Sicilia,SR,LENTINI,91,True,True,2025
+e-distribuzione,Sicilia,SR,LENTINI,92,True,False,2025
+e-distribuzione,Sicilia,SR,PACHINO,91,True,True,2025
+e-distribuzione,Sicilia,SR,PACHINO,92,True,True,2025
+e-distribuzione,Sicilia,SR,PRIOLO,91,True,True,2025
+e-distribuzione,Sicilia,SR,PRIOLO,92,True,True,2025
+e-distribuzione,Sicilia,SR,SORTINO,91,True,True,2025
+e-distribuzione,Sicilia,SR,SORTINO,92,True,False,2025
+e-distribuzione,Sicilia,TP,BIRGI,91,True,False,2025
+e-distribuzione,Sicilia,TP,CASTELLAMMARE,91,True,True,2025
+e-distribuzione,Sicilia,TP,CASTELLAMMARE,92,True,True,2025
+e-distribuzione,Sicilia,TP,CASTELVETR,91,True,False,2025
+e-distribuzione,Sicilia,TP,CUSTONACI,91,True,True,2025
+e-distribuzione,Sicilia,TP,CUSTONACI,92,True,False,2025
+e-distribuzione,Sicilia,TP,MATAROCCO,91,True,True,2025
+e-distribuzione,Sicilia,TP,MATAROCCO,92,True,True,2025
+e-distribuzione,Sicilia,TP,MAZARA,91,True,True,2025
+e-distribuzione,Sicilia,TP,MAZARA,92,True,True,2025
+e-distribuzione,Sicilia,TP,OSPEDALETTO,92,True,True,2025
+e-distribuzione,Sicilia,TP,PARTANNA,92,True,True,2025
+e-distribuzione,Sicilia,TP,S. NINFA,91,True,True,2025
+e-distribuzione,Sicilia,TP,S. NINFA,92,True,True,2025
+e-distribuzione,Sicilia,TP,SALEMI,91,True,False,2025
+e-distribuzione,Sicilia,TP,SALEMI,92,True,True,2025
+e-distribuzione,Sicilia,TP,SALINE,91,True,True,2025
+e-distribuzione,Toscana,AR,BADIA TEDALDA,71,True,True,2025
+e-distribuzione,Toscana,AR,BIBBIENA,71,True,False,2025
+e-distribuzione,Toscana,AR,BIBBIENA,72,True,False,2025
+e-distribuzione,Toscana,AR,CHIANA,71,True,True,2025
+e-distribuzione,Toscana,AR,FOIANO,71,True,False,2025
+e-distribuzione,Toscana,AR,FOIANO,72,True,False,2025
+e-distribuzione,Toscana,AR,PIEVE SANTO STEFANO,72,True,True,2025
+e-distribuzione,Toscana,AR,S.GIOVANNI VALDARNO,71,True,True,2025
+e-distribuzione,Toscana,AR,S.GIOVANNI VALDARNO,72,True,True,2025
+e-distribuzione,Toscana,AR,SANSEPOLCRO,72,True,True,2025
+e-distribuzione,Toscana,AR,SUBBIANO,71,True,True,2025
+e-distribuzione,Toscana,AR,SUBBIANO,72,True,True,2025
+e-distribuzione,Toscana,FI,FIRENZUOLA,71,True,False,2025
+e-distribuzione,Toscana,FI,MARINELLA,71,True,False,2025
+e-distribuzione,Toscana,FI,RIFREDI,84,True,True,2025
+e-distribuzione,Toscana,FI,VARLUNGO,71,True,True,2025
+e-distribuzione,Toscana,GR,GHIRLANDA,62,True,True,2025
+e-distribuzione,Toscana,GR,GROSSETO NORD,71,True,False,2025
+e-distribuzione,Toscana,GR,MANCIANO,72,True,True,2025
+e-distribuzione,Toscana,GR,MENGA,72,True,True,2025
+e-distribuzione,Toscana,GR,MONTEROTONDO,71,True,True,2025
+e-distribuzione,Toscana,GR,MONTIANO,71,True,True,2025
+e-distribuzione,Toscana,GR,MURCI,71,True,True,2025
+e-distribuzione,Toscana,GR,PAGANICO,71,True,True,2025
+e-distribuzione,Toscana,GR,PAGANICO,72,True,True,2025
+e-distribuzione,Toscana,LI,CAFAGGIO,71,True,True,2025
+e-distribuzione,Toscana,LI,CAFAGGIO,72,True,True,2025
+e-distribuzione,Toscana,LI,CECINA,71,True,False,2025
+e-distribuzione,Toscana,LI,GUASTICCE,71,True,False,2025
+e-distribuzione,Toscana,LI,GUASTICCE,72,True,False,2025
+e-distribuzione,Toscana,LI,PIOMBINO,72,True,False,2025
+e-distribuzione,Toscana,LI,ROSIGNANO,73,True,False,2025
+e-distribuzione,Toscana,LI,ROSIGNANO,74,True,True,2025
+e-distribuzione,Toscana,LU,BARGA,72,True,True,2025
+e-distribuzione,Toscana,LU,BORGONUOVO,71,True,False,2025
+e-distribuzione,Toscana,LU,CAST. GARF. 2,71,True,True,2025
+e-distribuzione,Toscana,LU,CAST. GARF. 2,72,True,True,2025
+e-distribuzione,Toscana,LU,DIECIMO,71,True,True,2025
+e-distribuzione,Toscana,LU,DIECIMO,72,True,True,2025
+e-distribuzione,Toscana,LU,PIAN ROCCA 2,72,True,True,2025
+e-distribuzione,Toscana,LU,PORCARI,72,True,False,2025
+e-distribuzione,Toscana,LU,S.PIETRO A VICO,71,True,False,2025
+e-distribuzione,Toscana,LU,S.PIETRO A VICO,73,True,True,2025
+e-distribuzione,Toscana,LU,TORINGO,71,True,False,2025
+e-distribuzione,Toscana,MS,MASSA ZONA INDUSTRIALE,71,True,False,2025
+e-distribuzione,Toscana,MS,PONTREMOLI,71,True,True,2025
+e-distribuzione,Toscana,MS,PONTREMOLI,72,True,True,2025
+e-distribuzione,Toscana,MS,VILLAFRANCA,71,True,True,2025
+e-distribuzione,Toscana,PI,CASCINA,71,True,True,2025
+e-distribuzione,Toscana,PI,CASCINA,72,True,False,2025
+e-distribuzione,Toscana,PI,PONSACCO,72,True,False,2025
+e-distribuzione,Toscana,PI,PONTEDERA,72,True,False,2025
+e-distribuzione,Toscana,PI,S.MARIA A MONTE,71,True,False,2025
+e-distribuzione,Toscana,PI,S.ROMANO,72,True,False,2025
+e-distribuzione,Toscana,PI,SANTA CROCE,73,True,False,2025
+e-distribuzione,Toscana,PI,TERRICCIOLA,72,True,True,2025
+e-distribuzione,Toscana,PO,MONTEMURLO,71,True,False,2025
+e-distribuzione,Toscana,PO,MONTEMURLO,72,True,False,2025
+e-distribuzione,Toscana,PO,POGGIO A CAIANO 2,72,True,False,2025
+e-distribuzione,Toscana,PO,S.GIORGIO A COLONICA,72,True,False,2025
+e-distribuzione,Toscana,PT,AGLIANA,73,True,False,2025
+e-distribuzione,Toscana,PT,S.MARCELLO PISTOIESE,71,True,True,2025
+e-distribuzione,Toscana,PT,S.MARCELLO PISTOIESE,72,True,True,2025
+e-distribuzione,Toscana,SI,CHIUSI,71,True,False,2025
+e-distribuzione,Toscana,SI,COLLE VAL D'ELSA,71,True,False,2025
+e-distribuzione,Toscana,SI,PIAN DELLA SPERANZA 2,72,True,False,2025
+e-distribuzione,Toscana,SI,PIANCASTAGNAIO 2,72,True,True,2025
+e-distribuzione,Toscana,SI,POGGIBONSI,71,True,True,2025
+e-distribuzione,Toscana,SI,RADICONDOLI,71,True,True,2025
+e-distribuzione,Toscana,SI,RADICONDOLI,72,True,True,2025
+e-distribuzione,Toscana,SI,SERRE DI RAPOLANO,71,True,True,2025
+e-distribuzione,Toscana,SI,SERRE DI RAPOLANO,72,True,True,2025
+e-distribuzione,Toscana,SI,VALIANO,71,True,True,2025
+e-distribuzione,Toscana,SI,VALIANO,72,True,False,2025
+e-distribuzione,Umbria,PG,ASSISI,61,True,True,2025
+e-distribuzione,Umbria,PG,BASTARDO,61,True,True,2025
+e-distribuzione,Umbria,PG,BASTIA,60,True,True,2025
+e-distribuzione,Umbria,PG,CASTIGLIONE DEL LAGO,60,True,True,2025
+e-distribuzione,Umbria,PG,CASTIGLIONE DEL LAGO,61,True,True,2025
+e-distribuzione,Umbria,PG,CITTA' DI CASTELLO,61,True,False,2025
+e-distribuzione,Umbria,PG,DERUTA,60,True,True,2025
+e-distribuzione,Umbria,PG,DERUTA,61,True,True,2025
+e-distribuzione,Umbria,PG,FIAMENGA,61,True,True,2025
+e-distribuzione,Umbria,PG,GUALDO TADINO,60,True,True,2025
+e-distribuzione,Umbria,PG,GUALDO TADINO,61,True,True,2025
+e-distribuzione,Umbria,PG,GUBBIO,60,True,False,2025
+e-distribuzione,Umbria,PG,MAGIONE,61,True,True,2025
+e-distribuzione,Umbria,PG,MARSCIANO,60,True,True,2025
+e-distribuzione,Umbria,PG,MARSCIANO,61,True,True,2025
+e-distribuzione,Umbria,PG,NOCERA UMBRA,60,True,False,2025
+e-distribuzione,Umbria,PG,NOCERA UMBRA,61,True,True,2025
+e-distribuzione,Umbria,PG,PIETRAFITTA,61,True,True,2025
+e-distribuzione,Umbria,PG,PONTE S.GIOVANNI,60,True,False,2025
+e-distribuzione,Umbria,PG,PONTE S.GIOVANNI,61,True,False,2025
+e-distribuzione,Umbria,PG,RAMAZZANO,61,True,True,2025
+e-distribuzione,Umbria,PG,S.GIUSTINO,60,True,True,2025
+e-distribuzione,Umbria,PG,TODI,60,True,False,2025
+e-distribuzione,Umbria,PG,TRESTINA,60,True,True,2025
+e-distribuzione,Umbria,PG,TRESTINA,61,True,False,2025
+e-distribuzione,Umbria,PG,TREVI,60,True,True,2025
+e-distribuzione,Umbria,PG,TREVI,61,True,False,2025
+e-distribuzione,Umbria,PG,UMBERTIDE,61,True,False,2025
+e-distribuzione,Umbria,TR,ACQUASPARTA,60,True,True,2025
+e-distribuzione,Umbria,TR,ACQUASPARTA,61,True,False,2025
+e-distribuzione,Umbria,TR,ATTIGLIANO,60,True,True,2025
+e-distribuzione,Umbria,TR,ATTIGLIANO,61,True,True,2025
+e-distribuzione,Umbria,TR,BASCHI,60,True,True,2025
+e-distribuzione,Umbria,TR,BASCHI,61,True,True,2025
+e-distribuzione,Umbria,TR,FABRO,60,True,True,2025
+e-distribuzione,Umbria,TR,FABRO,61,True,True,2025
+e-distribuzione,Umbria,TR,NARNI S.PIETRO,60,True,True,2025
+e-distribuzione,Umbria,TR,NARNI S.PIETRO,61,True,False,2025
+e-distribuzione,Umbria,TR,ORVIETO PATARINA,60,True,True,2025
+e-distribuzione,Umbria,TR,ORVIETO PATARINA,61,True,False,2025
+e-distribuzione,Umbria,TR,S.LIBERATO,60,True,True,2025
+e-distribuzione,Umbria,TR,S.LIBERATO,61,True,True,2025
+e-distribuzione,Umbria,TR,SAN GEMINI,60,True,False,2025
+e-distribuzione,Veneto,BL,AGORDO,37,True,True,2025
+e-distribuzione,Veneto,BL,CALALZO,36,True,False,2025
+e-distribuzione,Veneto,BL,CALALZO,37,True,True,2025
+e-distribuzione,Veneto,BL,CAMPOLONGO,36,True,True,2025
+e-distribuzione,Veneto,BL,CAMPOLONGO,37,True,False,2025
+e-distribuzione,Veneto,BL,CENCENIGHE,75,True,True,2025
+e-distribuzione,Veneto,BL,DESEDAN,36,True,True,2025
+e-distribuzione,Veneto,BL,FORNO DI ZOLDO,36,True,True,2025
+e-distribuzione,Veneto,BL,MOLINO,36,True,True,2025
+e-distribuzione,Veneto,BL,PEDESALTO,36,True,True,2025
+e-distribuzione,Veneto,BL,PELOS,75,True,True,2025
+e-distribuzione,Veneto,BL,PONTE MALON,36,True,True,2025
+e-distribuzione,Veneto,BL,SAVINER,36,True,True,2025
+e-distribuzione,Veneto,BL,SAVINER,37,True,True,2025
+e-distribuzione,Veneto,BL,SEDICO,38,True,False,2025
+e-distribuzione,Veneto,BL,SEDICO,40,True,False,2025
+e-distribuzione,Veneto,BL,SOMPRADE,75,True,True,2025
+e-distribuzione,Veneto,BL,VELLAI,36,True,False,2025
+e-distribuzione,Veneto,BL,VELLAI,37,True,False,2025
+e-distribuzione,Veneto,BL,ZUEL,39,True,True,2025
+e-distribuzione,Veneto,PD,ABANO,36,True,False,2025
+e-distribuzione,Veneto,PD,AGNA,37,True,True,2025
+e-distribuzione,Veneto,PD,BATTAGLIA,37,True,False,2025
+e-distribuzione,Veneto,PD,CAMIN,38,True,False,2025
+e-distribuzione,Veneto,PD,CAMIN,39,True,False,2025
+e-distribuzione,Veneto,PD,CAMPOSAMPIERO,36,True,False,2025
+e-distribuzione,Veneto,PD,CARMIGNANO,37,True,False,2025
+e-distribuzione,Veneto,PD,CASALE SCODOSIA,37,True,True,2025
+e-distribuzione,Veneto,PD,CITTADELLA,36,True,False,2025
+e-distribuzione,Veneto,PD,CITTADELLA,38,True,True,2025
+e-distribuzione,Veneto,PD,CONSELVE,36,True,True,2025
+e-distribuzione,Veneto,PD,CONSELVE,37,True,False,2025
+e-distribuzione,Veneto,PD,ESTE NUOVA,36,True,True,2025
+e-distribuzione,Veneto,PD,ESTE NUOVA,37,True,False,2025
+e-distribuzione,Veneto,PD,ESTE S.CROCE,36,True,True,2025
+e-distribuzione,Veneto,PD,ESTE S.CROCE,37,True,True,2025
+e-distribuzione,Veneto,PD,MONSELICE,36,True,True,2025
+e-distribuzione,Veneto,PD,MONSELICE,37,True,False,2025
+e-distribuzione,Veneto,PD,PADOVA N.E.,40,True,False,2025
+e-distribuzione,Veneto,PD,PADOVA N.E.,41,True,False,2025
+e-distribuzione,Veneto,PD,PIAZZOLA,36,True,False,2025
+e-distribuzione,Veneto,PD,PIAZZOLA,37,True,False,2025
+e-distribuzione,Veneto,PD,PIOVE DI SACCO,36,True,False,2025
+e-distribuzione,Veneto,PD,PIOVE DI SACCO,38,True,False,2025
+e-distribuzione,Veneto,PD,TOMBOLO,36,True,False,2025
+e-distribuzione,Veneto,PD,TOMBOLO,37,True,True,2025
+e-distribuzione,Veneto,PD,VIGODARZERE,36,True,True,2025
+e-distribuzione,Veneto,PD,VIGODARZERE,37,True,False,2025
+e-distribuzione,Veneto,RO,ADRIA,37,True,True,2025
+e-distribuzione,Veneto,RO,CA' TIEPOLO,36,True,True,2025
+e-distribuzione,Veneto,RO,CA' TIEPOLO,37,True,True,2025
+e-distribuzione,Veneto,RO,CANARO,36,True,True,2025
+e-distribuzione,Veneto,RO,CANARO,37,True,True,2025
+e-distribuzione,Veneto,RO,CA'TRON,36,True,True,2025
+e-distribuzione,Veneto,RO,CA'TRON,37,True,False,2025
+e-distribuzione,Veneto,RO,DONADA,39,True,True,2025
+e-distribuzione,Veneto,RO,LENDINARA,36,True,True,2025
+e-distribuzione,Veneto,RO,LENDINARA,37,True,True,2025
+e-distribuzione,Veneto,RO,ROSOLINA,36,True,True,2025
+e-distribuzione,Veneto,RO,ROVIGO P.A.,36,True,False,2025
+e-distribuzione,Veneto,RO,ROVIGO P.A.,37,True,True,2025
+e-distribuzione,Veneto,RO,ROVIGO Z.I.,37,True,False,2025
+e-distribuzione,Veneto,RO,ROVIGO Z.I.,38,True,False,2025
+e-distribuzione,Veneto,RO,SALARA,36,True,True,2025
+e-distribuzione,Veneto,RO,SALARA,37,True,True,2025
+e-distribuzione,Veneto,RO,TORRICELLA,37,True,True,2025
+e-distribuzione,Veneto,TV,CAERANO,38,True,False,2025
+e-distribuzione,Veneto,TV,CAERANO,39,True,False,2025
+e-distribuzione,Veneto,TV,CASTELFRANCO,36,True,False,2025
+e-distribuzione,Veneto,TV,CASTELFRANCO,37,True,True,2025
+e-distribuzione,Veneto,TV,CASTELFRANCO,38,True,False,2025
+e-distribuzione,Veneto,TV,CESSALTO,36,True,True,2025
+e-distribuzione,Veneto,TV,CESSALTO,37,True,False,2025
+e-distribuzione,Veneto,TV,FONTE,37,True,False,2025
+e-distribuzione,Veneto,TV,GODEGA,36,True,False,2025
+e-distribuzione,Veneto,TV,GODEGA,37,True,True,2025
+e-distribuzione,Veneto,TV,ISTRANA,36,True,True,2025
+e-distribuzione,Veneto,TV,MONASTIER,36,True,False,2025
+e-distribuzione,Veneto,TV,MONASTIER,37,True,True,2025
+e-distribuzione,Veneto,TV,NERVESA,36,True,True,2025
+e-distribuzione,Veneto,TV,NERVESA,37,True,False,2025
+e-distribuzione,Veneto,TV,ODERZO,38,True,False,2025
+e-distribuzione,Veneto,TV,ODERZO,41,True,False,2025
+e-distribuzione,Veneto,TV,PIEVE SOLIGO,36,True,False,2025
+e-distribuzione,Veneto,TV,PIEVE SOLIGO,37,True,False,2025
+e-distribuzione,Veneto,TV,S.POLO PIAVE,36,True,False,2025
+e-distribuzione,Veneto,TV,SALGAREDA,37,True,False,2025
+e-distribuzione,Veneto,TV,TREVIGNANO,36,True,False,2025
+e-distribuzione,Veneto,TV,TREVIGNANO,37,True,False,2025
+e-distribuzione,Veneto,TV,TREVISO OVEST,37,True,False,2025
+e-distribuzione,Veneto,TV,TREVISO SUD,36,True,False,2025
+e-distribuzione,Veneto,TV,TREVISO SUD,37,True,False,2025
+e-distribuzione,Veneto,TV,VACIL,36,True,False,2025
+e-distribuzione,Veneto,TV,VALDOBBIADENE,36,True,False,2025
+e-distribuzione,Veneto,TV,VITTORIO VENETO,37,True,False,2025
+e-distribuzione,Veneto,VE,BIBIONE,36,True,True,2025
+e-distribuzione,Veneto,VE,BRONDOLO,37,True,True,2025
+e-distribuzione,Veneto,VE,CAORLE,36,True,False,2025
+e-distribuzione,Veneto,VE,CAORLE,37,True,False,2025
+e-distribuzione,Veneto,VE,JESOLO,36,True,False,2025
+e-distribuzione,Veneto,VE,JESOLO,37,True,False,2025
+e-distribuzione,Veneto,VE,LEVADA,36,True,True,2025
+e-distribuzione,Veneto,VE,LEVADA,37,True,True,2025
+e-distribuzione,Veneto,VE,MUSILE,36,True,False,2025
+e-distribuzione,Veneto,VE,P. MARGHERA,36,True,False,2025
+e-distribuzione,Veneto,VE,P. MARGHERA,37,True,False,2025
+e-distribuzione,Veneto,VE,SCORZE',36,True,False,2025
+e-distribuzione,Veneto,VE,SCORZE',38,True,True,2025
+e-distribuzione,Veneto,VE,TORRE DI FINE,37,True,True,2025
+e-distribuzione,Veneto,VE,TORRE DI FINE,38,True,True,2025
+e-distribuzione,Veneto,VI,ARSIERO,38,True,True,2025
+e-distribuzione,Veneto,VI,ARZIGNANO ZI,36,True,False,2025
+e-distribuzione,Veneto,VI,ASIAGO,37,True,False,2025
+e-distribuzione,Veneto,VI,BASSANO,38,True,True,2025
+e-distribuzione,Veneto,VI,BREGANZE,36,True,True,2025
+e-distribuzione,Veneto,VI,BREGANZE,37,True,False,2025
+e-distribuzione,Veneto,VI,CARPANE',36,True,True,2025
+e-distribuzione,Veneto,VI,CARTIGLIANO,36,True,True,2025
+e-distribuzione,Veneto,VI,CASTEGNERO,36,True,False,2025
+e-distribuzione,Veneto,VI,CASTEGNERO,37,True,False,2025
+e-distribuzione,Veneto,VI,CORNEDO,36,True,False,2025
+e-distribuzione,Veneto,VI,LONIGO,36,True,False,2025
+e-distribuzione,Veneto,VI,LONIGO,37,True,False,2025
+e-distribuzione,Veneto,VI,MAROSTICA,37,True,False,2025
+e-distribuzione,Veneto,VI,MONTEBELLO,37,True,False,2025
+e-distribuzione,Veneto,VI,MONTECCHIO,36,True,False,2025
+e-distribuzione,Veneto,VI,MONTECCHIO,37,True,False,2025
+e-distribuzione,Veneto,VI,MONTEGALDA,36,True,False,2025
+e-distribuzione,Veneto,VI,MONTEGALDA,37,True,False,2025
+e-distribuzione,Veneto,VI,NOVENTA,36,True,True,2025
+e-distribuzione,Veneto,VI,NOVENTA,38,True,True,2025
+e-distribuzione,Veneto,VI,PONTE BOTTI,36,True,False,2025
+e-distribuzione,Veneto,VI,PONTE BOTTI,37,True,False,2025
+e-distribuzione,Veneto,VI,ROMANO,36,True,False,2025
+e-distribuzione,Veneto,VI,ROSSANO VENETO,37,True,False,2025
+e-distribuzione,Veneto,VI,ROSSANO VENETO,38,True,False,2025
+e-distribuzione,Veneto,VI,S.PIETRO MUS,36,True,False,2025
+e-distribuzione,Veneto,VI,SANDRIGO,37,True,False,2025
+e-distribuzione,Veneto,VI,SCHIO,36,True,False,2025
+e-distribuzione,Veneto,VI,SCHIO Z.I.,36,True,False,2025
+e-distribuzione,Veneto,VI,SCHIO Z.I.,37,True,False,2025
+e-distribuzione,Veneto,VI,VALDAGNO,36,True,False,2025
+e-distribuzione,Veneto,VI,VI MONTEVIALE,30,True,False,2025
+e-distribuzione,Veneto,VI,VI MONTEVIALE,41,True,False,2025
+e-distribuzione,Veneto,VI,VILLAVERLA,36,True,False,2025
+e-distribuzione,Veneto,VI,VILLAVERLA,37,True,True,2025
+e-distribuzione,Veneto,VI,ZUGLIANO,36,True,False,2025
+e-distribuzione,Veneto,VR,BOVOLONE,36,True,True,2025
+e-distribuzione,Veneto,VR,BOVOLONE,37,True,False,2025
+e-distribuzione,Veneto,VR,COLOGNA,36,True,True,2025
+e-distribuzione,Veneto,VR,COLOGNA,37,True,True,2025
+e-distribuzione,Veneto,VR,FORONI,36,True,False,2025
+e-distribuzione,Veneto,VR,LEGNAGO,37,True,False,2025
+e-distribuzione,Veneto,VR,LEGNAGO,38,True,False,2025
+e-distribuzione,Veneto,VR,LUGO,37,True,True,2025
+e-distribuzione,Veneto,VR,NOGARA,37,True,True,2025
+e-distribuzione,Veneto,VR,NOGAROLE ROCCA,36,True,True,2025
+e-distribuzione,Veneto,VR,PALU',36,True,False,2025
+e-distribuzione,Veneto,VR,PALU',37,True,True,2025
+e-distribuzione,Veneto,VR,POVEGLIANO,38,True,False,2025
+e-distribuzione,Veneto,VR,RIVOLI,37,True,True,2025
+e-distribuzione,Veneto,VR,S.BONIFACIO,37,True,False,2025
+e-distribuzione,Veneto,VR,SORIO,37,True,True,2025
+e-distribuzione,Veneto,VR,VAGO,36,True,False,2025
+e-distribuzione,Veneto,VR,VALLESE,34,True,True,2025
+e-distribuzione,Veneto,VR,VENERA,36,True,False,2025
+e-distribuzione,Veneto,VR,VENERA,37,True,True,2025
+e-distribuzione,Veneto,VR,VIGASIO,36,True,False,2025
+e-distribuzione,Veneto,VR,VIGASIO,38,True,True,2025

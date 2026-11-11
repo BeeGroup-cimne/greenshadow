@@ -9,11 +9,65 @@ rasters need LiDAR or a DEM pipeline. The four pilots stand as follows
 |---|---|---|---|---|---|
 | Catalonia (Spain), e.g. Alpicat | ICGC LiDAR, full pipeline | SIGPAC recintos and FEGA's declared crops, `cultivo_declarado` of the previous campaign ([data_sources.md](../data_sources.md)) | OSM, Geofabrik `cataluna` | Distributors' files and the CNMC map, matched to OSM | End to end |
 | Alentejo (Portugal), e.g. Avis | Deferred: DGT LiDAR or a DEM pipeline | IFAP's iSIP through the Fields of the World fiboa GeoParquet, HCAT crops ([parcel_sources.md](../parcel_sources.md)) | OSM, Geofabrik `portugal` | E-REDES open data: substation capacity, placed on OSM by name; MV/LV transformer stations | Parcels and grid only: nominal-plant screening (`helpers/screen_parcels_grid.py`) |
-| Friuli-Venezia Giulia (Italy) | Deferred | No adapter: declarations (AGEA/SIAN) not open | OSM, Geofabrik `nord-est` listed | Waiting for partner data (GSE primary substations, Terna) | Not started; grid rules default to Spain's |
+| Friuli-Venezia Giulia (Italy), e.g. Pradamano | Regional LiDAR 2017–2020 (IRDAT 11647), full pipeline; the LAZ tiles are downloaded by hand from Eagle FVG | Italian cadastre (Agenzia delle Entrate WFS); crop from the EU crop map 2022, vineyards and orchards from the regional map; protected meadows left out ([parcel_sources.md](../parcel_sources.md) §5) | OSM, Geofabrik `nord-est`, with an assumed 20 kV busbar on primary substations | None published per node: e-distribuzione's reverse power flow 2025 and the primary substations' areas, critical municipalities ([grid_data.md](../grid_data.md) §4c) | Parcels and grid end to end; terrain waits for the LiDAR tiles. Grid rules default to Spain's |
 | Crete (Greece) | Deferred | No adapter: declarations (OPEKEPE) not open | OSM, Geofabrik `greece` listed | Nothing open (HEDNO) | Not started; grid rules default to Spain's |
 
 The plan's map of data coverage by pilot is not drawn: this table carries
 the same information.
+
+## Friuli-Venezia Giulia
+
+The FVG pipeline (`python -m greenshadow.pipelines fvg Pradamano ...`,
+[pipelines.md](../pipelines.md) §5) reads everything from open services, the
+LiDAR tiles excepted.
+
+**Parcels and crops**
+([`parcel_sources.FVGAdapter`](../../greenshadow/parcel_sources.py)):
+- **Parcels:** property parcels of the cadastre.
+- **Crop:** the class of the EU crop map most of each parcel's pixels fall
+  in. Below 60 % purity it is unknown, and the parcel takes the pessimistic
+  default.
+- **Vineyards and orchards:** taken from the regional technical map, since
+  the crop map counts them as woodland.
+- **Excluded:** natural permanent meadows protected by regional law 9/2005.
+- **Information only:**
+  - the share of each parcel inside a PV or agrivoltaic project authorised,
+    or being authorised, by the region (`authorised_pv_share`);
+  - whether its municipality is one where connecting is critical.
+
+The projects themselves are written to `fvg_pv_projects.gpkg`, for the
+cumulative-load indicators of the use case: the share of farmland committed
+against the 3 % ceiling of regional law 2/2025.
+
+**Grid**
+([`grid_data.load_fvg_grid`](../../greenshadow/grid_data.py)). Italy
+publishes no access capacity per node, so every connection is precomputed
+with `grid_capacity_unknown`. It also carries what is published:
+- whether its primary substation fed power back to the HV grid for 1 % or
+  5 % of the hours of 2025 (`node_reverse_flow_*`). This is e-distribuzione's
+  list, matched to OSM by name.
+- the substation's area (`node_cp_area`).
+
+**Prices:** the Italy North bidding zone (`IT_NORD`).
+
+**Pradamano (Udine), November 2026:**
+
+<!-- BEGIN GENERATED: fvg_pradamano -->
+|  | Value |
+|---|---|
+| Municipality | Pradamano (ISTAT 030080, cadastral G969), 1,629 ha |
+| Cadastral parcels | 4,422 on 1,404 ha |
+| Crop from | eucropmap_2022 1,211, ctrn 131 |
+| Agricultural parcels | 1,560 on 1,007 ha |
+| By crop | maize 434, grazing 290, cereal 264, unknown 252, vineyard 129, soy 121, forage 68, stone_fruit 2 |
+| Left out (protected meadows) | 54 |
+| Partly inside an authorised project | 74 |
+| Connection critical in the municipality | yes |
+| Authorised projects within 15 km | 99 (pv_field 81, agrivoltaic 18), 773 MWp declared |
+| LiDAR tiles (with the 500 m buffer) | 160, flown 2020-06-23 |
+| Grid within 15 km | 2,161 nodes (13 primary substations), 1,542 km of lines |
+| Reverse power flow 2025 | 8 primary substations at 1 % of the hours or more (Cividale, Cormons CP, Manzano, Palmanova, Reana CP, Stradalta, Tavagnacco, Udine Sud); 5 of them at 5 % |
+<!-- END GENERATED: fvg_pradamano -->
 
 ## Adding a region
 
@@ -24,6 +78,10 @@ All the region-specific pieces come in through a few interfaces:
    that fills the common schema (`PARCEL_COLUMNS`, aligned with fiboa). A
    fiboa GeoParquet with HCAT codes needs only
    [`parcel_sources.FiboaAdapter`](../../greenshadow/parcel_sources.py).
+   Where no declaration is open, the EU crop map gives a crop with its
+   purity
+   ([`parcel_sources.eucropmap_crops`](../../greenshadow/parcel_sources.py)).
+   Mark the parcels that may not be built on with `pv_excluded`.
 2. **Crops.** Map the region's crop codes to the crop catalogue. HCAT is
    mapped by longest prefix (`crop_mappings/hcat.csv`), Spain's FEGA products
    by `crop_mappings/es_fega_producto.csv`. Give `crops.yaml` the region's
@@ -32,4 +90,6 @@ All the region-specific pieces come in through a few interfaces:
    reader in `grid_data`, and the country's connection rules under `grid` in
    the PV catalogue.
 4. **Terrain.** Add a pipeline subclass for the region's LiDAR or DEM
-   ([pipelines.md](../pipelines.md)).
+   ([pipelines.md](../pipelines.md)). A classified point cloud goes through
+   [`lidar_terrain.build_lidar_terrain`](../../greenshadow/pipelines/lidar_terrain.py),
+   as in Catalonia and FVG.

@@ -71,3 +71,4 @@ Thumbs.db
 # Local agent/tooling dirs
 .claude/
 .claude_tests/
+*.gfs

@@ -1,0 +1,259 @@
+# -*- coding: utf-8 -*-
+"""
+greenshadow.pipelines.fvg
+
+A municipality of Friuli-Venezia Giulia, end to end: phase F9 of
+``docs/pv_systems_costs_agrivoltaics_plan.md`` (§14.1).
+
+* Area: the municipal boundary of the regional WFS (``fvg_data``).
+* Terrain: the regional LiDAR survey of 2017-2020 (IRDAT dataset 11647,
+  16 points/m², RDN2008 / UTM 33N, EPSG:6708), built like the Catalan one
+  (``lidar_terrain``). Its LAZ tiles are downloaded by hand from Eagle FVG
+  ("Rilievo LIDAR RAFVG 2017-2020", orthometric heights) into ``laz_dir``:
+  a run without them writes the list of the tiles it needs
+  (``lidar_tiles_missing.csv``) and stops.
+* Parcels: the Italian cadastre, the EU crop map, the regional vineyards and
+  orchards, the protected permanent meadows left out
+  (``parcel_sources.FVGAdapter``).
+* Grid: OSM, e-distribuzione's reverse power flow and the primary
+  substations' areas (``grid_data.load_fvg_grid``); no capacity per node is
+  published in Italy.
+* Prices: bidding zone ``IT_NORD``.
+
+No roofs: the FVG use case is agrivoltaics, and no roof detector or building
+cadastre is wired in for the region yet.
+
+    python -m greenshadow.pipelines fvg Pradamano --wd /mnt/data/greenshadow --year 2023
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import os
+from dataclasses import dataclass
+from functools import cached_property
+from typing import Dict, Mapping, Optional, Sequence, Union
+
+import geopandas as gpd
+
+from .. import fvg_data
+from ..grid_data import load_fvg_grid
+from ..logging_utils import info, section_context, success
+from ..parcel_pv import Economics
+from ..parcel_sources import FVGAdapter
+from .base import PipelineConfig, PipelineResult, SolarPipeline, TerrainModels, run_pipelines
+from .lidar_terrain import (BUILDING_CLASSES, build_lidar_terrain, lidar_terrain_models,
+                            missing_terrain)
+
+EAGLE_FVG = "https://eaglefvg.regione.fvg.it/eagle/main.aspx?configuration=guest"
+
+
+@dataclass
+class FVGConfig(PipelineConfig):
+    """``PipelineConfig`` plus where the FVG sources are kept."""
+    laz_dir: Optional[str] = None               # default: {wd}/lidar_fvg, shared
+    fvg_data_dir: Optional[str] = None          # default: {wd}/fvg_data, shared
+    # The Geofabrik extracts: the same directory as the Catalan runs'.
+    osm_dir: Optional[str] = None               # default: {wd}/hypercadaster_ES/os_maps
+    epsg: int = 6708                            # RDN2008 / UTM 33N
+    crop_map_year: int = 2022
+    parcels_year: int = 2025
+    roofs: bool = False
+
+    def __post_init__(self):
+        super().__post_init__()
+        if self.laz_dir is None:
+            self.laz_dir = os.path.join(self.wd, "lidar_fvg")
+        if self.fvg_data_dir is None:
+            self.fvg_data_dir = os.path.join(self.wd, "fvg_data")
+        if self.osm_dir is None:
+            self.osm_dir = os.path.join(self.wd, "hypercadaster_ES", "os_maps")
+
+
+class FVGMunicipalityPipeline(SolarPipeline):
+    """
+    One FVG municipality, by its name (``"Pradamano"``) or ISTAT code
+    (``"030080"``). ``name`` names the output directory ``{wd}/{name}``; it
+    defaults to the municipality's name.
+    """
+
+    price_zone = "IT_NORD"
+
+    def __init__(self, municipality: str, config: FVGConfig, name: Optional[str] = None):
+        super().__init__(name, config)
+        self.municipality = str(municipality)
+        self._tiles = None
+
+    @property
+    def name(self) -> str:
+        if self._name is None:
+            self._name = self._town["municipality"].iloc[0]
+        return self._name
+
+    @cached_property
+    def _town(self):
+        key = self.municipality
+        by_code = key.isdigit()
+        return fvg_data.fvg_municipality(None if by_code else key,
+                                         istat=key if by_code else None,
+                                         cache_dir=self.config.fvg_data_dir)
+
+    @property
+    def _area_6708(self):
+        return self._town.geometry.iloc[0]
+
+    def area(self):
+        return self._town.to_crs(4326).geometry.iloc[0]
+
+    # ------------------------------------------------------------- terrain
+
+    def lidar_tiles(self) -> gpd.GeoDataFrame:
+        """The LiDAR tiles over the AOI and its buffer (``fvg_data.fvg_lidar_tiles``)."""
+        if self._tiles is None:
+            cfg = self.config
+            self._tiles = fvg_data.fvg_lidar_tiles(self._town, buffer_m=cfg.aoi_buffer_m,
+                                                   cache_dir=cfg.fvg_data_dir)
+        return self._tiles
+
+    def _laz_paths(self):
+        tiles = self.lidar_tiles()
+        os.makedirs(self.out_dir, exist_ok=True)
+        tiles.to_file(self.path("lidar_tiles.gpkg"), driver="GPKG")
+        missing_path = self.path("lidar_tiles_missing.csv")
+        paths, missing = fvg_data.local_laz_paths(tiles, self.config.laz_dir,
+                                                  missing_path=missing_path)
+        if missing:
+            raise FileNotFoundError(
+                f"{len(missing)} of the {len(tiles)} LiDAR tiles over {self.name} are not in "
+                f"{self.config.laz_dir}. Download them from Eagle FVG ({EAGLE_FVG}, "
+                f"'Rilievo LIDAR RAFVG 2017-2020', LAZ, orthometric heights) into that "
+                f"directory; the list is in {missing_path} and the tiles in "
+                f"{self.path('lidar_tiles.gpkg')}.")
+        if os.path.exists(missing_path):
+            os.remove(missing_path)
+        success(f"{len(paths)} LiDAR tiles in {self.config.laz_dir}")
+        return paths
+
+    def build_terrain(self, aoi) -> TerrainModels:
+        cfg = self.config
+        t = lidar_terrain_models(self.path)
+        rebuild = cfg.recalculate_digital_models
+        if not missing_terrain(t) and not rebuild:
+            info("Using the existing DSM, DSM without vegetation and DEM")
+            return t
+        with section_context("Finding the FVG LiDAR tiles", level=2):
+            laz_paths = self._laz_paths()
+        return build_lidar_terrain(t, laz_paths, aoi, resolution=cfg.resolution,
+                                   epsg=cfg.epsg, aoi_buffer_m=cfg.aoi_buffer_m,
+                                   rebuild=rebuild, building_classes=BUILDING_CLASSES)
+
+    def acquisition_date(self, aoi) -> Optional[dt.date]:
+        return fvg_data.fvg_acquisition_date(self.lidar_tiles())
+
+    def svf_options(self, class_path):
+        return dict(
+            hybrid=True,
+            subsample_factor=3,
+            building_buffer_m=250,
+            building_classes=BUILDING_CLASSES,
+            vegetation_classes=(3, 4, 5),
+        )
+
+    # ------------------------------------------------------------- parcels
+
+    def load_parcels(self, aoi):
+        cfg = self.config
+        town = self._town
+        parcels = FVGAdapter(crop_map_year=cfg.crop_map_year).load(
+            self._area_6708, cfg.parcels_year, self.path("parcels"), crs=f"EPSG:{cfg.epsg}",
+            cadastral_code=town["cadastral_code"].iloc[0])
+        info(f"{len(parcels)} cadastral parcels; crops: "
+             + ", ".join(f"{k} {v}" for k, v in
+                         parcels["crop_source"].fillna("unknown").value_counts().items()))
+        excluded = int(parcels["pv_excluded"].sum())
+        if excluded:
+            info(f"{excluded} parcels on protected permanent meadows (LR 9/2005) left out")
+        # The plants authorised or being authorised around: for the
+        # cumulative load on the farmland and the grid nodes.
+        projects = fvg_data.fvg_pv_projects(town, buffer_m=cfg.grid_buffer_m,
+                                            cache_dir=cfg.fvg_data_dir)
+        if len(projects):
+            projects.to_crs(cfg.epsg).to_file(self.path("fvg_pv_projects.gpkg"), driver="GPKG")
+            info(f"{len(projects)} authorised PV and agrivoltaic projects within "
+                 f"{cfg.grid_buffer_m / 1000:g} km, {projects['peak_kwp'].sum() / 1000:.0f} MWp")
+        return parcels
+
+    # ------------------------------------------------------------- grid
+
+    def load_grid(self, aoi):
+        cfg = self.config
+        crs = f"EPSG:{cfg.epsg}"
+        area = gpd.GeoSeries([self._area_6708], crs=fvg_data.FVG_CRS).to_crs(crs).iloc[0]
+        return load_fvg_grid(area, crs=crs, osm_dir=cfg.osm_dir, cache_dir=cfg.fvg_data_dir,
+                             buffer_m=cfg.grid_buffer_m)
+
+
+def run_fvg_municipalities(
+    municipalities: Union[Mapping[str, str], Sequence[str], str],
+    config: Optional[FVGConfig] = None,
+    **config_options,
+) -> Dict[str, PipelineResult]:
+    """
+    Run the FVG pipeline over one or more municipalities: names or ISTAT
+    codes, or ``{output name: municipality}``. Settings are an ``FVGConfig``
+    or its fields as keyword arguments::
+
+        run_fvg_municipalities("Pradamano", wd="/mnt/data/greenshadow", year=2023)
+    """
+    if config is None:
+        config = FVGConfig(**config_options)
+    elif config_options:
+        raise TypeError("Pass either config or its fields as keyword arguments, not both")
+    if isinstance(municipalities, str):
+        municipalities = [municipalities]
+    items = (list(municipalities.items()) if isinstance(municipalities, Mapping)
+             else [(None, m) for m in municipalities])
+    return run_pipelines([FVGMunicipalityPipeline(m, config, name=name) for name, m in items])
+
+
+def main(argv=None, prog=None):
+    parser = argparse.ArgumentParser(
+        prog=prog, description="Solar irradiation and agrivoltaic potential of FVG municipalities.")
+    parser.add_argument("municipalities", nargs="+",
+                        help="municipality names or ISTAT codes, e.g. Pradamano or 030080")
+    parser.add_argument("--wd", required=True, help="working directory")
+    parser.add_argument("--year", type=int, help="year of the annual analysis")
+    parser.add_argument("--day", action="append", default=[], type=dt.date.fromisoformat,
+                        help="day of a daily analysis, YYYY-MM-DD (repeatable)")
+    parser.add_argument("--laz-dir", help="where the LAZ tiles from Eagle FVG are "
+                                          "(default: {wd}/lidar_fvg)")
+    parser.add_argument("--no-parcels", action="store_true")
+    parser.add_argument("--no-grid", action="store_true")
+    parser.add_argument("--price", type=float, default=Economics.electricity_price_eur_mwh,
+                        help="fixed electricity price, EUR/MWh (default: %(default)s)")
+    parser.add_argument("--price-mode", default="fixed", choices=("fixed", "capture"))
+    parser.add_argument("--price-csv", action="append",
+                        help="day-ahead prices exported from the ENTSO-E platform")
+    parser.add_argument("--no-weather", action="store_true")
+    parser.add_argument("--no-videos", action="store_true")
+    parser.add_argument("--recalculate-digital-models", action="store_true")
+    parser.add_argument("--recalculate-solar-exposure", action="store_true")
+    args = parser.parse_args(argv)
+    run_fvg_municipalities(
+        args.municipalities,
+        wd=args.wd,
+        year=args.year,
+        days=args.day,
+        laz_dir=args.laz_dir,
+        roofs=False,
+        roof_obstacles=None,
+        parcels=not args.no_parcels,
+        grid=not args.no_grid,
+        economics=Economics(electricity_price_eur_mwh=args.price, price_mode=args.price_mode),
+        price_csv=args.price_csv,
+        include_weather=not args.no_weather,
+        daily_videos=not args.no_videos,
+        recalculate_digital_models=args.recalculate_digital_models,
+        recalculate_solar_exposure=args.recalculate_solar_exposure,
+    )

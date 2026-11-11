@@ -41,6 +41,8 @@ them; everything else is a field of the configuration below.
 | `PipelineConfig` | `pipelines/base.py` | Settings shared by every region |
 | `CataloniaMunicipalityPipeline` | `pipelines/catalonia.py` | Where a Catalan municipality's area, terrain, buildings, parcels, roofs and grid come from, and the tuned parameters of each |
 | `CataloniaConfig` | `pipelines/catalonia.py` | `PipelineConfig` plus the Catalan data directories |
+| `FVGMunicipalityPipeline`, `FVGConfig` | `pipelines/fvg.py` | The same for a municipality of Friuli-Venezia Giulia (§5) |
+| `build_lidar_terrain` | `pipelines/lidar_terrain.py` | The DSM, DSM without vegetation and DEM from a classified point cloud, shared by both regions |
 
 A region subclasses `SolarPipeline` and implements its hooks:
 
@@ -56,6 +58,7 @@ A region subclasses `SolarPipeline` and implements its hooks:
 | `svf_options(class_path)` | extra `calculate_sky_view_factor` arguments | `{}` |
 | `load_weather(aoi)` | hourly weather (GHI, DHI, DNI ...) | ERA5-Land + ERA5 `fdir` at the centroid |
 | `load_grid(aoi)` | `grid_data.GridData`: grid nodes with their capacity, lines ([grid_data.md](grid_data.md)) | None (no grid data) |
+| `load_prices()` | hourly day-ahead prices, when `economics.price_mode="capture"` (manual, chapter 11) | `price_csv`, or ENTSO-E for the region's `price_zone` |
 
 ## 2. Stages and their conditions
 
@@ -184,7 +187,37 @@ Under `{wd}/{name}/`:
 
 ## 5. Adding a region
 
-A region needs an area and a terrain; the rest is optional:
+**Friuli-Venezia Giulia** (`pipelines/fvg.py`, plan F9) is the second region
+with LiDAR:
+
+```bash
+python -m greenshadow.pipelines fvg Pradamano --wd /mnt/data/greenshadow --year 2023
+```
+
+The pieces:
+- **Area:** the municipal boundary, by name or ISTAT code.
+- **Terrain:** built with `build_lidar_terrain`, like Catalonia's, from the
+  regional LiDAR of 2017–2020: IRDAT dataset 11647, 16 points/m², EPSG:6708.
+- **Parcels:** `parcel_sources.FVGAdapter` ([parcel_sources.md](parcel_sources.md) §5).
+- **Grid:** `grid_data.load_fvg_grid` ([grid_data.md](grid_data.md) §4c).
+- **Prices:** bidding zone `IT_NORD`.
+- **Roofs:** none.
+
+**Getting the LiDAR tiles.** They have no open download URL: they come from
+the Eagle FVG viewer ("Rilievo LIDAR RAFVG 2017-2020", LAZ, orthometric
+heights).
+1. A first run looks the tiles up in the regional index
+   (`GRIGLIEGEO:QU_LAS_LIDAR_FVG`). It writes them to `lidar_tiles.gpkg`,
+   and the ones not yet in `laz_dir` (default `{wd}/lidar_fvg`) to
+   `lidar_tiles_missing.csv`.
+2. It stops at the terrain, after the parcels and the grid have been written.
+3. Download the listed tiles into `laz_dir`. Any file whose name contains the
+   tile's code is found.
+4. Run again.
+
+Pradamano with its 500 m buffer needs 160 tiles, all flown on 2020-06-23.
+
+**Any other region** needs an area and a terrain; the rest is optional:
 
 ```python
 from greenshadow.pipelines import SolarPipeline, PipelineConfig, TerrainModels

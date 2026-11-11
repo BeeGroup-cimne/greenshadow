@@ -7,12 +7,15 @@ hillshades, irradiation, roof and parcel PV); a regional pipeline only says
 where the area, the terrain, the parcels and the roofs come from.
 
 - ``CataloniaMunicipalityPipeline``: ICGC LiDAR, Spanish cadastre and SIGPAC.
+- ``FVGMunicipalityPipeline``: FVG's LiDAR, the Italian cadastre, the EU crop
+  map and the regional layers (no roofs).
 """
 
 from .base import (PipelineConfig, PipelineResult, RoofLidar, RoofPlanes,
                    SolarPipeline, TerrainModels, run_pipelines)
 from .catalonia import (CataloniaConfig, CataloniaMunicipalityPipeline,
                         run_catalonia_municipalities)
+from .fvg import FVGConfig, FVGMunicipalityPipeline, run_fvg_municipalities
 
 __all__ = [
     "PipelineConfig",
@@ -25,4 +28,7 @@ __all__ = [
     "CataloniaConfig",
     "CataloniaMunicipalityPipeline",
     "run_catalonia_municipalities",
+    "FVGConfig",
+    "FVGMunicipalityPipeline",
+    "run_fvg_municipalities",
 ]

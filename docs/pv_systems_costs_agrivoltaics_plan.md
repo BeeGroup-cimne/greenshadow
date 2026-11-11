@@ -1,8 +1,9 @@
 # Plan: catálogo de sistemas FV, pérdidas, costes, conexión a red y selección agrivoltaica con límite de pérdida de cosecha
 
 **Estado:** revisión 5 (2026-11-11). **F0, F1, F2 y F3a hechas (2026-11-09);
-F3b, F4, F4b, F5 y F6 hechas (2026-11-10); F7 y F8 hechas (2026-11-11).
-Pendientes: F9 (Friuli-Venezia Giulia) y F10 (Creta), §14.** La revisión 5
+F3b, F4, F4b, F5 y F6 hechas (2026-11-10); F7, F8 y F9 hechas (2026-11-11;
+en F9 la energía de Pradamano espera las teselas LiDAR). Pendiente: F10
+(Creta), §14.** La revisión 5
 cierra las preguntas 3 y 4 (§12) y añade F8–F10. El manual está en
 `docs/manual/`; F8 en su capítulo 11. F1 documentada en
 `docs/pv_losses.md`; F2 en `docs/parcel_pv.md` §5, `docs/rooftop_pv.md` §5 y
@@ -107,6 +108,61 @@ cierra las preguntas 3 y 4 (§12) y añade F8–F10. El manual está en
   energía +2–5 % frente a 0.80; el mejor escenario por VAN cambia en el 4.5 %
   de las parcelas. Con `performance_ratio=0.80`, tejados y parcelas idénticos
   a la versión anterior (test 6).
+
+**Desviaciones respecto al plan (F9):**
+
+* **Cultivo del mapa de cultivos de la UE**, no de la declaración. Las
+  declaraciones (AGEA/SIAN, capa "Superfici ammissibili" de Eagle FVG) no
+  están en el GeoServer público de la región (`serviziogc.regione.fvg.it`,
+  1.139 capas revisadas). Eagle solo las sirve a través de su propio
+  visor, y no se ha leído su servicio interno.
+  - Se usa EUCROPMAP 2022 (JRC, 10 m, CC BY 4.0), leído por ventanas sobre
+    HTTP, con la pureza de la clase en la parcela (`crop_purity`; por debajo
+    de 0.6 el cultivo es desconocido, §7.7).
+  - Su clase 300 junta bosque y leñosos, así que las viñas y frutales salen
+    de la CTRN 1:5000, 1.ª edición (1997–2003), con al menos la mitad de la
+    parcela cubierta.
+* **Parcela catastral**, no recinto agrícola. El WFS de la Agenzia delle
+  Entrate:
+  - rechaza recuadros con más de seis decimales;
+  - rechaza algunos recuadros enteros ("Richiesta non valida"), que se
+    dividen en cuartos, hasta tres niveles;
+  - a veces tarda más de 180 s, así que se reintenta;
+  - incluye calles y aguas (`STRADA…`, `ACQUA…`) que se solapan con las
+    parcelas, y se quitan.
+* **Capas regionales que el plan no preveía**, todas en el GeoServer:
+  - `RIS_ENERG:imp_ftv_agriftv`: plantas FV y agrivoltaicas autorizadas o en
+    trámite (AUE), con perímetro y potencia. Responde a la petición de
+    proyectos de la sesión de datos de FVG y sirve para la carga acumulada
+    frente al techo del 3 % de la LR 2/2025.
+  - `CER:COMUNI_CRITICI`: municipios con conexión crítica, 32 de 215.
+  - `CER:AREECONVENZIONALI_CP`: áreas de influencia de las cabine primarie
+    del GSE, las que preveía §6.2.3.
+  - `SITI_PROT:PRATISTABILI`: prados estables naturales de la LR 9/2005,
+    excluidos (`pv_excluded`).
+* **Red sin capacidad.** `available_mw` queda en NaN; en su lugar:
+  - la lista de inversión de flujo 2025 de e-distribuzione (PDF → CSV, toda
+    Italia), casada con OSM por nombre;
+  - el área de la cabina primaria.
+
+  Los PDF de e-distribuzione y Terna del 21/04/2026 dan cifras regionales,
+  pero no por nudo, y no se leen.
+* **Barra de MT supuesta a 20 kV** en las cabine primarie que OSM etiqueta
+  solo con 132 kV (`osm_grid_layers(assume_mv_kv=)`, solo para FVG). Sin
+  ella, una planta de MT no encontraba punto de conexión.
+* **LiDAR a mano.** Las teselas LAZ no tienen URL abierta: se descargan de
+  Eagle FVG.
+  - El pipeline lee el índice de teselas (`GRIGLIEGEO:QU_LAS_LIDAR_FVG`).
+  - Escribe las que faltan en `lidar_tiles_missing.csv` y se para en el
+    terreno, después de parcelas y red.
+  - Pradamano necesita 160 teselas, voladas el 2020-06-23.
+* **El terreno LiDAR del pipeline catalán pasa a `pipelines/lidar_terrain.py`**
+  y lo usan las dos regiones, sin cambios.
+* **Sin tejados en FVG:** no hay catastro de edificios ni detector
+  conectados para la región, y el caso de uso es agrivoltaico.
+* **Municipio de prueba:** Pradamano (Udine), del clúster de Udine Sud que
+  cita la sesión de datos de FVG (6.6 % de la superficie agraria
+  comprometida frente al 3 %).
 
 **Desviaciones respecto al plan (F8):**
 
@@ -1266,7 +1322,7 @@ Crear `tests/` con pytest (extra `dev` ya lo declara):
 | F6 | Monte Carlo y `win_rate`, agregación de parcelas para conexión (opcional), docs (`parcel_pv.md`, `rooftop_pv.md`, `docs/pv_catalogue_table.md`), CHANGELOG | varios | Ejecución completa de Alpicat; docs al día |
 | F7 | Manual con figuras en `docs/manual/` (§13), generado y comprobado por `helpers/build_manual.py` | `docs/manual/`, `docs/images/manual/`, `helpers/build_manual.py`, `docs/README.md` | `build_manual.py --check` pasa; una ficha por sistema del catálogo; ejemplos coinciden con Alpicat |
 | F8 | Precios: fijo configurable por defecto; precios horarios del día siguiente de ENTSO-E por zona de oferta (API con token o CSV exportado de la web); precio de captura por clase de orientación y escenario (`price_mode="capture"`) | nuevo `prices.py`, `site_factors.py`, `parcel_pv.py`, pipeline | Tests de lectura y captura; Alpicat sin cambios con precio fijo |
-| F9 | Friuli-Venezia Giulia: parcelas catastrales (WFS de la Agenzia delle Entrate), cultivo declarado (Eagle FVG), LiDAR regional, red OSM + cabine primarie con indicadores de saturación (§14.1) | `pipelines/fvg.py`, `parcel_sources.py`, `grid_data.py`, `data/crop_mappings/` | Un municipio de FVG de punta a punta |
+| F9 | Friuli-Venezia Giulia: parcelas catastrales (WFS de la Agenzia delle Entrate), cultivo (EUCROPMAP + CTRN; la declaración no es abierta), LiDAR regional, red OSM + cabine primarie con indicadores de saturación (§14.1) | `pipelines/fvg.py`, `fvg_data.py`, `parcel_sources.py`, `grid_data.py`, `data/crop_mappings/` | Un municipio de FVG de punta a punta (Pradamano: parcelas y red; energía al llegar las teselas LiDAR) |
 | F10 | Creta: líneas AT del socio + OSM, margen de conexión de HEDNO, capas de exclusión del socio, parcela y cultivo según lo que entregue HMU (§14.2) | `pipelines/crete.py`, `grid_data.py`, `rural_parcels.py` | Un municipio de Creta de punta a punta |
 
 En el pipeline (`pipelines/base.py`), las opciones nuevas entran por

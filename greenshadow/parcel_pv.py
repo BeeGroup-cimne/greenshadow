@@ -2537,7 +2537,14 @@ _BEST_GRID_COLUMNS = ("grid_level", "connection_node_id", "connection_distance_m
                       "connection_eur", "connection_eur_per_kwp", "node_available_mw",
                       "connected_share", "grid_capacity_exceeded", "grid_capacity_unknown",
                       "grid_requested_kw", "connected_kw", "export_cap_kw", "export_kept",
-                      "cap_grid_level", "cap_connection_eur", "cap_connection_node_id")
+                      "cap_grid_level", "cap_connection_eur", "cap_connection_node_id",
+                      "node_reverse_flow_1pct", "node_reverse_flow_5pct", "node_cp_area")
+
+#: What a parcel in the common schema (``parcel_sources``) says about itself,
+#: carried into ``parcels_gdf`` where it has it.
+_PARCEL_CONTEXT_COLUMNS = ("land_use_source", "crop_group", "crop_source", "crop_purity",
+                           "is_permanent_crop", "authorised_pv_share",
+                           "critical_municipality", "cp_area")
 
 #: Connection columns of a parcel's best in the sequential mode, as ``seq_<column>``.
 _SEQUENTIAL_COLUMNS = ("connection_node_id", "connection_distance_m", "connected_share",
@@ -3322,6 +3329,8 @@ def plan_parcel_pv_scenarios(
                        "parcel_area_m2": area,
                        "criterion": criterion,
                        "geometry": geometry}
+            summary.update({column: parcel[column] for column in _PARCEL_CONTEXT_COLUMNS
+                            if column in parcel})
 
             chosen = {}
             if best is not None:
