@@ -143,7 +143,76 @@ parcels of a municipality from four open sources. The FVG pipeline calls it
 - **Excluded:** 54 parcels on protected meadows.
 - **Planned projects:** 74 parcels lie partly inside one.
 
-## 6. Limitations
+## 6. Crete
+
+`CreteAdapter().load(area, year, workdir, crs, partner_zip=..., osm_dir=...)`
+builds the parcels of a Cretan area. The Cretan pipeline calls it
+([pipelines.md](pipelines.md) §5).
+
+**Parcels: square cells, until HMU's arrive.**
+- **Why cells:** no parcel layer of Greece is open. The cadastre
+  (Ktimatologio) and OPEKEPE's LPIS are view-only, and HMU has not sent
+  its parcels yet.
+- **The cells** ([`grid_cells`](../greenshadow/parcel_sources.py)): 100 m
+  squares aligned to multiples of 100 m in the Greek Grid (EPSG:2100),
+  clipped to the area; slivers under 0.2 ha are dropped. `parcel_id` is
+  `CRE-<column>_<row>` from the lower-left corner, in hundreds of metres.
+- **HMU's parcels** replace them when given as a file (`parcels_path`, any
+  polygons; `parcel_id` kept if present). `parcel_source` says which.
+
+**Crop: three sources, finest last.**
+1. **The EU crop map** (`eucropmap_crops`, §5): the arable crops at 10 m.
+2. **CORINE Land Cover 2018** ([`corine_crops`](../greenshadow/parcel_sources.py)),
+   where the map sees no farming or no crop. The map puts olive groves in
+   its class 300 with the scrub; CORINE has them (223).
+   - **Source:** the EEA's public map service, the vector layer queried by
+     box (`corine_land_cover`), cached as `corine_2018.parquet`. Its minimum
+     mapping unit is 25 ha.
+   - **Per parcel:** the class covering most of it (`corine_code`,
+     `corine_share`); below 0.6 the crop is unknown.
+   - **Mapping** ([`crop_mappings/corine.csv`](../greenshadow/data/crop_mappings/corine.csv)):
+     223 olive groves → olive, 221 vineyards → vineyard, 231 pastures →
+     grazing. Arable land (211, 212), fruit trees (222, mostly citrus in
+     Crete), the mixed classes (241–243) and agro-forestry (244) are
+     agricultural with no crop.
+3. **OSM** (`crete_data.crete_landuse`), where most of a parcel lies in one
+   of its polygons:
+   - orchards by their `trees` tag (`OSM_ORCHARD_TREES`): olive, almond,
+     apple and pear, stone fruit; an orchard without the tag is taken for
+     an olive grove (`crop_source = "osm_orchard_assumed_olive"`), as most
+     of Crete's are;
+   - vineyards → vineyard; meadows → grazing; farmland → agricultural, the
+     crop as the map says.
+
+**Greenhouses** (OSM `landuse=greenhouse_horticulture` and
+`building=greenhouse`): `pv_excluded`, `exclusion_reason = "greenhouse"`.
+No system of the catalogue goes over a greenhouse. `greenhouse_share` is
+kept.
+
+**The partner's layers** (`GIS_Data_Crete_October_2026.zip`, read in place
+by `crete_data.partner_layer`):
+- **Excluding** (`CRETE_EXCLUDING_LAYERS`), at half the parcel or more:
+  archaeological sites, lakes and transitional waters.
+- **Reported** as `<layer>_share` (`CRETE_FLAG_LAYERS`), since permits weigh
+  them case by case: Natura 2000, protected areas, designated areas and
+  their zones, peripheral zones, ecological corridors, flood zones, bird
+  habitats and critical bird habitats, habitat types, species habitats.
+- **`distance_to_road_m`:** from the parcel to the partner's road network.
+
+**Tympaki municipal unit, Heraklion (November 2026):**
+- **Cells:** 15,842 over 156 km²; 10,044 agricultural (9,961 ha).
+- **Crops:** CORINE gives 9,752 cells, OSM 664, the crop map 149. Among the
+  agricultural cells: olive 6,319, unknown 3,410, grazing 103, cereal 102,
+  vineyard 95.
+- **Excluded:** 802 cells on archaeological sites (Phaistos and its
+  surroundings), 106 under greenhouses, 5 in transitional waters.
+- **Flags:** 3,292 cells are mostly in Natura 2000, 930 in flood zones.
+- **Time:** about 7 minutes on the first run (OSM land use, CORINE and the
+  crop map are read once), about 2 minutes after.
+- **Planned** on GLO-30 and ERA5-Land 2023: 76,083 scenarios; the best is a
+  PV field on 10,019 cells and agrivoltaics on 9 (manual chapter 13).
+
+## 7. Limitations
 
 - The crop is the declared one in Spain and Portugal. IFAP's crop code is the
   year's declaration, mapped through HCAT.
@@ -156,5 +225,7 @@ parcels of a municipality from four open sources. The FVG pipeline calls it
 
   Reading the declared crops needs APEFVG to give access to AGEA/SIAN or to
   Eagle FVG's layer.
-- Crete has no adapter: its declarations (OPEKEPE) are not open, and HMU has
-  not sent its parcels (plan §14.2).
+- **In Crete the parcels are cells and the crop a land cover.** CORINE's
+  25 ha unit blurs mixed land, and OSM maps a small part of the olive
+  groves (20,500 ha of orchards on the island). The declarations (OPEKEPE)
+  are not open; HMU's parcels and crops would replace both (plan §14.2).

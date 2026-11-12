@@ -1348,6 +1348,132 @@ def load_fvg_grid(area, *, crs="EPSG:6708", osm_dir, cache_dir=None, buffer_m=15
                     osm_extract_date=extract, sources=labels)
 
 
+# ------------------------------------------------------------------ Crete
+
+def read_node_capacity_csv(path, *, crs, operator, lon="lon", lat="lat", source_crs=4326):
+    """
+    Access capacity per substation from a plain table (CSV or XLSX) with
+    ``name``, ``voltage_kv``, ``available_mw`` and coordinates (``lon`` /
+    ``lat`` in ``source_crs``), optionally ``occupied_mw`` and
+    ``capacity_date``: the nodes (``NODE_COLUMNS``) of ``operator``, in
+    ``crs``, ready for ``match_capacity_to_osm``. For the margins a
+    distributor gives as an export (HEDNO's in Crete).
+    """
+    path = str(path)
+    table = (pd.read_excel(path, dtype=str) if path.lower().endswith((".xlsx", ".xls")) else
+             pd.read_csv(path, sep=None, engine="python", dtype=str, encoding="utf-8-sig",
+                         keep_default_na=False))
+    table.columns = [str(c).strip().lower() for c in table.columns]
+    missing = [c for c in ("name", "voltage_kv", "available_mw", lon, lat) if c not in table]
+    if missing:
+        raise ValueError(f"{path}: missing columns {missing}")
+    kv = _number(table["voltage_kv"]).values
+    names = table["name"].astype(str).str.strip()
+    nan = np.full(len(table), np.nan)
+    nodes = pd.DataFrame({c: [None] * len(table) for c in NODE_COLUMNS if c != "geometry"})
+    nodes = nodes.assign(
+        node_id=[_capacity_node_id(operator, n, n, v) for n, v in zip(names, kv)],
+        kind="primary_substation", voltage_kv=kv, voltage_level=[voltage_level(v) for v in kv],
+        name=names.values, operator=operator,
+        available_mw=_number(table["available_mw"]).values,
+        occupied_mw=_number(table["occupied_mw"]).values if "occupied_mw" in table else nan,
+        admitted_pending_mw=nan, occupied_positions=nan, free_positions=nan,
+        dso_code=operator, dso_id=names.values, capacity_source=os.path.basename(str(path)),
+        capacity_date=(table["capacity_date"].astype(str).values if "capacity_date" in table
+                       else _file_date(os.path.basename(str(path)))),
+        coord_suspect=False, match_distance_m=nan, match_score=nan)
+    geometry = gpd.points_from_xy(_number(table[lon]), _number(table[lat]), crs=source_crs)
+    return gpd.GeoDataFrame(nodes, geometry=geometry).to_crs(crs)
+
+
+def partner_hv_lines(partner_lines, osm_lines, *, tolerance_m=300.0, min_shared=0.5):
+    """
+    The partner's transmission lines OSM lacks: those with less than
+    ``min_shared`` of their length within ``tolerance_m`` of an OSM HV line,
+    as ``LINE_COLUMNS`` rows (``line_id`` ``partner:<n>``, voltage unknown).
+    Returns ``(lines, shared)``, ``shared`` the share of each partner line OSM
+    has.
+    """
+    crs = osm_lines.crs if osm_lines is not None and osm_lines.crs else partner_lines.crs
+    partner = partner_lines.to_crs(crs).reset_index(drop=True)
+    hv = osm_lines[osm_lines["voltage_level"] == "HV"] if len(osm_lines) else osm_lines
+    corridor = hv.geometry.buffer(tolerance_m).union_all() if len(hv) else None
+    length = partner.geometry.length.to_numpy()
+    shared = (partner.geometry.intersection(corridor).length.to_numpy() / np.maximum(length, 1)
+              if corridor is not None else np.zeros(len(partner)))
+    keep = shared < min_shared
+    rows = partner[keep]
+    lines = gpd.GeoDataFrame({
+        "line_id": [f"partner:{i}" for i in rows.index], "power": "line",
+        "voltage_kv": np.nan, "voltages": None, "voltage_level": "HV", "location": None,
+        "circuits": None, "cables": None,
+        "name": rows["NAME"].to_numpy() if "NAME" in rows else None,
+        "operator": None, "length_m": rows.geometry.length.to_numpy(),
+    }, geometry=rows.geometry.to_numpy(), crs=crs)
+    return lines, pd.Series(shared, index=partner.index)
+
+
+def load_crete_grid(area, *, crs="EPSG:2100", osm_dir, cache_dir=None, buffer_m=15_000.0,
+                    partner_lines=None, capacity_csv=None, quality_areas=None,
+                    assume_mv_kv=20.0, min_mv_km_per_km2=0.5, sources=None, update_osm=False):
+    """
+    The grid around ``area`` (a polygon in ``crs``) in Crete:
+
+    * OSM's topology (Geofabrik ``europe/greece``), with an MV busbar at
+      ``assume_mv_kv`` (HEDNO's 20 kV) on the HV/MV substations OSM tags with
+      their high voltage only;
+    * the partner's transmission lines (``partner_lines``, from
+      ``crete_data.partner_layer(..., "hv_lines")``) where OSM lacks them;
+    * HEDNO's margins for renewables per substation, when an export of them
+      is given (``capacity_csv``, read by ``read_node_capacity_csv``) and
+      matched to OSM's substations. They are not read from HEDNO's WebAPE
+      viewer: that needs HEDNO's leave (plan §14.2). Without them
+      ``available_mw`` is unknown.
+
+    ``quality_areas`` (municipal units, with ``municipality_code``) get OSM's
+    coverage (``osm_quality``).
+    """
+    sources = sources or load_grid_sources()
+    power = load_subregion_power(osm_subregion(pilot="CRE", sources=sources), osm_dir,
+                                 crs_out=crs, update=update_osm)
+    power = clip_to_area(power, area, buffer_m)
+    osm_nodes, lines, substations, solar = osm_grid_layers(power, assume_mv_kv=assume_mv_kv)
+    labels = [f"MV busbar assumed at {assume_mv_kv:g} kV on the HV/MV substations OSM tags "
+              f"with HV only"]
+
+    if partner_lines is not None and len(partner_lines):
+        near = clip_to_area(partner_lines.to_crs(crs), area, buffer_m)
+        added, shared = partner_hv_lines(near, lines) if len(near) else (None, [])
+        if added is not None and len(added):
+            lines = gpd.GeoDataFrame(pd.concat([lines, added], ignore_index=True),
+                                     geometry="geometry", crs=crs)
+        labels.append(f"Partner transmission lines (ΠΠΧΣΑΑ Κρήτης): {len(near)} within "
+                      f"{buffer_m / 1000:g} km, {0 if added is None else len(added)} not in OSM")
+
+    report = None
+    nodes = osm_nodes
+    if capacity_csv:
+        capacity = clip_to_area(read_node_capacity_csv(capacity_csv, crs=crs, operator="HEDNO"),
+                                area, buffer_m)
+        if len(capacity) and substations is not None and len(substations):
+            capacity, report = match_capacity_to_osm(capacity, substations)
+        nodes = merge_nodes(osm_nodes, capacity, substations)
+        labels.append(f"HEDNO margins for renewables: {os.path.basename(str(capacity_csv))}")
+    else:
+        labels.append("No HEDNO margins (WebAPE needs HEDNO's leave): available_mw is unknown")
+
+    quality = None
+    if quality_areas is not None and len(quality_areas) and len(osm_nodes):
+        near_areas = clip_to_area(quality_areas.to_crs(crs), area, buffer_m)
+        quality = osm_quality(osm_nodes, lines, near_areas, min_mv_km_per_km2=min_mv_km_per_km2)
+    extract = power["osm_extract_date"].iloc[0] if "osm_extract_date" in power and len(power) \
+        else None
+    nodes = nodes.sort_values(["kind", "node_id"]).reset_index(drop=True)
+    return GridData(nodes=nodes, lines=lines.reset_index(drop=True), substations=substations,
+                    solar=solar, quality=quality, match_report=report,
+                    osm_extract_date=extract, sources=labels)
+
+
 # ------------------------------------------------------------------ assembly
 
 @dataclass

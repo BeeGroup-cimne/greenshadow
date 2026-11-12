@@ -7,6 +7,11 @@ detail.
 
 ## Unreleased
 
+### Fixed
+- The FVG and Portuguese pipelines took Madrid's time zone; they now take
+  `Europe/Rome` and `Europe/Lisbon` (`tz_local`). Annual sums barely move;
+  the days of a daily analysis start at local midnight.
+
 ### Changed
 - **The grid connection is precomputed, never assessed** (decision of
   2026-11-10): every roof and parcel scenario carries its connection -
@@ -70,6 +75,30 @@ detail.
   `site_loss_factors_{roofs,parcels}.csv`.
 
 ### Added
+- **Crete, without LiDAR** (plan F10): `python -m greenshadow.pipelines crete
+  Tybakio ...` (`pipelines/crete.py`, `CreteAreaPipeline`).
+  - **Area:** the municipalities and municipal units of OSM, in Greek or
+    English; OSM's genitive Greek names are matched to the closest
+    (`crete_data.crete_area`).
+  - **Terrain:** a DEM as both surfaces (`pipelines/dem_terrain.py`): the
+    Copernicus GLO-30 from AWS, warped to the Greek Grid at 10 m, or contour
+    lines interpolated on their triangulation with GLO-30 filling in
+    (`--contours`; the partner's DWG has to be converted to DXF first).
+  - **Parcels:** 100 m cells (`parcel_sources.grid_cells`) until HMU's
+    parcels come (`--parcels-file`).
+  - **Crops:** the EU crop map, then CORINE Land Cover 2018 from the EEA's
+    map service where the map sees scrub - Crete's olive groves
+    (`corine_land_cover`, `corine_crops`, `crop_mappings/corine.csv`) - then
+    OSM's orchards, vineyards and meadows.
+  - **Exclusions and flags:** greenhouses (OSM), and the partner's
+    archaeological sites, lakes and transitional waters, are left out;
+    Natura 2000, protected areas, corridors, flood zones and habitats are
+    reported as `<layer>_share`; `distance_to_road_m` (`CreteAdapter`,
+    `crete_data.partner_layer`, which reads the partner's zip of zips in place).
+  - **Grid:** OSM `greece` with an assumed 20 kV busbar, the partner's
+    transmission lines OSM lacks, and HEDNO's margins from an export
+    (`grid_data.load_crete_grid`, `read_node_capacity_csv`, `--hedno-csv`).
+  - **Prices:** bidding zone `GR`.
 - **Mainland Portugal with LiDAR** (plan F9b): `python -m greenshadow.pipelines
   portugal Avis --freguesia "Alcórrego e Maranhão" ...` (`pipelines/portugal.py`,
   `PortugalAreaPipeline`).

@@ -2,14 +2,15 @@
 
 **Estado:** revisión 5 (2026-11-11). **F0, F1, F2 y F3a hechas (2026-11-09);
 F3b, F4, F4b, F5 y F6 hechas (2026-11-10); F7, F8, F9 y F9b hechas
-(2026-11-11). La energía espera las teselas LiDAR: en F9 las de Pradamano,
-descargadas a mano de Eagle FVG; en F9b una cuenta del CDD de la DGT.
-Pendiente: F10 (Creta), §14.** La revisión 5
+(2026-11-11); F10 hecha (2026-11-12).** La energía de F9 espera las teselas
+LiDAR de Pradamano, descargadas a mano de Eagle FVG; la de F9b una cuenta
+del CDD de la DGT; el DEM de F10 las curvas de nivel del socio en DXF. La
+revisión 5
 cierra las preguntas 3 y 4 (§12) y añade F8–F10. El manual está en
 `docs/manual/`; F8 en su capítulo 11. F1 documentada en
 `docs/pv_losses.md`; F2 en `docs/parcel_pv.md` §5, `docs/rooftop_pv.md` §5 y
 `docs/pv_catalogue_table.md` (generada); F3a en `docs/grid_data.md`; F3b en
-`docs/grid_connection.md`; F4 en `docs/crop_light.md`; F4b en `docs/parcel_sources.md`; F5 en `docs/crop_light.md` §7; F6 en `docs/parcel_pv.md` §5. Actualizar el *Estado* al cerrar cada fase, como en
+`docs/grid_connection.md`; F4 en `docs/crop_light.md`; F4b en `docs/parcel_sources.md`; F5 en `docs/crop_light.md` §7; F6 en `docs/parcel_pv.md` §5; F10 en `docs/pipelines.md` §5, `docs/parcel_sources.md` §6 y `docs/grid_data.md` §4d. Actualizar el *Estado* al cerrar cada fase, como en
 `docs/pv_tracking_irradiance_plan.md`.
 
 **Desviaciones respecto al plan (F0):**
@@ -109,6 +110,51 @@ cierra las preguntas 3 y 4 (§12) y añade F8–F10. El manual está en
   energía +2–5 % frente a 0.80; el mejor escenario por VAN cambia en el 4.5 %
   de las parcelas. Con `performance_ratio=0.80`, tejados y parcelas idénticos
   a la versión anterior (test 6).
+
+**Desviaciones respecto al plan (F10):**
+
+* **Parcelas: celdas de 100 m.** HMU no ha entregado parcelas ni cultivos, y
+  en Grecia no hay capa abierta (el catastro y el SIGPAC de OPEKEPE solo se
+  ven). `parcel_sources.grid_cells` las sustituye; un fichero de HMU entra
+  con `--parcels-file`. Una celda no es una explotación: su VAN es lo que
+  ganaría una planta en esa hectárea.
+* **Cultivo: CORINE 2018, no previsto.** EUCROPMAP pone los olivares en su
+  clase 300 con el matorral, y en Creta casi todo es olivar. CORINE (clase
+  223) se lee del servicio de mapas público de la EEA y cubre donde
+  EUCROPMAP no ve cultivo. OSM corrige encima donde tiene polígonos: solo
+  20.500 ha de frutales en toda la isla. Un frutal de OSM sin `trees` se
+  toma por olivar.
+* **Invernaderos excluidos:** el catálogo no tiene sistema sobre
+  invernadero (OSM `landuse=greenhouse_horticulture`, `building=greenhouse`).
+* **Capas del socio:** excluyen los yacimientos arqueológicos, lagos y aguas
+  de transición, a partir de la mitad de la parcela. Natura 2000, áreas
+  protegidas y sus zonas, corredores, zonas inundables y hábitats solo se
+  informan (`<capa>_share`): la ley griega los pondera caso a caso. El zip
+  del socio se lee tal cual (zip de zips, mitad Este con épsilon griega).
+* **Terreno: GLO-30 a 10 m** mientras las curvas no estén en DXF. GLO-30 es
+  un modelo de superficie de 2011-2015 a 30 m; los 10 m solo dejan que el
+  planificador trace filas en una hectárea. Sin vegetación, filas de
+  cultivo ni tejados. Margen de 5 km y radio de SVF de 1 km, por el
+  horizonte de las montañas.
+* **Curvas de nivel:** `dem_terrain.read_contours` y `contours_to_dem`
+  (interpolación lineal sobre la triangulación de sus vértices, GLO-30
+  fuera). El DWG es AutoCAD 2018, que GDAL no lee. Compilar LibreDWG desde
+  su código fuente fue denegado por el clasificador de permisos, y no se
+  reintentó: la conversión a DXF queda para el usuario o el socio.
+* **Área:** límites de OSM (nivel 7 municipios, 8 unidades municipales; las
+  unidades solo de Heraklion y Lasithi). Los nombres griegos de OSM están
+  en genitivo: se toma el más parecido (Τυμπάκι → Τυμπακίου).
+* **HEDNO:** no se lee WebAPE (pendiente de permiso). Una exportación de sus
+  márgenes entra con `--hedno-csv` (`grid_data.read_node_capacity_csv`,
+  emparejada con OSM como un fichero de distribuidora española).
+* **Red:** OSM no tiene líneas MT en ninguna unidad alrededor de Tympaki;
+  barra de 20 kV supuesta en las subestaciones AT/MT, como en FVG. Las
+  líneas del socio que OSM no tiene se añaden como `partner:<n>`.
+* **Zona horaria:** FVG y Portugal heredaban `Europe/Madrid`; ahora
+  `Europe/Rome` y `Europe/Lisbon`. Creta, `Europe/Athens`.
+* **Pendiente:** DXF de las curvas; parcelas y cultivos de HMU; permiso o
+  exportación de HEDNO; reglas de conexión BT/MT de Grecia (ahora las de
+  España).
 
 **Desviaciones respecto al plan (F9b):**
 
@@ -1600,8 +1646,10 @@ EPSG:2100 (GGRS87), dividido en mitad Este y mitad Oeste:
 | Socioeconomía | Población y empresas (xlsx) | Fuera de alcance |
 
 `Crete_Isolines.dwg` son curvas de nivel (DWG), que sustituirían al DEM de
-Copernicus. Solo merece la pena convertirlas si el DEM de 30 m no basta en
-parcela.
+Copernicus. El 2026-11-12 el usuario pidió usarlas para el DEM. Son un DWG
+de AutoCAD 2018 (AC1032), que el controlador CAD de GDAL (solo DWG R2000)
+no abre: hay que convertirlas a DXF (ODA File Converter, `dwg2dxf` de
+LibreDWG o LibreCAD). El pipeline las toma con `--contours`.
 
 `GISLayers_Crete_October2026.xlsx` lista los indicadores del caso de uso
 CRE-UC1 y su disponibilidad. Marca como disponibles:
@@ -1629,6 +1677,31 @@ permitido, o pedir la exportación. Así queda pendiente de autorización. El
 - red OSM + líneas AT del socio, y márgenes de HEDNO si se autorizan;
 - energía sobre el DEM;
 - el capítulo 13 del manual actualizado.
+
+**Hecho (F10, 2026-11-12).** `python -m greenshadow.pipelines crete <lugar>`:
+- **Área:** municipios y unidades municipales de OSM (`crete_data.crete_area`).
+- **Terreno:** `pipelines/dem_terrain.py`, un DEM como DSM y DEM: GLO-30 de
+  Copernicus a 10 m, o las curvas de nivel del socio con GLO-30 de relleno.
+- **Parcelas:** celdas de 100 m hasta que HMU entregue las suyas
+  (`--parcels-file`); cultivo de EUCROPMAP, CORINE 2018 y OSM
+  (`parcel_sources.CreteAdapter`).
+- **Exclusiones y banderas:** invernaderos (OSM), yacimientos
+  arqueológicos, lagos y aguas de transición excluyen; Natura 2000, áreas
+  protegidas, corredores, zonas inundables y hábitats se informan
+  (`<capa>_share`).
+- **Red:** OSM + líneas AT del socio + márgenes de HEDNO si llega una
+  exportación (`grid_data.load_crete_grid`).
+- **Municipio de prueba:** la unidad municipal de Tympaki (Heraklion,
+  156 km², llanura de Mesara), sobre GLO-30, ERA5-Land 2023:
+  - 15.842 celdas, 10.044 agrícolas (olivo 6.319, desconocido 3.410);
+    excluidas 802 por yacimientos, 106 por invernaderos;
+  - 76.083 escenarios; el mejor es campo FV en 10.019 celdas (sobre todo
+    tiendas Este-Oeste a 10°, 1,37 MWp/ha) y agrivoltaica en 9; 3.754
+    celdas tienen un sistema que mantiene el 60 % de la producción;
+  - FV fija al sur: 1.656 kWh/kWp en celdas llanas (Alpicat 1.647),
+    1.485 en pendientes de más de 20°;
+  - unos 20 minutos de punta a punta (parcelas 7 min la primera vez,
+    sombras 486 posiciones en GPU, planificador 9 min).
 
 ### 14.3 F9b: Alto Alentejo con LiDAR
 

@@ -258,6 +258,46 @@ names.
 Alpicat, so start with a freguesia: Avis's run from 38 km² (Ervedal) to
 151 km² (Benavila e Valongo).
 
+**Crete** (`pipelines/crete.py`, plan F10) is the first region without
+LiDAR. It runs a municipality or a municipal unit:
+
+```bash
+python -m greenshadow.pipelines crete Tybakio --wd /mnt/data/greenshadow --year 2023 \
+    [--contours isolines.dxf] [--parcels-file hmu_parcels.gpkg] [--hedno-csv margins.csv]
+```
+
+The pieces:
+- **Area:** the municipalities and municipal units of OSM, in Greek or
+  English (`crete_data.crete_area`). OSM's Greek names are in the genitive
+  and the closest one is taken, so `Τυμπάκι` finds `Δημοτική Ενότητα
+  Τυμπακίου`; its English names are its own (`Festos`, `Tybakio`). OSM has
+  the municipal units of Heraklion and Lasithi only. `--area-file` takes
+  any polygon file.
+- **Terrain:** a DEM in both `dsm` and `dem` (`dem_terrain.build_dem_terrain`),
+  at 10 m by default:
+  - the Copernicus DEM GLO-30, read from the AWS open data bucket and warped
+    to the Greek Grid (EPSG:2100);
+  - with `--contours`, the contour lines interpolated linearly on the
+    triangulation of their vertices, GLO-30 filling in outside them. Their
+    height is the geometry's Z or an attribute (`--contours-field`, or the
+    first of `elevation`, `height`, `z` ... holding numbers).
+  The buffer is 5 km and the sky view factor searches 1 km, for the
+  mountains' horizon.
+- **Parcels:** square cells of 100 m (`--cell`), or HMU's parcels when they
+  come (`--parcels-file`); crops and exclusions by `CreteAdapter`
+  ([parcel_sources.md](parcel_sources.md) §6).
+- **Grid:** OSM, the partner's transmission lines, HEDNO's margins when an
+  export is given ([grid_data.md](grid_data.md) §4d).
+- **Prices:** bidding zone `GR`.
+- **Roofs, canopy, crop rows:** none, the DEM has no vegetation to tell apart.
+
+**The partner's contours** (`Crete_Isolines.dwg`) are an AutoCAD 2018 DWG,
+which GDAL's CAD driver (DWG R2000 only) cannot open. Convert them to DXF
+first, with the ODA File Converter, LibreDWG's `dwg2dxf` or LibreCAD; GDAL
+reads the DXF with its Z.
+
+**Any other region with a DEM** can reuse `dem_terrain` the same way.
+
 **Any other region** needs an area and a terrain; the rest is optional:
 
 ```python
@@ -280,10 +320,10 @@ elevated shadows and the hillshades without vegetation are skipped on their
 own; `test_pipelines.py` runs exactly that case. Two things are still
 needed for PV fields on such a region:
 
-* **Parcels without SIGPAC.** `plan_parcel_pv_scenarios` keeps only parcels
-  whose `uso_sigpac` is agricultural and identifies them by the SIGPAC
-  7-tuple, unless `parcel_id_column` is given. Other parcels need those
-  columns, or an adapter.
+* **Parcels without SIGPAC.** Parcels in the common schema
+  (`parcel_sources.PARCEL_COLUMNS`: `parcel_id`, `is_agricultural` ...)
+  are planned as they are; `parcel_sources.grid_cells` makes stand-in
+  parcels where a region has none.
 * **Units at coarse resolution.** The `total` raster is Wh per pixel, so its
   values scale with the pixel area: a 30 m DEM gives values 3,600 times
   those of a 0.5 m one for the same irradiation. The `fourier_poa` and

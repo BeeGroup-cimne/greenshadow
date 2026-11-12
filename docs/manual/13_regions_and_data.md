@@ -2,7 +2,7 @@
 
 greenshadow's PV and agrivoltaic layer runs on any region whose parcels,
 crops and grid it can read. Terrain is the other half: the irradiation
-rasters need LiDAR or a DEM pipeline. The four pilots stand as follows
+rasters need LiDAR or, without it, a DEM. The four pilots stand as follows
 (November 2026):
 
 | Pilot | Terrain and irradiation | Parcels and crops | Grid topology | Grid capacity | Status |
@@ -10,7 +10,7 @@ rasters need LiDAR or a DEM pipeline. The four pilots stand as follows
 | Catalonia (Spain), e.g. Alpicat | ICGC LiDAR, full pipeline | SIGPAC recintos and FEGA's declared crops, `cultivo_declarado` of the previous campaign ([data_sources.md](../data_sources.md)) | OSM, Geofabrik `cataluna` | Distributors' files and the CNMC map, matched to OSM | End to end |
 | Alentejo (Portugal), e.g. Avis | DGT LiDAR, full pipeline per freguesia (`pipelines/portugal.py`); the LAZ come from DGT's data centre with a CDD account, through the community downloader dgtcd_downer | IFAP's iSIP through the Fields of the World fiboa GeoParquet, HCAT crops ([parcel_sources.md](../parcel_sources.md)) | OSM, Geofabrik `portugal` | E-REDES open data: substation capacity, placed on OSM by name; MV/LV transformer stations | Parcels and grid end to end (also as a nominal-plant screening, `helpers/screen_parcels_grid.py`); terrain waits for a CDD account |
 | Friuli-Venezia Giulia (Italy), e.g. Pradamano | Regional LiDAR 2017–2020 (IRDAT 11647), full pipeline; the LAZ tiles are downloaded by hand from Eagle FVG | Italian cadastre (Agenzia delle Entrate WFS); crop from the EU crop map 2022, vineyards and orchards from the regional map; protected meadows left out ([parcel_sources.md](../parcel_sources.md) §5) | OSM, Geofabrik `nord-est`, with an assumed 20 kV busbar on primary substations | None published per node: e-distribuzione's reverse power flow 2025 and the primary substations' areas, critical municipalities ([grid_data.md](../grid_data.md) §4c) | Parcels and grid end to end; terrain waits for the LiDAR tiles. Grid rules default to Spain's |
-| Crete (Greece) | Deferred | No adapter: declarations (OPEKEPE) not open | OSM, Geofabrik `greece` listed | Nothing open (HEDNO) | Not started; grid rules default to Spain's |
+| Crete (Greece), e.g. Tympaki | No LiDAR: a DEM, the partner's contours or the Copernicus GLO-30 (`pipelines/crete.py`) | Square cells until HMU sends its parcels; crop from the EU crop map, CORINE 2018 and OSM; greenhouses, archaeological sites and waters left out; the partner's protected areas reported ([parcel_sources.md](../parcel_sources.md) §6) | OSM, Geofabrik `greece`, with an assumed 20 kV busbar, plus the partner's transmission lines | HEDNO's margins only from an export: its viewer needs HEDNO's leave ([grid_data.md](../grid_data.md) §4d) | End to end on GLO-30; contours wait for a DXF of the partner's DWG. Grid rules default to Spain's |
 
 The plan's map of data coverage by pilot is not drawn: this table carries
 the same information.
@@ -68,6 +68,73 @@ with `grid_capacity_unknown`. It also carries what is published:
 | Grid within 15 km | 2,161 nodes (13 primary substations), 1,542 km of lines |
 | Reverse power flow 2025 | 8 primary substations at 1 % of the hours or more (Cividale, Cormons CP, Manzano, Palmanova, Reana CP, Stradalta, Tavagnacco, Udine Sud); 5 of them at 5 % |
 <!-- END GENERATED: fvg_pradamano -->
+
+## Crete
+
+The Cretan pipeline (`python -m greenshadow.pipelines crete Tybakio ...`,
+[pipelines.md](../pipelines.md) §5) is the first without LiDAR, and the
+first whose parcels are not anyone's.
+
+**Terrain.** A bare elevation model at 10 m stands in for both surfaces
+(`pipelines/dem_terrain.py`):
+- **Copernicus DEM GLO-30**, from the AWS open data bucket, warped to the
+  Greek Grid. Below 30 m it adds no detail; the 10 m grid only lets the
+  planner lay rows on a hectare.
+- **The partner's contour lines**, when converted from their DWG: linear
+  interpolation on the triangulation of their vertices, GLO-30 outside them.
+- **What it cannot see:** trees, buildings and greenhouses. There is no
+  canopy, no crop rows, no shade from a neighbour's olive trees, and no
+  roofs. The mountains' shade is kept: the DEM reaches 5 km around the area.
+
+**Parcels and crops**
+([`parcel_sources.CreteAdapter`](../../greenshadow/parcel_sources.py)):
+- **Parcels:** 100 m cells, until HMU sends its parcels. A cell is a unit of
+  land, not a farm: its NPV is what a plant on that hectare would earn.
+- **Crop:** the EU crop map for arable crops; CORINE Land Cover 2018 where
+  the map sees scrub, which is where Crete's olive groves are; OSM's
+  orchards, vineyards and meadows where it has them.
+- **Excluded:** greenhouses (no system of the catalogue goes over one), and
+  the partner's archaeological sites, lakes and transitional waters.
+- **Information only:** the share of each cell in Natura 2000, protected
+  areas and their zones, ecological corridors, flood zones and habitats,
+  and its distance to the road network.
+
+**Grid**
+([`grid_data.load_crete_grid`](../../greenshadow/grid_data.py)). OSM, an
+assumed 20 kV busbar on its HV/MV substations, and the partner's
+transmission lines OSM lacks. HEDNO's margins for renewables enter only as
+an export (`--hedno-csv`); without it every connection is precomputed with
+`grid_capacity_unknown`.
+
+**Prices:** the Greek bidding zone (`GR`).
+
+**Tympaki municipal unit (Heraklion), November 2026:**
+
+<!-- BEGIN GENERATED: crete_tybakio -->
+|  | Value |
+|---|---|
+| Area | Tympaki municipal unit (Δημοτική Ενότητα Τυμπακίου), 15,599 ha in cells |
+| Parcels | 15,842 cells of 100 m |
+| Crop from | corine_2018 9,752, none 5,171, osm 600, eucropmap_2022 149, osm_greenhouse 106, osm_farmland 45, osm_orchard_assumed_olive 19 |
+| Agricultural cells | 10,044 on 9,961 ha |
+| By crop | olive 6,319, unknown 3,410, grazing 103, cereal 102, vineyard 95, grain_legumes 14, forage 1 |
+| Left out | archaeological sites 802, greenhouse 106, transitional waters 5 |
+| Mostly in Natura 2000 / flood zones | 3,292 / 930 |
+| DEM | 10 m, 2,200 × 3,786 cells (the area and 5 km around) |
+| Grid within 15 km | 4 nodes (2 substations), 7 lines on 414 km, 1 of them the partner's |
+| Parcels laid out | 10,044, 10,028 with a positive NPV (pv_field 10,019, agrivoltaic 9) |
+| Their best | 12,713 MWp, 18,652 GWh/year |
+<!-- END GENERATED: crete_tybakio -->
+
+**Reading the result.** PV fields are the best system on almost every cell,
+mostly the dense East-West tents at 10° (1.37 MWp/ha): on a whole hectare
+of olive grove, whose margin is low, they out-earn every agrivoltaic
+system. Keeping the farm changes that: with the crop's production at 60 %
+or more, 3,754 cells still have a feasible system. The cells on hillsides
+are kept: the median fixed south-facing yield is 1,656 kWh/kWp on flat
+cells and 1,485 on slopes over 20°. A cell is a hectare, not a farm, so
+these are the unit's potential, not projects; HMU's parcels would replace
+them.
 
 ## Adding a region
 

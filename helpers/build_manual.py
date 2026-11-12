@@ -11,8 +11,9 @@ markers of the chapters; the text around them is written by hand. Figures
 and tables come from the catalogues (pv_catalogue_2026.yaml, crops.yaml) and
 the library's own functions; those whose name ends in ``_alpicat`` come from
 the outputs of the Alpicat run (docs/example_run_alpicat.md), those ending in
-``_pradamano`` from the FVG run of Pradamano, and they are left as they are
-when their run is not on disk.
+``_pradamano`` from the FVG run of Pradamano, those ending in ``_tybakio``
+from the Cretan run of the Tympaki municipal unit, and they are left as they
+are when their run is not on disk.
 
 --check writes nothing and fails when a chapter links a figure that does not
 exist, a generated table is not what the catalogues and the code give today
@@ -42,6 +43,8 @@ DEFAULT_ALPICAT = pathlib.Path(os.environ.get("GREENSHADOW_ALPICAT",
                                               "/mnt/data/greenshadow/Alpicat"))
 DEFAULT_PRADAMANO = pathlib.Path(os.environ.get("GREENSHADOW_PRADAMANO",
                                                 "/mnt/data/greenshadow/Pradamano"))
+DEFAULT_TYBAKIO = pathlib.Path(os.environ.get("GREENSHADOW_TYBAKIO",
+                                              "/mnt/data/greenshadow/Tybakio"))
 
 #: Alpicat (Segrià, Lleida): where the clear-sky sun of the crop-light
 #: figures and the solstice shadows are worked out.
@@ -73,9 +76,10 @@ TRACTOR_M = (2.5, 3.0)
 class Context:
     """What the figures and tables read, loaded once and on demand."""
 
-    def __init__(self, alpicat, pradamano=None):
+    def __init__(self, alpicat, pradamano=None, tybakio=None):
         self.alpicat = pathlib.Path(alpicat) if alpicat else None
         self.pradamano = pathlib.Path(pradamano) if pradamano else None
+        self.tybakio = pathlib.Path(tybakio) if tybakio else None
 
     @property
     def has_alpicat(self):
@@ -88,12 +92,20 @@ class Context:
                 and (self.pradamano / "grid" / "grid_nodes.gpkg").exists()
                 and (self.pradamano / "parcels" / "cadastre_G969.parquet").exists())
 
+    @property
+    def has_tybakio(self):
+        return (self.tybakio is not None
+                and (self.tybakio / "grid" / "grid_nodes.gpkg").exists()
+                and (self.tybakio / "parcels" / "crete_parcels.parquet").exists())
+
     def has_run_for(self, name):
         """Whether the run a figure or table ``name`` is made from is on disk."""
         if "_alpicat" in name:
             return self.has_alpicat
         if "_pradamano" in name:
             return self.has_pradamano
+        if "_tybakio" in name:
+            return self.has_tybakio
         return True
 
     @functools.cached_property
@@ -1866,6 +1878,59 @@ def table_fvg_pradamano(ctx):
     return _md_table(("", "Value"), rows)
 
 
+@table("crete_tybakio")
+def table_crete_tybakio(ctx):
+    """What the Cretan run of the Tympaki municipal unit read and planned."""
+    import geopandas as gpd
+    import pandas as pd
+    import rasterio
+    from greenshadow.grid_data import read_grid_data
+    from greenshadow.parcel_sources import agricultural_parcels
+
+    run = ctx.tybakio
+    parcels = gpd.read_parquet(run / "parcels" / "crete_parcels.parquet")
+    farmed = agricultural_parcels(parcels)
+    crops = farmed["crop_group"].fillna("unknown").value_counts()
+    sources = parcels["crop_source"].fillna("none").value_counts()
+    excluded = parcels["exclusion_reason"].dropna().value_counts()
+    rows = [
+        ("Area", f"Tympaki municipal unit (Δημοτική Ενότητα Τυμπακίου), "
+                 f"{parcels.geometry.area.sum() / 1e4:,.0f} ha in cells"),
+        ("Parcels", f"{len(parcels):,} cells of 100 m"),
+        ("Crop from", ", ".join(f"{k} {v:,}" for k, v in sources.items())),
+        ("Agricultural cells", f"{len(farmed):,} on {farmed.geometry.area.sum() / 1e4:,.0f} ha"),
+        ("By crop", ", ".join(f"{k} {v:,}" for k, v in crops.items())),
+        ("Left out", ", ".join(f"{k.replace('_', ' ')} {v:,}" for k, v in excluded.items())),
+        ("Mostly in Natura 2000 / flood zones",
+         f"{int((parcels['natura2000_share'] >= 0.5).sum()):,} / "
+         f"{int((parcels['flood_zones_share'] >= 0.5).sum()):,}"),
+    ]
+    dem = run / "dem.tif"
+    if dem.exists():
+        with rasterio.open(dem) as src:
+            rows.append(("DEM", f"{abs(src.res[0]):g} m, {src.width:,} × {src.height:,} cells "
+                                f"(the area and 5 km around)"))
+    grid = read_grid_data(run / "grid")
+    nodes = grid.nodes
+    lines = grid.lines
+    partner = lines["line_id"].astype(str).str.startswith("partner:")
+    rows.append(("Grid within 15 km",
+                 f"{len(nodes):,} nodes ({nodes.drop_duplicates('osm_id').shape[0]} substations),"
+                 f" {len(lines):,} lines on {lines.geometry.length.sum() / 1000:,.0f} km, "
+                 f"{int(partner.sum())} of them the partner's"))
+    best_path = run / "parcel_pv.gpkg"
+    scenarios_path = run / "parcel_pv_scenarios.csv"
+    if best_path.exists() and scenarios_path.exists():
+        best = gpd.read_file(best_path, layer="parcel_pv_best", ignore_geometry=True)
+        viable = best[best["best_viable"].astype(bool)]
+        kinds = viable["best_kind"].value_counts()
+        rows.append(("Parcels laid out", f"{len(best):,}, {len(viable):,} with a positive NPV ("
+                     + ", ".join(f"{k} {v:,}" for k, v in kinds.items()) + ")"))
+        rows.append(("Their best", f"{viable['best_peak_kwp'].sum() / 1000:,.0f} MWp, "
+                                   f"{viable['best_energy_mwh'].sum() / 1000:,.0f} GWh/year"))
+    return _md_table(("", "Value"), rows)
+
+
 @table("cashflow_example")
 def table_cashflow(ctx):
     result, economics, capex, opex, (year, cost) = _cashflow_example(ctx)
@@ -2179,15 +2244,19 @@ def main(argv=None):
                         help="the Alpicat run's output folder")
     parser.add_argument("--pradamano", default=str(DEFAULT_PRADAMANO),
                         help="the FVG run of Pradamano's output folder")
+    parser.add_argument("--tybakio", default=str(DEFAULT_TYBAKIO),
+                        help="the Cretan run of Tympaki's output folder")
     parser.add_argument("--only", choices=("figures", "tables"))
     parser.add_argument("--figure", help="build only the figures matching this pattern")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args(argv)
-    ctx = Context(args.alpicat, args.pradamano)
+    ctx = Context(args.alpicat, args.pradamano, args.tybakio)
     if not ctx.has_alpicat:
         print(f"No Alpicat run at {args.alpicat}: its figures and tables are left as they are.")
     if not ctx.has_pradamano:
         print(f"No Pradamano run at {args.pradamano}: its tables are left as they are.")
+    if not ctx.has_tybakio:
+        print(f"No Tympaki run at {args.tybakio}: its tables are left as they are.")
 
     if args.check:
         problems = check(ctx)

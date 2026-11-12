@@ -237,6 +237,40 @@ capacity per node**, so `available_mw` is NaN and every connection says
   at least 1 % of the time; Manzano, Cividale, Stradalta, Palmanova and
   Reana at least 5 %.
 
+## 4d. Crete (Greece)
+
+`load_crete_grid(area, crs="EPSG:2100", osm_dir=..., partner_lines=...,
+capacity_csv=...)` builds the grid for the Cretan pipeline (phase F10, plan
+§14.2).
+
+- **Topology.** OSM's Geofabrik extract `europe/greece`: 343 MB, parsed once
+  in about 2 minutes into 23,640 power features (504 substations, 1,427
+  lines in all of Greece).
+- **MV busbars.** As in FVG, `assume_mv_kv=20` adds HEDNO's 20 kV to the
+  HV/MV substations OSM tags with their 150 kV only.
+- **The partner's transmission lines** (`Operating_Power_Network_Crete`, 13
+  lines of the regional spatial plan, no voltage): those OSM lacks are added
+  as `partner:<n>` HV lines (`partner_hv_lines`: less than half their length
+  within 300 m of an OSM HV line).
+- **HEDNO's margins for renewables.** HEDNO (ΔΕΔΔΗΕ) publishes them per
+  HV/MV substation and MV line in its WebAPE viewer, loaded from the
+  viewer's own JSON service. Reading that service automatically needs
+  HEDNO's leave, which has not been asked yet. An export of the margins
+  (CSV or XLSX with `name`, `voltage_kv`, `available_mw`, `lon`, `lat`;
+  optionally `occupied_mw`, `capacity_date`) is read by
+  `read_node_capacity_csv` and matched to OSM's substations like a Spanish
+  distributor's file (`capacity_csv`, `--hedno-csv`). Without it
+  `available_mw` is unknown.
+- **Quality.** OSM's coverage per municipal unit (`osm_quality`).
+
+**Around Tympaki (15 km):**
+- **Nodes:** 4: two HV/MV substations, each with its 150 kV and its
+  assumed 20 kV.
+- **Lines:** 414 km, all HV; OSM has no MV line in the ten municipal units
+  around (`mv_topology_incomplete` everywhere), so every MV connection is
+  routed to a substation.
+- **Partner lines:** 3 within 15 km, 1 of them not in OSM.
+
 ## 5. Node columns
 
 | Column | Meaning |

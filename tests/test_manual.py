@@ -17,7 +17,8 @@ def _builder():
 
 def test_manual_is_up_to_date():
     builder = _builder()
-    problems = builder.check(builder.Context(builder.DEFAULT_ALPICAT, builder.DEFAULT_PRADAMANO))
+    problems = builder.check(builder.Context(builder.DEFAULT_ALPICAT, builder.DEFAULT_PRADAMANO,
+                                            builder.DEFAULT_TYBAKIO))
     assert not problems, "run python helpers/build_manual.py:\n" + "\n".join(problems)
 
 

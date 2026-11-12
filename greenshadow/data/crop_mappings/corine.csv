@@ -1,0 +1,12 @@
+code,crop,agricultural,permanent,note
+211,,1,0,non-irrigated arable land: the crop from another source
+212,,1,0,permanently irrigated land: the crop from another source
+213,,1,0,rice fields: flooded and no shade profile
+221,vineyard,1,1,vineyards
+222,,1,1,fruit trees and berry plantations: in Crete mostly citrus and no shade profile
+223,olive,1,1,olive groves
+231,grazing,1,0,pastures
+241,,1,0,annual crops associated with permanent crops
+242,,1,0,complex cultivation patterns
+243,,1,0,land principally occupied by agriculture with significant natural vegetation
+244,,1,1,agro-forestry areas

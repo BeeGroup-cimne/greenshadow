@@ -52,6 +52,7 @@ EAGLE_FVG = "https://eaglefvg.regione.fvg.it/eagle/main.aspx?configuration=guest
 @dataclass
 class FVGConfig(PipelineConfig):
     """``PipelineConfig`` plus where the FVG sources are kept."""
+    tz_local: str = "Europe/Rome"
     laz_dir: Optional[str] = None               # default: {wd}/lidar_fvg, shared
     fvg_data_dir: Optional[str] = None          # default: {wd}/fvg_data, shared
     # The Geofabrik extracts: the same directory as the Catalan runs'.

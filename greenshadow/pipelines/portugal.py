@@ -54,6 +54,7 @@ MIN_LIDAR_COVERAGE = 0.98
 @dataclass
 class PortugalConfig(PipelineConfig):
     """``PipelineConfig`` plus where the Portuguese sources are kept."""
+    tz_local: str = "Europe/Lisbon"
     laz_dir: Optional[str] = None               # default: {wd}/lidar_dgt, shared
     pt_data_dir: Optional[str] = None           # default: {wd}/pt_data, shared
     # The Geofabrik extracts: the same directory as the other regions'.

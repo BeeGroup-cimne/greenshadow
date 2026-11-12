@@ -51,6 +51,12 @@ import shapely
 DATA_DIR = pathlib.Path(__file__).parent / "data"
 HCAT_MAPPING_PATH = DATA_DIR / "crop_mappings" / "hcat.csv"
 EUCROPMAP_MAPPING_PATH = DATA_DIR / "crop_mappings" / "eucropmap.csv"
+CORINE_MAPPING_PATH = DATA_DIR / "crop_mappings" / "corine.csv"
+
+#: CORINE Land Cover 2018 (EEA, 25 ha minimum mapping unit), the vector
+#: layer of the EEA's public map service, queried by box.
+CORINE_2018_QUERY = ("https://image.discomap.eea.europa.eu/arcgis/rest/services/Corine/"
+                     "CLC2018_WM/MapServer/0/query")
 
 #: The JRC's EU crop map (d'Andrimont et al.), 10 m, EPSG:3035, CC BY 4.0:
 #: one GeoTIFF for the EU, read window by window over HTTP.
@@ -386,6 +392,93 @@ def eucropmap_crops(parcels, *, year=2022, source=None, cache_path=None,
     }, index=parcels.index)
 
 
+@lru_cache(maxsize=2)
+def _corine_table(path):
+    table = pd.read_csv(path, keep_default_na=False)
+    return {int(row.code): (row.crop or None, bool(row.agricultural), bool(row.permanent))
+            for row in table.itertuples()}
+
+
+def corine_class(code, path=None):
+    """``(crop, is_agricultural, is_permanent)`` of a CORINE Land Cover code (``223``)."""
+    if code is None or pd.isna(code):
+        return None, False, False
+    return _corine_table(str(path or CORINE_MAPPING_PATH)).get(int(code), (None, False, False))
+
+
+def corine_land_cover(area, *, area_crs, crs=None, cache_path=None, session=None,
+                      page=1000, timeout=180):
+    """
+    The CORINE Land Cover 2018 polygons over ``area``'s bounding box (whole,
+    not clipped) with their ``code`` (``Code_18``), from the EEA's map
+    service; cached as parquet at ``cache_path``.
+    """
+    import requests
+
+    from .utils import http_get
+
+    crs = crs or area_crs
+    if cache_path is not None and pathlib.Path(cache_path).exists():
+        return gpd.read_parquet(cache_path).to_crs(crs)
+    x0, y0, x1, y1 = gpd.GeoSeries([area], crs=area_crs).to_crs(4326).total_bounds
+    session = session or requests.Session()
+    frames, offset = [], 0
+    while True:
+        response = http_get(session, CORINE_2018_QUERY, {
+            "geometry": f"{x0},{y0},{x1},{y1}", "geometryType": "esriGeometryEnvelope",
+            "inSR": 4326, "spatialRel": "esriSpatialRelIntersects",
+            "outFields": "Code_18", "outSR": 4326, "orderByFields": "OBJECTID",
+            "resultOffset": offset, "resultRecordCount": page, "f": "geojson"}, timeout)
+        frame = gpd.read_file(response.text)
+        if frame.empty:
+            break
+        frames.append(frame)
+        if len(frame) < page:
+            break
+        offset += page
+    if frames:
+        out = gpd.GeoDataFrame(pd.concat(frames, ignore_index=True), crs=4326)
+        out = gpd.GeoDataFrame({"code": pd.to_numeric(out["Code_18"]).astype(int)},
+                               geometry=out.geometry.to_numpy(), crs=4326)
+    else:
+        out = gpd.GeoDataFrame({"code": []}, geometry=[], crs=4326)
+    if cache_path is not None:
+        pathlib.Path(cache_path).parent.mkdir(parents=True, exist_ok=True)
+        out.to_parquet(cache_path)
+    return out.to_crs(crs)
+
+
+def corine_crops(parcels, land_cover, *, min_share=MIN_CROP_PURITY):
+    """
+    Each parcel's CORINE class, the one covering most of it (``corine_code``,
+    and its ``corine_share``), with its crop, agricultural and permanent flags
+    from ``crop_mappings/corine.csv``; a DataFrame aligned with ``parcels``.
+    Below ``min_share`` the crop is unknown.
+    """
+    codes = np.zeros(len(parcels), dtype=int)
+    shares = np.zeros(len(parcels))
+    if len(land_cover):
+        land_cover = land_cover.to_crs(parcels.crs)
+        pieces = gpd.overlay(parcels[["geometry"]].reset_index(names="_row"),
+                             land_cover[["code", "geometry"]], how="intersection",
+                             keep_geom_type=True)
+        if len(pieces):
+            pieces["area"] = pieces.geometry.area
+            by = pieces.groupby(["_row", "code"])["area"].sum().reset_index()
+            top = by.sort_values("area").groupby("_row").tail(1)
+            rows = parcels.index.get_indexer(top["_row"])
+            codes[rows] = top["code"].to_numpy()
+            shares[rows] = top["area"].to_numpy() / parcels.geometry.area.to_numpy()[rows]
+    mapped = [corine_class(c) if c else (None, False, False) for c in codes]
+    return pd.DataFrame({
+        "corine_code": np.where(codes > 0, codes, np.nan),
+        "corine_share": np.where(codes > 0, np.clip(shares, 0, 1), np.nan),
+        "corine_crop": [c if s >= min_share else None for (c, _, _), s in zip(mapped, shares)],
+        "corine_agricultural": [a and s >= min_share for (_, a, _), s in zip(mapped, shares)],
+        "corine_permanent": [p and s >= min_share for (_, _, p), s in zip(mapped, shares)],
+    }, index=parcels.index)
+
+
 # ============================================================
 # ITALY
 # ============================================================
@@ -570,3 +663,230 @@ class FVGAdapter(CropSourceAdapter):
         parcels["hcat_code"] = np.nan
         parcels["irrigated"] = pd.array([pd.NA] * len(parcels), dtype="boolean")
         return parcels.to_crs(crs)
+
+
+# ============================================================
+# CRETE
+# ============================================================
+
+#: OSM ``trees=*`` of an orchard -> crop of the catalogue. Citrus and the
+#: rest have no shade profile; an orchard without the tag is taken for an
+#: olive grove, as most of Crete's are (``crop_source`` says so).
+OSM_ORCHARD_TREES = {
+    "olive_trees": "olive", "almond_trees": "almond", "apple_trees": "apple_pear",
+    "pear_trees": "apple_pear", "cherry_trees": "stone_fruit", "peach_trees": "stone_fruit",
+    "apricot_trees": "stone_fruit", "plum_trees": "stone_fruit", "nut_trees": "almond",
+}
+
+#: The partner's layers a parcel is left out on (``pv_excluded``) when most
+#: of it lies in one, and those whose share is only reported (``<layer>_share``).
+CRETE_EXCLUDING_LAYERS = ("archaeological_sites", "lakes", "transitional_waters")
+CRETE_FLAG_LAYERS = ("natura2000", "protected_areas", "designated_areas",
+                     "protected_area_zones", "peripheral_zones", "ecological_corridors",
+                     "flood_zones", "bird_habitats", "critical_bird_habitats",
+                     "habitat_types", "species_habitats")
+
+
+def grid_cells(area, *, cell_m=100.0, crs, min_area_m2=2000.0, prefix="CELL"):
+    """
+    Square cells of ``cell_m`` over ``area`` (a polygon in ``crs``, a metric
+    CRS), aligned to multiples of ``cell_m`` and clipped to it; the slivers
+    under ``min_area_m2`` are dropped. ``parcel_id`` is
+    ``<prefix>-<column>_<row>`` from the cell's lower-left corner. The
+    stand-in parcels of a region without an open parcel layer.
+    """
+    x0, y0, x1, y1 = area.bounds
+    xs = np.arange(np.floor(x0 / cell_m) * cell_m, x1, cell_m)
+    ys = np.arange(np.floor(y0 / cell_m) * cell_m, y1, cell_m)
+    gx, gy = np.meshgrid(xs, ys)
+    gx, gy = gx.ravel(), gy.ravel()
+    cells = shapely.box(gx, gy, gx + cell_m, gy + cell_m)
+    shapely.prepare(area)
+    touching = shapely.intersects(area, cells)
+    clipped = shapely.intersection(cells[touching], area)
+    ids = [f"{prefix}-{int(x // cell_m)}_{int(y // cell_m)}"
+           for x, y in zip(gx[touching], gy[touching])]
+    frame = gpd.GeoDataFrame({"parcel_id": ids}, geometry=clipped, crs=crs)
+    frame = frame[frame.geometry.area >= min_area_m2].explode(index_parts=False)
+    frame = frame[frame.geometry.geom_type == "Polygon"]
+    frame = frame[frame.geometry.area >= min_area_m2]
+    # A cell the boundary cuts in two keeps one id per piece.
+    dup = frame["parcel_id"].duplicated(keep=False)
+    frame.loc[dup, "parcel_id"] = (frame.loc[dup, "parcel_id"] + "-"
+                                   + frame[dup].groupby("parcel_id").cumcount().astype(str))
+    return frame.reset_index(drop=True)
+
+
+def _share(parcels, polygons):
+    from .fvg_data import overlap_share
+
+    if polygons is None or not len(polygons):
+        return np.zeros(len(parcels))
+    polygons = polygons.to_crs(parcels.crs)
+    polygons = polygons[polygons.geometry.geom_type.isin(["Polygon", "MultiPolygon"])]
+    polygons = gpd.clip(polygons, shapely.box(*parcels.total_bounds))
+    return overlap_share(parcels, polygons)
+
+
+class CreteAdapter(CropSourceAdapter):
+    """
+    Crete: parcels and what grows on them, with the partner's protections.
+
+    * Parcels: HMU's, when given as a file (``parcels_path``, any polygons;
+      ``parcel_id`` kept if present), or square cells of ``cell_m``
+      (``grid_cells``) - no parcel layer of Greece is open (the cadastre's
+      and OPEKEPE's LPIS are view-only).
+    * Crop: the EU crop map (``eucropmap_crops``) for the arable crops; where
+      it sees no farming or no crop, CORINE Land Cover 2018
+      (``corine_crops``) - the map puts olive groves with the scrub in its
+      class 300, CORINE has them (223); then, finer than both, OSM's orchards
+      (``OSM_ORCHARD_TREES``; olive when untagged), vineyards, meadows
+      (grazing) and farmland (agricultural, crop as the map says) where
+      most of a parcel lies in one.
+    * Greenhouses (OSM): ``pv_excluded`` (``exclusion_reason``
+      ``"greenhouse"``) - no system of the catalogue goes over one.
+    * The partner's archaeological sites, lakes and transitional waters
+      exclude (``CRETE_EXCLUDING_LAYERS``); Natura 2000, protected areas and
+      their zones, corridors, flood zones and habitats are reported as
+      ``<layer>_share`` (``CRETE_FLAG_LAYERS``): permits weigh them case by
+      case.
+    * ``distance_to_road_m``: to the partner's road network.
+    """
+
+    name = "crete"
+
+    def __init__(self, crop_map_year=2022, min_overlap=0.5, cell_m=100.0,
+                 excluding_layers=CRETE_EXCLUDING_LAYERS, flag_layers=CRETE_FLAG_LAYERS,
+                 corine=True):
+        self.corine = corine
+        self.crop_map_year = crop_map_year
+        self.min_overlap = min_overlap
+        self.cell_m = cell_m
+        self.excluding_layers = tuple(excluding_layers)
+        self.flag_layers = tuple(flag_layers)
+
+    def _parcels(self, area, crs, parcels_path):
+        if parcels_path:
+            parcels = gpd.read_file(parcels_path).to_crs(crs)
+            parcels = parcels[parcels.geometry.notna() & ~parcels.geometry.is_empty]
+            parcels = gpd.clip(parcels, area).explode(index_parts=False)
+            parcels = parcels[parcels.geometry.geom_type == "Polygon"].reset_index(drop=True)
+            if "parcel_id" not in parcels:
+                parcels["parcel_id"] = [f"HMU-{i}" for i in range(len(parcels))]
+            parcels["parcel_source"] = pathlib.Path(parcels_path).name
+            return parcels
+        parcels = grid_cells(area, cell_m=self.cell_m, crs=crs, prefix="CRE")
+        parcels["parcel_source"] = f"grid_{self.cell_m:g}m"
+        return parcels
+
+    def load(self, area, year, workdir, crs="EPSG:2100", *, partner_zip=None, osm_dir=None,
+             crete_data_dir=None, parcels_path=None, area_crs="EPSG:2100"):
+        from . import crete_data
+
+        workdir = pathlib.Path(workdir)
+        area = gpd.GeoSeries([area], crs=area_crs).to_crs(crete_data.CRETE_CRS).iloc[0]
+        parcels = self._parcels(area, crete_data.CRETE_CRS, parcels_path)
+
+        crops = eucropmap_crops(parcels, year=self.crop_map_year,
+                                cache_path=workdir / f"eucropmap_{self.crop_map_year}.tif")
+        for column in crops:
+            parcels[column] = crops[column].to_numpy()
+        source = f"eucropmap_{self.crop_map_year}"
+        parcels["crop_source"] = np.where(parcels["crop_group"].notna(), source, None)
+        parcels["land_use_code"] = [f"{int(c)}" if np.isfinite(c) else "" for c in
+                                    parcels["eucropmap_code"]]
+        parcels["land_use_source"] = source
+        parcels["pv_excluded"] = False
+        parcels["exclusion_reason"] = None
+
+        if self.corine:
+            # Where the crop map sees no farming or no crop - olive groves are
+            # scrub to it - CORINE's agricultural classes stand.
+            land_cover = corine_land_cover(area, area_crs=crete_data.CRETE_CRS,
+                                           cache_path=workdir / "corine_2018.parquet")
+            clc = corine_crops(parcels, land_cover)
+            for column in clc:
+                parcels[column] = clc[column].to_numpy()
+            use = clc["corine_agricultural"].to_numpy() & (
+                ~parcels["is_agricultural"].astype(bool).to_numpy()
+                | parcels["crop_group"].isna().to_numpy())
+            parcels.loc[use, "crop_group"] = clc.loc[use, "corine_crop"].to_numpy()
+            parcels.loc[use, "crop_source"] = "corine_2018"
+            parcels.loc[use, "is_agricultural"] = True
+            parcels.loc[use, "is_permanent_crop"] = clc.loc[use, "corine_permanent"].to_numpy()
+
+        if osm_dir is not None:
+            self._osm_crops(parcels, crete_data.crete_landuse(osm_dir, crete_data_dir or workdir))
+
+        if partner_zip is not None:
+            self._partner(parcels, partner_zip)
+
+        parcels["year"] = year
+        parcels["hcat_code"] = np.nan
+        parcels["irrigated"] = pd.array([pd.NA] * len(parcels), dtype="boolean")
+        return parcels.to_crs(crs)
+
+    def _osm_crops(self, parcels, landuse):
+        landuse = gpd.clip(landuse.to_crs(parcels.crs), shapely.box(*parcels.total_bounds))
+        trees = landuse["trees"].fillna("")
+        orchard = landuse["landuse"] == "orchard"
+        groups = [
+            ("farmland", landuse[landuse["landuse"] == "farmland"], None, False, "osm_farmland"),
+            ("meadow", landuse[landuse["landuse"] == "meadow"], "grazing", False, "osm_meadow"),
+            ("vineyard", landuse[landuse["landuse"] == "vineyard"], "vineyard", True, "osm"),
+            ("orchard_untagged", landuse[orchard & (trees == "")], "olive", True,
+             "osm_orchard_assumed_olive"),
+        ]
+        for tag in sorted(set(trees[orchard]) - {""}):
+            groups.append((tag, landuse[orchard & (trees == tag)], OSM_ORCHARD_TREES.get(tag),
+                           True, "osm"))
+        for _, polygons, crop, permanent, source in groups:
+            if not len(polygons):
+                continue
+            hit = _share(parcels, polygons) >= self.min_overlap
+            if not hit.any():
+                continue
+            if crop is None and not permanent:          # farmland: keep the map's arable crop
+                unknown = hit & ~parcels["is_agricultural"].astype(bool).to_numpy()
+                parcels.loc[unknown, "crop_group"] = None
+                parcels.loc[unknown, "crop_source"] = source
+            else:
+                parcels.loc[hit, "crop_group"] = crop
+                parcels.loc[hit, "crop_source"] = source
+            parcels.loc[hit, "is_agricultural"] = True
+            parcels.loc[hit, "is_permanent_crop"] = permanent
+        greenhouses = landuse[landuse["landuse"] == "greenhouse_horticulture"]
+        parcels["greenhouse_share"] = _share(parcels, greenhouses)
+        covered = parcels["greenhouse_share"].to_numpy() >= self.min_overlap
+        parcels.loc[covered, "is_agricultural"] = True
+        parcels.loc[covered, "crop_group"] = None
+        parcels.loc[covered, "crop_source"] = "osm_greenhouse"
+        parcels.loc[covered, "pv_excluded"] = True
+        parcels.loc[covered, "exclusion_reason"] = "greenhouse"
+
+    def _partner(self, parcels, partner_zip):
+        from . import crete_data
+
+        for layer in self.flag_layers + self.excluding_layers:
+            try:
+                polygons = crete_data.partner_layer(partner_zip, layer, crs=parcels.crs)
+            except KeyError:
+                warnings.warn(f"the Crete partner package has no {layer}")
+                continue
+            share = _share(parcels, polygons)
+            parcels[f"{layer}_share"] = share
+            if layer in self.excluding_layers:
+                hit = (share >= self.min_overlap) & ~parcels["pv_excluded"].to_numpy()
+                parcels.loc[hit, "pv_excluded"] = True
+                parcels.loc[hit, "exclusion_reason"] = layer
+        try:
+            roads = crete_data.partner_layer(partner_zip, "roads", crs=parcels.crs)
+        except KeyError:
+            return
+        points = parcels.geometry.representative_point()
+        roads = roads[roads.geometry.notna()]
+        tree = shapely.STRtree(roads.geometry.to_numpy())
+        nearest = tree.query_nearest(points.to_numpy(), return_distance=True, all_matches=False)
+        distance = np.full(len(parcels), np.nan)
+        distance[nearest[0][0]] = nearest[1]
+        parcels["distance_to_road_m"] = distance
