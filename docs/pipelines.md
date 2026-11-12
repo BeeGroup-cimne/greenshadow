@@ -263,7 +263,8 @@ LiDAR. It runs a municipality or a municipal unit:
 
 ```bash
 python -m greenshadow.pipelines crete Tybakio --wd /mnt/data/greenshadow --year 2023 \
-    [--contours isolines.dxf] [--parcels-file hmu_parcels.gpkg] [--hedno-csv margins.csv]
+    [--contours isolines.gpkg | --no-contours] [--parcels-file hmu_parcels.gpkg] \
+    [--hedno-csv margins.csv]
 ```
 
 The pieces:
@@ -277,10 +278,13 @@ The pieces:
   at 10 m by default:
   - the Copernicus DEM GLO-30, read from the AWS open data bucket and warped
     to the Greek Grid (EPSG:2100);
-  - with `--contours`, the contour lines interpolated linearly on the
-    triangulation of their vertices, GLO-30 filling in outside them. Their
-    height is the geometry's Z or an attribute (`--contours-field`, or the
-    first of `elevation`, `height`, `z` ... holding numbers).
+  - the contour lines interpolated linearly on the triangulation of their
+    vertices, GLO-30 filling in outside them: the partner's
+    (`crete_files/Crete_Isolines.gpkg`) when there, or any file given with
+    `--contours`; `--no-contours` leaves GLO-30 alone. Their height is the
+    geometry's Z or an attribute (`--contours-field`, or the first of
+    `elevation`, `height`, `z` ... holding numbers). A line more than 100 m
+    from GLO-30 under it is taken as mislabelled and dropped.
   The buffer is 5 km and the sky view factor searches 1 km, for the
   mountains' horizon.
 - **Parcels:** square cells of 100 m (`--cell`), or HMU's parcels when they
@@ -291,10 +295,19 @@ The pieces:
 - **Prices:** bidding zone `GR`.
 - **Roofs, canopy, crop rows:** none, the DEM has no vegetation to tell apart.
 
-**The partner's contours** (`Crete_Isolines.dwg`) are an AutoCAD 2018 DWG,
-which GDAL's CAD driver (DWG R2000 only) cannot open. Convert them to DXF
-first, with the ODA File Converter, LibreDWG's `dwg2dxf` or LibreCAD; GDAL
-reads the DXF with its Z.
+**The partner's contours** (`Crete_Isolines.dwg`) are 20,970 lines every
+20 m over the whole island, in the Greek Grid, in an AutoCAD 2018 DWG that
+GDAL's CAD driver (DWG R2000 only) cannot open. `helpers/dwg_contours.py`
+turns them into `Crete_Isolines.gpkg` through Aspose.CAD for Python, in a
+venv of its own (the steps are in its docstring):
+- the free tier of Aspose exports a DXF scaled and shifted to fit a page, so
+  the script maps it back with the affine transform onto the first entities
+  of the DWG, which its object model does show, and refuses unless that fit
+  is exact (it was: residuals below a micrometre, scale 25.53);
+- against GLO-30, the median line is 2.6 m above it (GLO-30 is a surface
+  model, olive trees included) and 90 % are within 16 m. 82 lines (0.4 %)
+  are more than 100 m off: inland lines left at 0 m, and 3,000-3,020 m
+  lines on Dikti, which is 2,148 m high.
 
 **Any other region with a DEM** can reuse `dem_terrain` the same way.
 

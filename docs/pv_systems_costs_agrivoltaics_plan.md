@@ -4,8 +4,7 @@
 F3b, F4, F4b, F5 y F6 hechas (2026-11-10); F7, F8, F9 y F9b hechas
 (2026-11-11); F10 hecha (2026-11-12).** La energía de F9 espera las teselas
 LiDAR de Pradamano, descargadas a mano de Eagle FVG; la de F9b una cuenta
-del CDD de la DGT; el DEM de F10 las curvas de nivel del socio en DXF. La
-revisión 5
+del CDD de la DGT. La revisión 5
 cierra las preguntas 3 y 4 (§12) y añade F8–F10. El manual está en
 `docs/manual/`; F8 en su capítulo 11. F1 documentada en
 `docs/pv_losses.md`; F2 en `docs/parcel_pv.md` §5, `docs/rooftop_pv.md` §5 y
@@ -131,16 +130,35 @@ cierra las preguntas 3 y 4 (§12) y añade F8–F10. El manual está en
   protegidas y sus zonas, corredores, zonas inundables y hábitats solo se
   informan (`<capa>_share`): la ley griega los pondera caso a caso. El zip
   del socio se lee tal cual (zip de zips, mitad Este con épsilon griega).
-* **Terreno: GLO-30 a 10 m** mientras las curvas no estén en DXF. GLO-30 es
-  un modelo de superficie de 2011-2015 a 30 m; los 10 m solo dejan que el
-  planificador trace filas en una hectárea. Sin vegetación, filas de
-  cultivo ni tejados. Margen de 5 km y radio de SVF de 1 km, por el
-  horizonte de las montañas.
+* **Terreno: las curvas de nivel del socio, GLO-30 de relleno**, a 10 m.
+  GLO-30 es un modelo de superficie de 2011-2015 a 30 m; los 10 m solo
+  dejan que el planificador trace filas en una hectárea. Sin vegetación,
+  filas de cultivo ni tejados. Margen de 5 km y radio de SVF de 1 km, por
+  el horizonte de las montañas.
 * **Curvas de nivel:** `dem_terrain.read_contours` y `contours_to_dem`
   (interpolación lineal sobre la triangulación de sus vértices, GLO-30
   fuera). El DWG es AutoCAD 2018, que GDAL no lee. Compilar LibreDWG desde
   su código fuente fue denegado por el clasificador de permisos, y no se
-  reintentó: la conversión a DXF queda para el usuario o el socio.
+  reintentó. El 2026-11-12 el usuario propuso
+  [DWG-to-DXF-Converter](https://github.com/zheimr/DWG-to-DXF-Converter),
+  un envoltorio de Aspose.CAD para Python (comercial, con versión de
+  evaluación gratuita). Se usa Aspose.CAD directamente, en un venv aparte
+  (`helpers/dwg_contours.py`):
+  - la versión de evaluación exporta un DXF escalado y desplazado para
+    caber en una página (factor 25,53), y su modelo de objetos solo muestra
+    las 100 primeras entidades, pero con sus coordenadas reales;
+  - el script ajusta la transformación afín del DXF sobre esas 100
+    polilíneas y la rechaza si no es exacta (residuo < 1 µm);
+  - su runtime .NET falla en la segunda ejecución al leer la caché de
+    fuentes que escribe en la primera (busca libssl 1.1): cada ejecución
+    usa una caché nueva.
+  Resultado, `crete_files/Crete_Isolines.gpkg`: 20.970 curvas cada 20 m
+  sobre toda la isla, en EPSG:2100. Frente a GLO-30, mediana +2,6 m y el
+  90 % a menos de 16 m. 82 curvas (0,4 %) se desvían más de 100 m (curvas
+  interiores a 0 m, curvas de 3.000 m en el Dikti, que mide 2.148 m):
+  `contours_to_dem` descarta las que se alejan más de 100 m de GLO-30. El
+  pipeline usa el GeoPackage por defecto si existe (`--no-contours` para
+  GLO-30 solo).
 * **Área:** límites de OSM (nivel 7 municipios, 8 unidades municipales; las
   unidades solo de Heraklion y Lasithi). Los nombres griegos de OSM están
   en genitivo: se toma el más parecido (Τυμπάκι → Τυμπακίου).
@@ -152,7 +170,7 @@ cierra las preguntas 3 y 4 (§12) y añade F8–F10. El manual está en
   líneas del socio que OSM no tiene se añaden como `partner:<n>`.
 * **Zona horaria:** FVG y Portugal heredaban `Europe/Madrid`; ahora
   `Europe/Rome` y `Europe/Lisbon`. Creta, `Europe/Athens`.
-* **Pendiente:** DXF de las curvas; parcelas y cultivos de HMU; permiso o
+* **Pendiente:** parcelas y cultivos de HMU; permiso o
   exportación de HEDNO; reglas de conexión BT/MT de Grecia (ahora las de
   España).
 
@@ -1645,11 +1663,11 @@ EPSG:2100 (GGRS87), dividido en mitad Este y mitad Oeste:
 | Objetivos | Licencias eólicas (instalación, explotación, producción, en evaluación) | Fuera de alcance (eólica) |
 | Socioeconomía | Población y empresas (xlsx) | Fuera de alcance |
 
-`Crete_Isolines.dwg` son curvas de nivel (DWG), que sustituirían al DEM de
+`Crete_Isolines.dwg` son curvas de nivel (DWG), que sustituyen al DEM de
 Copernicus. El 2026-11-12 el usuario pidió usarlas para el DEM. Son un DWG
 de AutoCAD 2018 (AC1032), que el controlador CAD de GDAL (solo DWG R2000)
-no abre: hay que convertirlas a DXF (ODA File Converter, `dwg2dxf` de
-LibreDWG o LibreCAD). El pipeline las toma con `--contours`.
+no abre: `helpers/dwg_contours.py` las convierte a GeoPackage con
+Aspose.CAD (desviaciones de F10), y el pipeline las toma por defecto.
 
 `GISLayers_Crete_October2026.xlsx` lista los indicadores del caso de uso
 CRE-UC1 y su disponibilidad. Marca como disponibles:
@@ -1702,6 +1720,14 @@ permitido, o pedir la exportación. Así queda pendiente de autorización. El
     1.485 en pendientes de más de 20°;
   - unos 20 minutos de punta a punta (parcelas 7 min la primera vez,
     sombras 486 posiciones en GPU, planificador 9 min).
+- **Con las curvas del socio** (2026-11-12, el mismo municipio): dan el
+  93 % de las celdas del DEM; 4 de las 2.605 curvas cercanas se descartan.
+  La llanura sale más plana que en GLO-30, que incluye olivos e
+  invernaderos: 3.796 celdas con pendiente < 2° frente a 1.998. El
+  resultado apenas cambia: campo FV en 10.023 celdas, agrivoltaica en 9,
+  12.762 MWp y 18.724 GWh/año; FV fija 1.644 kWh/kWp en llano, 1.505 en
+  pendientes de más de 20°; VAN total +0,4 %. Los resultados solo con
+  GLO-30 quedan en `Tybakio/glo30_only/`.
 
 ### 14.3 F9b: Alto Alentejo con LiDAR
 

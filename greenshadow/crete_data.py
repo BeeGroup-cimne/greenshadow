@@ -37,6 +37,10 @@ CRETE_BBOX = (23.3, 34.7, 26.5, 35.8)
 
 PARTNER_ZIP_NAME = "GIS_Data_Crete_October_2026.zip"
 
+#: The partner's contour lines (``Crete_Isolines.dwg``) as a GeoPackage, from
+#: ``helpers/dwg_contours.py``, next to their package.
+CONTOURS_NAME = "Crete_Isolines.gpkg"
+
 #: The partner's layers by name: the normalised key of their zip (the
 #: name before ``_Crete``, without ``_``, spaces or case).
 PARTNER_LAYERS = {

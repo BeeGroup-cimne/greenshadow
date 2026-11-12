@@ -1908,8 +1908,16 @@ def table_crete_tybakio(ctx):
     dem = run / "dem.tif"
     if dem.exists():
         with rasterio.open(dem) as src:
-            rows.append(("DEM", f"{abs(src.res[0]):g} m, {src.width:,} × {src.height:,} cells "
-                                f"(the area and 5 km around)"))
+            heights = src.read(1)
+            size = (f"{abs(src.res[0]):g} m, {src.width:,} × {src.height:,} cells "
+                    f"(the area and 5 km around)")
+        source = "GLO-30"
+        glo30 = run / "dem_glo30.tif"          # written only when contours were used
+        if glo30.exists():
+            with rasterio.open(glo30) as src:
+                share = float((src.read(1) != heights).mean())
+            source = f"the partner's contours on {share:.0%} of the cells, GLO-30 the rest"
+        rows.append(("DEM", f"{size}; {source}"))
     grid = read_grid_data(run / "grid")
     nodes = grid.nodes
     lines = grid.lines

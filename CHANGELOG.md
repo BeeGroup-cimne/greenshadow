@@ -83,7 +83,12 @@ detail.
   - **Terrain:** a DEM as both surfaces (`pipelines/dem_terrain.py`): the
     Copernicus GLO-30 from AWS, warped to the Greek Grid at 10 m, or contour
     lines interpolated on their triangulation with GLO-30 filling in
-    (`--contours`; the partner's DWG has to be converted to DXF first).
+    (the partner's by default, `--contours`, `--no-contours`); a contour
+    more than 100 m from GLO-30 under it is dropped as mislabelled.
+  - **The partner's contours:** `helpers/dwg_contours.py` converts any DWG
+    of contour lines to a GeoPackage through Aspose.CAD for Python, mapping
+    its free tier's page-scaled DXF back onto the DWG's coordinates with an
+    affine fit it checks is exact.
   - **Parcels:** 100 m cells (`parcel_sources.grid_cells`) until HMU's
     parcels come (`--parcels-file`).
   - **Crops:** the EU crop map, then CORINE Land Cover 2018 from the EEA's

@@ -80,8 +80,12 @@ first whose parcels are not anyone's.
 - **Copernicus DEM GLO-30**, from the AWS open data bucket, warped to the
   Greek Grid. Below 30 m it adds no detail; the 10 m grid only lets the
   planner lay rows on a hectare.
-- **The partner's contour lines**, when converted from their DWG: linear
-  interpolation on the triangulation of their vertices, GLO-30 outside them.
+- **The partner's contour lines**, every 20 m, converted from their DWG
+  (`helpers/dwg_contours.py`): linear interpolation on the triangulation of
+  their vertices, GLO-30 outside them. They are the default when
+  `crete_files/Crete_Isolines.gpkg` is there. Being bare terrain, they make
+  the Messara plain flatter than GLO-30, which carries the olive trees and
+  greenhouses.
 - **What it cannot see:** trees, buildings and greenhouses. There is no
   canopy, no crop rows, no shade from a neighbour's olive trees, and no
   roofs. The mountains' shade is kept: the DEM reaches 5 km around the area.
@@ -120,10 +124,10 @@ an export (`--hedno-csv`); without it every connection is precomputed with
 | By crop | olive 6,319, unknown 3,410, grazing 103, cereal 102, vineyard 95, grain_legumes 14, forage 1 |
 | Left out | archaeological sites 802, greenhouse 106, transitional waters 5 |
 | Mostly in Natura 2000 / flood zones | 3,292 / 930 |
-| DEM | 10 m, 2,200 × 3,786 cells (the area and 5 km around) |
+| DEM | 10 m, 2,200 × 3,786 cells (the area and 5 km around); the partner's contours on 93% of the cells, GLO-30 the rest |
 | Grid within 15 km | 4 nodes (2 substations), 7 lines on 414 km, 1 of them the partner's |
-| Parcels laid out | 10,044, 10,028 with a positive NPV (pv_field 10,019, agrivoltaic 9) |
-| Their best | 12,713 MWp, 18,652 GWh/year |
+| Parcels laid out | 10,044, 10,032 with a positive NPV (pv_field 10,023, agrivoltaic 9) |
+| Their best | 12,762 MWp, 18,724 GWh/year |
 <!-- END GENERATED: crete_tybakio -->
 
 **Reading the result.** PV fields are the best system on almost every cell,

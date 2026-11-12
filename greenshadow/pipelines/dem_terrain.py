@@ -167,12 +167,17 @@ def read_contours(path, *, crs, elevation_field=None, layer=None):
     return out[out["elevation"].notna()].reset_index(drop=True)
 
 
-def contours_to_dem(contours, grid_path, out_path, *, max_vertex_spacing=None):
+def contours_to_dem(contours, grid_path, out_path, *, max_vertex_spacing=None,
+                    max_disagreement_m=100.0):
     """
     The ``contours`` (``read_contours``) interpolated linearly on the
     triangulation of their vertices onto the grid of ``grid_path`` (a GLO-30
     warp), whose values fill the cells outside the contours' hull; written to
     ``out_path``. Returns the share of the cells the contours gave.
+
+    A contour whose median height differs from GLO-30 under it by more than
+    ``max_disagreement_m`` is mislabelled (a 0 left on an inland line, a
+    3,000 m line on a 2,100 m summit) and dropped; ``None`` keeps them all.
     """
     import rasterio
     import shapely
@@ -188,17 +193,32 @@ def contours_to_dem(contours, grid_path, out_path, *, max_vertex_spacing=None):
     lines = contours[contours.intersects(window)]
     if not len(lines):
         raise ValueError("no contour over the area")
+    rows, cols = fill.shape
     xs, ys, zs = [], [], []
+    dropped = 0
     for geom, z in zip(shapely.segmentize(lines.geometry.intersection(window).to_numpy(),
                                           spacing), lines["elevation"].to_numpy()):
         xy = shapely.get_coordinates(geom)
+        if max_disagreement_m is not None and len(xy):
+            r, c = rasterio.transform.rowcol(transform, xy[:, 0], xy[:, 1])
+            r, c = np.asarray(r), np.asarray(c)
+            inside = (r >= 0) & (r < rows) & (c >= 0) & (c < cols)
+            under = fill[r[inside], c[inside]]
+            under = under[np.isfinite(under) & (under != profile.get("nodata"))]
+            if len(under) and abs(z - np.median(under)) > max_disagreement_m:
+                dropped += 1
+                continue
         xs.append(xy[:, 0])
         ys.append(xy[:, 1])
         zs.append(np.full(len(xy), z))
+    if dropped:
+        warning(f"{dropped} of {len(lines)} contours dropped: more than "
+                f"{max_disagreement_m:g} m from GLO-30 under them")
+    if not xs:
+        raise ValueError("no contour over the area agrees with GLO-30")
     points = np.column_stack([np.concatenate(xs), np.concatenate(ys)])
     points, unique = np.unique(points, axis=0, return_index=True)
     heights = np.concatenate(zs)[unique]
-    rows, cols = fill.shape
     cx = transform.c + (np.arange(cols) + 0.5) * transform.a
     cy = transform.f + (np.arange(rows) + 0.5) * transform.e
     interpolate = LinearNDInterpolator(points, heights)
@@ -238,7 +258,7 @@ def build_dem_terrain(t: TerrainModels, area, *, epsg, resolution, aoi_buffer_m,
     if contours is not None:
         with indent("DEM from the contours"):
             share = contours_to_dem(contours, glo30, t.dem)
-            info(f"{len(contours)} contours give {share:.0%} of the cells; GLO-30 the rest")
+            info(f"the contours give {share:.0%} of the cells; GLO-30 the rest")
     elif resolution < 30:
         warning(f"GLO-30 resampled to {resolution:g} m: no detail below 30 m")
     write_slope_aspect(t.dem, t.dem_slope, t.dem_aspect)

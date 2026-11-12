@@ -156,7 +156,7 @@ def test_simplify_and_genitive(tmp_path, monkeypatch):
         pick("Chania")
 
 
-def test_contours_to_dem(tmp_path):
+def test_contours_to_dem(tmp_path, capsys):
     import rasterio
     from rasterio.transform import from_origin
 
@@ -171,12 +171,26 @@ def test_contours_to_dem(tmp_path):
                    transform=from_origin(0, 1000, 10, 10), nodata=dem_terrain.NODATA)
     with rasterio.open(tmp_path / "glo30.tif", "w", **profile) as dst:
         dst.write(np.full((1, 100, 100), 7.0, np.float32))
-    share = dem_terrain.contours_to_dem(contours, tmp_path / "glo30.tif", tmp_path / "dem.tif")
+    share = dem_terrain.contours_to_dem(contours, tmp_path / "glo30.tif", tmp_path / "dem.tif",
+                                        max_disagreement_m=None)
     with rasterio.open(tmp_path / "dem.tif") as src:
         dem = src.read(1)
     assert 0.4 < share < 0.6
     assert dem[50, 75] == pytest.approx(245.0, abs=2.0)     # r = 255 m, between 300 and 200
     assert dem[0, 0] == 7.0                                  # GLO-30 outside the contours
+
+    # A mislabelled line (3,000 m on a 250 m slope) is dropped against GLO-30.
+    cx = (np.arange(100) + 0.5) * 10
+    r = np.hypot(*np.meshgrid(cx - 500, 500 - cx))
+    with rasterio.open(tmp_path / "glo30.tif", "w", **profile) as dst:
+        dst.write(np.maximum(500 - r, 0).astype(np.float32)[None])
+    wrong = gpd.GeoDataFrame({"elevation": [3000.0]}, crs=CRS, geometry=[
+        shapely.LineString(Point(500, 500).buffer(250).exterior.coords)])
+    dem_terrain.contours_to_dem(pd.concat([contours, wrong], ignore_index=True),
+                                tmp_path / "glo30.tif", tmp_path / "dem.tif")
+    assert "1 of 5 contours dropped" in capsys.readouterr().err
+    with rasterio.open(tmp_path / "dem.tif") as src:
+        assert src.read(1)[50, 75] == pytest.approx(245.0, abs=2.0)
 
 
 def test_copernicus_tiles():
@@ -208,3 +222,14 @@ def test_regional_time_zones(tmp_path):
     assert CreteConfig(wd=str(tmp_path), year=2023).tz_local == "Europe/Athens"
     assert FVGConfig(wd=str(tmp_path), year=2023).tz_local == "Europe/Rome"
     assert PortugalConfig(wd=str(tmp_path), year=2023).tz_local == "Europe/Lisbon"
+
+
+def test_crete_default_contours(tmp_path):
+    from greenshadow.pipelines import CreteConfig
+
+    assert CreteConfig(wd=str(tmp_path), year=2023).contours_path == ""
+    (tmp_path / "crete_files").mkdir()
+    (tmp_path / "crete_files" / crete_data.CONTOURS_NAME).touch()
+    assert CreteConfig(wd=str(tmp_path), year=2023).contours_path.endswith(
+        f"crete_files/{crete_data.CONTOURS_NAME}")
+    assert CreteConfig(wd=str(tmp_path), year=2023, contours_path="").contours_path == ""

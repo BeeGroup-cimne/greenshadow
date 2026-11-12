@@ -209,8 +209,9 @@ by `crete_data.partner_layer`):
 - **Flags:** 3,292 cells are mostly in Natura 2000, 930 in flood zones.
 - **Time:** about 7 minutes on the first run (OSM land use, CORINE and the
   crop map are read once), about 2 minutes after.
-- **Planned** on GLO-30 and ERA5-Land 2023: 76,083 scenarios; the best is a
-  PV field on 10,019 cells and agrivoltaics on 9 (manual chapter 13).
+- **Planned** on the partner's contours (GLO-30 filling in) and ERA5-Land
+  2023: 76,083 scenarios; the best is a PV field on 10,023 cells and
+  agrivoltaics on 9 (manual chapter 13). On GLO-30 alone it was 10,019 and 9.
 
 ## 7. Limitations
 

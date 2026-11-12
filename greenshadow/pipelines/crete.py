@@ -7,9 +7,10 @@ A municipality or municipal unit of Crete, end to end: phase F10 of
 
 * Area: the Kleisthenis municipalities and municipal units in OSM
   (``crete_data.crete_area``), or any polygon file (``area_path``).
-* Terrain: no LiDAR. The partner's contour lines (``contours_path``, once
-  converted from their DWG to DXF, GeoPackage or shapefile) interpolated to a
-  DEM, the Copernicus GLO-30 filling in - or GLO-30 alone
+* Terrain: no LiDAR. The partner's contour lines (``contours_path``; by
+  default ``Crete_Isolines.gpkg`` next to their package, converted from their
+  DWG by ``helpers/dwg_contours.py``) interpolated to a DEM, the Copernicus
+  GLO-30 filling in - or GLO-30 alone
   (``dem_terrain``). A bare elevation model: no vegetation, crop rows or
   roofs.
 * Parcels: HMU's when given (``parcels_path``), else square cells; crops from
@@ -62,7 +63,9 @@ class CreteConfig(PipelineConfig):
     dem_dir: Optional[str] = None               # default: {wd}/copernicus_dem, shared
     osm_dir: Optional[str] = None               # default: {wd}/hypercadaster_ES/os_maps
     # Contour lines for the DEM (DXF, GeoPackage, shapefile), their height
-    # as Z or in contours_elevation_field; None uses GLO-30 alone.
+    # as Z or in contours_elevation_field. None takes the partner's
+    # (crete_data.CONTOURS_NAME next to their package) if there; "" uses
+    # GLO-30 alone.
     contours_path: Optional[str] = None
     contours_elevation_field: Optional[str] = None
     contours_layer: Optional[str] = None
@@ -87,6 +90,11 @@ class CreteConfig(PipelineConfig):
             self.dem_dir = os.path.join(self.wd, "copernicus_dem")
         if self.osm_dir is None:
             self.osm_dir = os.path.join(self.wd, "hypercadaster_ES", "os_maps")
+        if self.contours_path is None:
+            folder = self.partner_zip if os.path.isdir(self.partner_zip) else \
+                os.path.dirname(self.partner_zip)
+            default = os.path.join(folder, crete_data.CONTOURS_NAME)
+            self.contours_path = default if os.path.exists(default) else ""
 
 
 class CreteAreaPipeline(SolarPipeline):
@@ -142,7 +150,7 @@ class CreteAreaPipeline(SolarPipeline):
                                      elevation_field=cfg.contours_elevation_field,
                                      layer=cfg.contours_layer)
         elif not os.path.exists(self.path("dem.tif")):
-            warning("No contours (contours_path): the DEM is GLO-30 alone")
+            warning("No contours: the DEM is GLO-30 alone")
         return build_dem_terrain(dem_terrain_models(self.path), self._area, epsg=cfg.epsg,
                                  resolution=cfg.resolution, aoi_buffer_m=cfg.aoi_buffer_m,
                                  cache_dir=cfg.dem_dir, contours=contours,
@@ -224,7 +232,10 @@ def main(argv=None, prog=None):
     parser.add_argument("--admin-level", type=int, choices=(7, 8),
                         help="7 municipality, 8 municipal unit, when a name is both")
     parser.add_argument("--area-file", help="a polygon file to use as the area instead")
-    parser.add_argument("--contours", help="contour lines for the DEM (DXF, GPKG, SHP)")
+    parser.add_argument("--contours", help="contour lines for the DEM (DXF, GPKG, SHP; "
+                                           "default: the partner's Crete_Isolines.gpkg)")
+    parser.add_argument("--no-contours", action="store_true",
+                        help="the DEM from GLO-30 alone")
     parser.add_argument("--contours-field", help="the contours' height attribute (default: "
                                                  "Z, or the first of elevation/height/...)")
     parser.add_argument("--parcels-file", help="parcels to use instead of square cells (HMU)")
@@ -255,7 +266,7 @@ def main(argv=None, prog=None):
         days=args.day,
         admin_level=args.admin_level,
         area_path=args.area_file,
-        contours_path=args.contours,
+        contours_path="" if args.no_contours else args.contours,
         contours_elevation_field=args.contours_field,
         parcels_path=args.parcels_file,
         cell_m=args.cell,
