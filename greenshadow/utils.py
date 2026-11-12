@@ -1915,3 +1915,23 @@ class RAMLogger:
                 f"avail={mem.available / 1e9:.2f}GB | "
                 f"percent={mem.percent}%\n"
             )
+
+
+def http_get(session, url, params, timeout, attempts=4, wait_s=10.0):
+    """
+    A GET that retries what public map services do now and then: time out,
+    drop the connection or the response half-way, answer 5xx.
+    """
+    for attempt in range(attempts):
+        try:
+            response = session.get(url, params=params, timeout=timeout)
+            if response.status_code < 500:
+                response.raise_for_status()
+                return response
+            error = requests.HTTPError(f"{response.status_code} from {url}")
+        except (requests.Timeout, requests.ConnectionError,
+                requests.exceptions.ChunkedEncodingError) as exc:
+            error = exc
+        if attempt + 1 < attempts:
+            time.sleep(wait_s * (attempt + 1))
+    raise error

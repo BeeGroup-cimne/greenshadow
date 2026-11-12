@@ -42,6 +42,7 @@ them; everything else is a field of the configuration below.
 | `CataloniaMunicipalityPipeline` | `pipelines/catalonia.py` | Where a Catalan municipality's area, terrain, buildings, parcels, roofs and grid come from, and the tuned parameters of each |
 | `CataloniaConfig` | `pipelines/catalonia.py` | `PipelineConfig` plus the Catalan data directories |
 | `FVGMunicipalityPipeline`, `FVGConfig` | `pipelines/fvg.py` | The same for a municipality of Friuli-Venezia Giulia (§5) |
+| `PortugalAreaPipeline`, `PortugalConfig` | `pipelines/portugal.py` | The same for a freguesia or concelho of mainland Portugal (§5) |
 | `build_lidar_terrain` | `pipelines/lidar_terrain.py` | The DSM, DSM without vegetation and DEM from a classified point cloud, shared by both regions |
 
 A region subclasses `SolarPipeline` and implements its hooks:
@@ -216,6 +217,46 @@ heights).
 4. Run again.
 
 Pradamano with its 500 m buffer needs 160 tiles, all flown on 2020-06-23.
+
+**Mainland Portugal** (`pipelines/portugal.py`, plan F9b) runs a freguesia
+or a whole concelho:
+
+```bash
+export DGTCD_DOWNER=/path/to/dgtcd_downer/dgtcd_downer.py
+export DGT_CDD_USERNAME=me@mail.pt DGT_CDD_PASSWORD=...
+python -m greenshadow.pipelines portugal Avis --freguesia "Alcórrego e Maranhão" \
+    --wd /mnt/data/greenshadow --year 2023
+```
+
+The pieces:
+- **Area:** CAOP 2025, from DGT's public ArcGIS service (`pt_data.caop_area`),
+  cached once read. `--area-file` takes any polygon file instead; the
+  service is sometimes down.
+- **Terrain:** the national LiDAR survey of DGT, as LAZ in PT-TM06
+  (EPSG:3763), through `build_lidar_terrain`.
+- **Parcels:** IFAP's declared fields ([parcel_sources.md](parcel_sources.md) §4).
+- **Grid:** E-REDES and OSM ([grid_data.md](grid_data.md) §4b).
+- **Prices:** bidding zone `PT`.
+- **Roofs:** none.
+
+**Getting the LiDAR.** DGT's data centre (CDD) has no public API and needs
+an account. When the LAZ in `laz_dir` (default `{wd}/lidar_dgt`) cover less
+than 98 % of the AOI and its buffer, the pipeline runs the community
+downloader [dgtcd_downer](https://github.com/qgispt/dgtcd_downer)
+(`pt_data.download_dgt_lidar`):
+- **Separate program:** it is GPL-2.0 and not part of greenshadow, so you
+  clone it yourself and point `DGTCD_DOWNER` at it.
+- **Account:** it logs in with `DGT_CDD_USERNAME` and `DGT_CDD_PASSWORD`.
+  They are handed to it in its environment, never on its command line.
+- **Without the downloader:** put the tiles in `laz_dir` by hand, or pass
+  `--no-lidar-download`.
+
+The files are found by their headers (`pt_data.laz_index`), whatever their
+names.
+
+**Size.** The Alentejo's concelhos are large. Avis is 606 km², fifteen times
+Alpicat, so start with a freguesia: Avis's run from 38 km² (Ervedal) to
+151 km² (Benavila e Valongo).
 
 **Any other region** needs an area and a terrain; the rest is optional:
 

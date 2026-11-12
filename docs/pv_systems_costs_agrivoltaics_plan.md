@@ -1,9 +1,10 @@
 # Plan: catálogo de sistemas FV, pérdidas, costes, conexión a red y selección agrivoltaica con límite de pérdida de cosecha
 
 **Estado:** revisión 5 (2026-11-11). **F0, F1, F2 y F3a hechas (2026-11-09);
-F3b, F4, F4b, F5 y F6 hechas (2026-11-10); F7, F8 y F9 hechas (2026-11-11;
-en F9 la energía de Pradamano espera las teselas LiDAR). Pendiente: F10
-(Creta), §14.** La revisión 5
+F3b, F4, F4b, F5 y F6 hechas (2026-11-10); F7, F8, F9 y F9b hechas
+(2026-11-11). La energía espera las teselas LiDAR: en F9 las de Pradamano,
+descargadas a mano de Eagle FVG; en F9b una cuenta del CDD de la DGT.
+Pendiente: F10 (Creta), §14.** La revisión 5
 cierra las preguntas 3 y 4 (§12) y añade F8–F10. El manual está en
 `docs/manual/`; F8 en su capítulo 11. F1 documentada en
 `docs/pv_losses.md`; F2 en `docs/parcel_pv.md` §5, `docs/rooftop_pv.md` §5 y
@@ -108,6 +109,28 @@ cierra las preguntas 3 y 4 (§12) y añade F8–F10. El manual está en
   energía +2–5 % frente a 0.80; el mejor escenario por VAN cambia en el 4.5 %
   de las parcelas. Con `performance_ratio=0.80`, tejados y parcelas idénticos
   a la versión anterior (test 6).
+
+**Desviaciones respecto al plan (F9b):**
+
+* **Fase nueva**, a raíz del descargador que aportó el usuario el
+  2026-11-11. Ahora Portugal tiene terreno; en F4b había quedado aplazado.
+* **El descargador no se copia.** dgtcd_downer es GPL-2.0 y greenshadow
+  EUPL-1.2, así que se ejecuta como programa aparte desde la copia del
+  usuario (`DGTCD_DOWNER`). La cuenta del CDD va en su entorno
+  (`DGT_CDD_USERNAME`, `DGT_CDD_PASSWORD`), nunca en la línea de órdenes.
+  No se ha consultado el catálogo del CDD por fuera del descargador.
+* **Teselas por cabecera.** Los LAZ se encuentran por la extensión de su
+  cabecera (`pt_data.laz_index`), no por su nombre, y deben cubrir el 98 %
+  del área y su margen.
+* **Área por freguesia** (CAOP 2025, servicio ArcGIS público de la DGT).
+  Avis tiene 606 km², quince veces Alpicat. El usuario eligió una freguesia
+  a 0.5 m: Alcórrego e Maranhão, 129 km², donde está la subestación de
+  Maranhão, la única con margen publicado.
+* **Sin tejados** en Portugal: no hay catastro de edificios ni detector
+  conectados. El caso UC-ALT-02 (cubiertas) queda pendiente.
+* **El reintento HTTP** de F9 pasa a `utils.http_get`. Lo usan el catastro
+  italiano, el GeoServer de FVG y la CAOP, que también responde 500 a veces.
+* **Pendiente:** cuenta del CDD para la descarga y la ejecución de energía.
 
 **Desviaciones respecto al plan (F9):**
 
@@ -1323,6 +1346,7 @@ Crear `tests/` con pytest (extra `dev` ya lo declara):
 | F7 | Manual con figuras en `docs/manual/` (§13), generado y comprobado por `helpers/build_manual.py` | `docs/manual/`, `docs/images/manual/`, `helpers/build_manual.py`, `docs/README.md` | `build_manual.py --check` pasa; una ficha por sistema del catálogo; ejemplos coinciden con Alpicat |
 | F8 | Precios: fijo configurable por defecto; precios horarios del día siguiente de ENTSO-E por zona de oferta (API con token o CSV exportado de la web); precio de captura por clase de orientación y escenario (`price_mode="capture"`) | nuevo `prices.py`, `site_factors.py`, `parcel_pv.py`, pipeline | Tests de lectura y captura; Alpicat sin cambios con precio fijo |
 | F9 | Friuli-Venezia Giulia: parcelas catastrales (WFS de la Agenzia delle Entrate), cultivo (EUCROPMAP + CTRN; la declaración no es abierta), LiDAR regional, red OSM + cabine primarie con indicadores de saturación (§14.1) | `pipelines/fvg.py`, `fvg_data.py`, `parcel_sources.py`, `grid_data.py`, `data/crop_mappings/` | Un municipio de FVG de punta a punta (Pradamano: parcelas y red; energía al llegar las teselas LiDAR) |
+| F9b | Alto Alentejo con LiDAR: área de la CAOP por freguesia o concelho, LiDAR de la DGT (CDD, descargador comunitario dgtcd_downer), parcelas IFAP y red E-REDES de F4b (§14.3) | `pipelines/portugal.py`, `pt_data.py` | Una freguesia de Avis de punta a punta |
 | F10 | Creta: líneas AT del socio + OSM, margen de conexión de HEDNO, capas de exclusión del socio, parcela y cultivo según lo que entregue HMU (§14.2) | `pipelines/crete.py`, `grid_data.py`, `rural_parcels.py` | Un municipio de Creta de punta a punta |
 
 En el pipeline (`pipelines/base.py`), las opciones nuevas entran por
@@ -1492,7 +1516,7 @@ Resueltas el 2026-11-11 (revisión 5):
 
 ---
 
-## 14. F9 y F10: Friuli-Venezia Giulia y Creta (revisión 5)
+## 14. F9, F9b y F10: Friuli-Venezia Giulia, Alto Alentejo y Creta (revisión 5)
 
 Material aportado el 2026-11-11, revisado antes de planificar. Las dos
 fases siguen el patrón de F4b: un pipeline de región sobre
@@ -1605,4 +1629,22 @@ permitido, o pedir la exportación. Así queda pendiente de autorización. El
 - red OSM + líneas AT del socio, y márgenes de HEDNO si se autorizan;
 - energía sobre el DEM;
 - el capítulo 13 del manual actualizado.
+
+### 14.3 F9b: Alto Alentejo con LiDAR
+
+El 2026-11-11 el usuario aportó el descargador comunitario del Centro de
+Dados de la DGT ([dgtcd_downer](https://github.com/qgispt/dgtcd_downer)).
+Con él, F4b gana el terreno que le faltaba.
+
+* **Área:** CAOP 2025, una freguesia o un concelho
+  (`Hosted/FreguesiaCAOP2025`, capa 7, en PT-TM06).
+* **LiDAR:** el levantamiento nacional de la DGT, en LAZ.
+  - El CDD exige cuenta y aún no tiene API pública. El descargador inicia
+    sesión, busca en su catálogo STAC y descarga por recuadro.
+  - Colecciones: `LAZ`, `MDS-50cm`, `MDT-50cm`, `MDS-2m`, `MDT-2m`.
+  - Se usa `LAZ`, para separar vegetación y edificios como en Cataluña.
+* **Parcelas y red:** las de F4b, sin cambios.
+* **Precios:** zona `PT`.
+* **Criterio de cierre:** una freguesia de Avis de punta a punta.
+  Pendiente de la cuenta del CDD.
 

@@ -70,6 +70,17 @@ detail.
   `site_loss_factors_{roofs,parcels}.csv`.
 
 ### Added
+- **Mainland Portugal with LiDAR** (plan F9b): `python -m greenshadow.pipelines
+  portugal Avis --freguesia "Alcórrego e Maranhão" ...` (`pipelines/portugal.py`,
+  `PortugalAreaPipeline`).
+  - **Area:** a freguesia or a concelho of CAOP 2025 (`pt_data.caop_area`).
+  - **Terrain:** DGT's national LiDAR. The tiles come from DGT's data
+    centre through the community downloader dgtcd_downer, run as a separate
+    program with the user's CDD account from the environment
+    (`pt_data.download_dgt_lidar`), and are found on disk by their headers
+    (`pt_data.laz_index`).
+  - **Parcels, grid and prices:** IFAP's fields, E-REDES and OSM, and
+    bidding zone `PT`.
 - **Friuli-Venezia Giulia** (plan F9): `python -m greenshadow.pipelines fvg
   Pradamano ...` (`pipelines/fvg.py`, `FVGMunicipalityPipeline`), from open
   regional and national services.

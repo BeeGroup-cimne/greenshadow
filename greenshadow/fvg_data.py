@@ -39,6 +39,11 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 
+try:
+    from .utils import http_get
+except ImportError:  # running from a checkout without the package installed
+    from greenshadow.utils import http_get
+
 FVG_WFS = "https://serviziogc.regione.fvg.it/geoserver/ows"
 FVG_CRS = "EPSG:6708"
 
@@ -57,30 +62,6 @@ LAYERS = {
 CTRN_ORCHARD_NAMES = {"FRUTTETO", "OLIVETO", "FRUTTETO/OLIVETO"}
 
 _PAGE = 5000
-
-
-def http_get(session, url, params, timeout, attempts=4, wait_s=10.0):
-    """
-    A GET that retries what the Italian services do now and then: time out,
-    drop the connection or the response half-way, answer 5xx.
-    """
-    import time
-
-    import requests
-
-    for attempt in range(attempts):
-        try:
-            response = session.get(url, params=params, timeout=timeout)
-            if response.status_code < 500:
-                response.raise_for_status()
-                return response
-            error = requests.HTTPError(f"{response.status_code} from {url}")
-        except (requests.Timeout, requests.ConnectionError,
-                requests.exceptions.ChunkedEncodingError) as exc:
-            error = exc
-        if attempt + 1 < attempts:
-            time.sleep(wait_s * (attempt + 1))
-    raise error
 
 
 def _bbox(area, buffer_m):

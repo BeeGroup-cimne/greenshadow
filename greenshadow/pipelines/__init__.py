@@ -9,6 +9,8 @@ where the area, the terrain, the parcels and the roofs come from.
 - ``CataloniaMunicipalityPipeline``: ICGC LiDAR, Spanish cadastre and SIGPAC.
 - ``FVGMunicipalityPipeline``: FVG's LiDAR, the Italian cadastre, the EU crop
   map and the regional layers (no roofs).
+- ``PortugalAreaPipeline``: DGT's LiDAR, IFAP's declared fields and E-REDES,
+  for a freguesia or concelho (no roofs).
 """
 
 from .base import (PipelineConfig, PipelineResult, RoofLidar, RoofPlanes,
@@ -16,6 +18,7 @@ from .base import (PipelineConfig, PipelineResult, RoofLidar, RoofPlanes,
 from .catalonia import (CataloniaConfig, CataloniaMunicipalityPipeline,
                         run_catalonia_municipalities)
 from .fvg import FVGConfig, FVGMunicipalityPipeline, run_fvg_municipalities
+from .portugal import PortugalAreaPipeline, PortugalConfig, run_portugal_areas
 
 __all__ = [
     "PipelineConfig",
@@ -31,4 +34,7 @@ __all__ = [
     "FVGConfig",
     "FVGMunicipalityPipeline",
     "run_fvg_municipalities",
+    "PortugalAreaPipeline",
+    "PortugalConfig",
+    "run_portugal_areas",
 ]

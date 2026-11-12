@@ -148,7 +148,7 @@ parcels of a municipality from four open sources. The FVG pipeline calls it
 - The crop is the declared one in Spain and Portugal. IFAP's crop code is the
   year's declaration, mapped through HCAT.
 - `irrigated` is unknown in the Portuguese and FVG data.
-- Parcel PV in Portugal waits for a terrain pipeline; the screening uses a nominal density instead of layouts and irradiation.
+- Parcel PV in Portugal needs the DGT LiDAR: the Portuguese pipeline (`python -m greenshadow.pipelines portugal`, [pipelines.md](pipelines.md) §5) lays out and values the IFAP fields of a freguesia once its LAZ are on disk. Without them, the screening above uses a nominal density instead of layouts and irradiation.
 - **In FVG the crop is a classification, not a declaration.**
   - It is from 2022, and its accuracy varies by crop.
   - Vineyards and orchards come from a survey 25 years old.

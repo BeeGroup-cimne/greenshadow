@@ -417,7 +417,7 @@ def italian_cadastral_parcels(area, *, area_crs="EPSG:6708", crs=None, cadastral
 
     import requests
 
-    from .fvg_data import http_get
+    from .utils import http_get
 
     crs = crs or area_crs
     if cache_path is not None and pathlib.Path(cache_path).exists():

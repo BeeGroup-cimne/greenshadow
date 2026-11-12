@@ -3,11 +3,12 @@
 
 import sys
 
-from . import catalonia, fvg
+from . import catalonia, fvg, portugal
 
 REGIONS = {
     "catalonia": catalonia.main,
     "fvg": fvg.main,
+    "portugal": portugal.main,
 }
 
 
