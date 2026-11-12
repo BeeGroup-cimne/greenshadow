@@ -181,10 +181,59 @@ Under `{wd}/{name}/`:
 | `grid/voronoi_cells.gpkg` | The medium-voltage substations' Voronoi cells, with their published room ([grid_connection.md](grid_connection.md)) |
 | `parcel_pv.gpkg` layers `connection_lines`, `connection_demand` | Each parcel's best to its connection point, independent and sequential; what the parcels ask of each node against what it publishes |
 | `site_loss_factors_roofs.csv`, `site_loss_factors_parcels.csv` | Loss factors per orientation class from the year's weather ([pv_losses.md](pv_losses.md)) |
+| `{name}.qgz`, `qgis/` | The QGIS project of the run, and what it reads that QGIS cannot open as it is (below) |
 
 `run()` returns a `PipelineResult` holding those paths and the frames
 (`parcels`, `crop_row_lines`, `roofs`, `canopy`, `roof_pv_summary`,
 `parcel_pv_scenarios`, `parcel_pv_best`, `parcel_pv_tables` ...).
+
+### The QGIS project
+
+Every run ends by writing `{wd}/{name}/{name}.qgz`
+([`qgis_project.py`](../greenshadow/qgis_project.py)): every layer the run
+left on disk, grouped and styled, with paths relative to the project so the
+folder can be moved. `PipelineConfig.qgis_project=False` skips it; for a run
+already on disk:
+
+```bash
+python -m greenshadow.qgis_project /mnt/data/greenshadow/Tybakio [more run folders]
+```
+
+| Group | Layers and their colouring |
+|---|---|
+| PV fields and agrivoltaics | Best system per parcel and the best that keeps 60 % of the crop (one colour per system: fields in blues, agrivoltaics in warm tones), NPV per hectare (greens, quantiles), the best layout's tables, the grid connections and the demand per node; every scenario's layout in a hidden subgroup |
+| Rooftop PV | The best layout's modules (POA irradiation, magma), every layout's in a subgroup; roof planes by orientation (the aspect colours, flat roofs grey), obstacles, usable area, planes to review |
+| Grid | Lines by voltage (HV red, MV orange, LV yellow, unknown dashed grey), substations by kind and named, the areas served by each node with their free MW, OSM's power features |
+| Parcels and crops | Crop group (olive, vineyard, cereal ... in fixed colours), excluded parcels hatched by reason, shares in Natura 2000 and flood zones; SIGPAC land use and declared crops; cadastre; CORINE in its official colours; the EU crop map; crop rows |
+| Regional layers | FVG's suitable areas, critical municipalities, PV plants, stable meadows, orchards and vineyards; PV projects in permitting; LiDAR tiles; Crete's partner layers, contours (index lines every 100 m, labelled), OSM boundaries and land use, clipped to the run |
+| Irradiation, Day | Global, direct and diffuse in kWh/m² (Wh/m² for a day), the POA bases in kWh/m²; the shades of a folder as one layer, a band per sun position, opening on the highest sun |
+| Terrain | DSM, DEM and their variants (elevation ramp with a multi-directional relief over it), LiDAR classes, slope (0-45°), aspect (eight sectors, flat grey), sky view factor |
+| Basemaps | Esri World Imagery, OpenStreetMap |
+
+It opens on the results over the satellite; the opaque rasters start
+hidden. Colour ramps stretch between the 2nd and 98th percentiles of the
+layer.
+
+Two halves, because PyQGIS lives in QGIS's own Python, not greenshadow's
+venv:
+- `qgis_project.py`, in the venv, finds the layers, their value ranges and
+  classes, and writes into `qgis/` what QGIS cannot read as it is:
+  - the parquet layers (GeoParquet; QGIS's GDAL may lack the driver), and
+    the partner's layers clipped to the run, into `qgis/layers.gpkg`;
+  - the `total` irradiation, in Wh per pixel, as VRTs per m²;
+  - each folder of hillshades as one VRT, a band per sun position.
+- `qgis_builder.py` builds the project from `qgis/manifest.json` under the
+  Python that imports `qgis.core` (`GREENSHADOW_QGIS_PYTHON`, else the
+  system's `python3`). Without one the run warns and goes on.
+
+Two QGIS quirks it avoids: a second copy of a GeoPackage layer with a
+subset filter makes the file's later layers fail to open, so filtered views
+(excluded parcels, shares) are layers of their own; and GDAL's `sum` pixel
+function does not carry NoData through, so the global irradiation sums in a
+VRT of its own whose NoData is twice the source's.
+
+A region adds its own layers by overriding `SolarPipeline.qgis_groups()`
+(Crete: `crete_qgis_groups`).
 
 ## 5. Adding a region
 

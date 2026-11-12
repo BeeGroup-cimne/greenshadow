@@ -199,6 +199,127 @@ class CreteAreaPipeline(SolarPipeline):
                                partner_lines=lines, capacity_csv=cfg.hedno_capacity_csv,
                                quality_areas=units)
 
+    # ------------------------------------------------------------- QGIS
+
+    def qgis_groups(self):
+        cfg = self.config
+        return crete_qgis_groups(self.out_dir, wd=cfg.wd, partner_zip=cfg.partner_zip,
+                                 contours_path=cfg.contours_path or None,
+                                 crete_data_dir=cfg.crete_data_dir, crs=f"EPSG:{cfg.epsg}")
+
+
+#: The partner's layers in the QGIS project: (key, title, style, params).
+PARTNER_QGIS_LAYERS = [
+    ("hv_lines", "Transmission lines (partner)", "fill", dict(colour="#c0392b", width=1.0)),
+    ("roads", "Roads (partner)", "fill", dict(colour="#495057", width=0.3)),
+    ("natura2000", "Natura 2000", "fill", dict(colour="#2d6a4f", alpha=70)),
+    ("protected_areas", "Protected areas", "fill",
+     dict(colour="#1b4332", alpha=110, fill_style="f_diagonal")),
+    ("designated_areas", "Designated areas", "fill",
+     dict(colour="#40916c", alpha=110, fill_style="b_diagonal")),
+    ("protected_area_zones", "Protected area zones", "outline", dict(colour="#1b4332")),
+    ("peripheral_zones", "Peripheral zones", "outline",
+     dict(colour="#52b788", line_style="dash")),
+    ("ecological_corridors", "Ecological corridors", "fill", dict(colour="#95d5b2", alpha=110)),
+    ("archaeological_sites", "Archaeological sites (excluded)", "fill",
+     dict(colour="#9c6644", alpha=200)),
+    ("monuments", "Monuments and historical sites", "fill",
+     dict(colour="#7f4f24", size=2.5, shape="star", alpha=200)),
+    ("flood_zones", "Flood zones", "fill", dict(colour="#4895ef", alpha=90)),
+    ("lakes", "Lakes (excluded)", "fill", dict(colour="#4361ee", alpha=200)),
+    ("rivers", "Rivers and streams", "fill", dict(colour="#4895ef", width=0.4)),
+    ("transitional_waters", "Transitional waters (excluded)", "fill",
+     dict(colour="#4cc9f0", alpha=180)),
+    ("coastal_waters", "Coastal waters", "fill", dict(colour="#90e0ef", alpha=80)),
+    ("bird_habitats", "Bird habitats", "fill",
+     dict(colour="#b5838d", alpha=80, fill_style="horizontal")),
+    ("critical_bird_habitats", "Critical bird habitats", "fill",
+     dict(colour="#6d597a", alpha=110, fill_style="cross")),
+    ("habitat_types", "Habitat types", "fill", dict(colour="#a3b18a", alpha=80)),
+    ("species_habitats", "Species habitats", "fill",
+     dict(colour="#588157", alpha=80, fill_style="vertical")),
+]
+
+
+def crete_qgis_groups(out_dir, *, wd, partner_zip=None, contours_path=None,
+                      crete_data_dir=None, crs="EPSG:2100", margin_m=1_000.0):
+    """
+    The Cretan layers of a run's QGIS project, clipped to its DEM (the area
+    and its margin): the partner's package, their contours, and OSM's
+    municipal boundaries and land use. ``qgis_project`` groups of frames.
+    """
+    import shapely
+
+    out_dir = os.fspath(out_dir)
+    partner_zip = partner_zip or os.path.join(os.fspath(wd), "crete_files")
+    crete_data_dir = crete_data_dir or os.path.join(os.fspath(wd), "crete_data")
+    if contours_path is None:
+        folder = partner_zip if os.path.isdir(partner_zip) else os.path.dirname(partner_zip)
+        candidate = os.path.join(folder, crete_data.CONTOURS_NAME)
+        contours_path = candidate if os.path.exists(candidate) else None
+    dem = os.path.join(out_dir, "dem.tif")
+    if os.path.exists(dem):
+        import rasterio
+        with rasterio.open(dem) as src:
+            clip = shapely.box(*src.bounds).buffer(margin_m)
+    else:
+        parcels = gpd.read_parquet(os.path.join(out_dir, "parcels", "crete_parcels.parquet"))
+        clip = shapely.box(*parcels.to_crs(crs).total_bounds).buffer(5_000.0)
+
+    def clipped(frame):
+        frame = frame.to_crs(crs)
+        return frame[frame.intersects(clip)].clip(clip)
+
+    partner = []
+    try:
+        crete_data.partner_zip(partner_zip)
+    except FileNotFoundError:
+        partner_zip = None
+    for key, title, style, params in PARTNER_QGIS_LAYERS if partner_zip else []:
+        try:
+            frame = clipped(crete_data.partner_layer(partner_zip, key, crs=crs))
+        except KeyError:
+            continue
+        if len(frame):
+            partner.append(dict(name=title, key=f"partner_{key}", frame=frame, style=style,
+                                params=params))
+    terrain = []
+    if contours_path and os.path.exists(contours_path):
+        from .dem_terrain import read_contours
+        contours = clipped(read_contours(contours_path, crs=crs))
+        terrain.append(dict(name="Contour lines (partner), every 20 m", key="contours",
+                            frame=contours, style="contours", params={}))
+    osm = []
+    boundaries = os.path.join(crete_data_dir, "crete_boundaries.parquet")
+    if os.path.exists(boundaries):
+        frame = gpd.read_parquet(boundaries)
+        frame = frame[frame.intersects(clip)]
+        for level, title, width in ((7, "Municipalities (OSM)", 0.8),
+                                    (8, "Municipal units (OSM)", 0.4)):
+            part = frame[frame["admin_level"] == level]
+            if len(part):
+                osm.append(dict(name=title, key=f"osm_admin_{level}", frame=part,
+                                style="outline", params=dict(colour="#343a40", width=width,
+                                                             label='coalesce("name_en", "name")')))
+    landuse = os.path.join(crete_data_dir, "crete_landuse.parquet")
+    if os.path.exists(landuse):
+        frame = clipped(gpd.read_parquet(landuse))
+        if len(frame):
+            osm.append(dict(name="Farmland, orchards, vineyards, greenhouses (OSM)",
+                            key="osm_landuse", frame=frame, style="categorized",
+                            params=dict(field="landuse", alpha=150, colours={
+                                "orchard": "#7a8b2e", "vineyard": "#8e3b8f",
+                                "farmland": "#e9c46a", "meadow": "#b7d77a",
+                                "greenhouse_horticulture": "#e0e1dd",
+                                "plant_nursery": "#52b788", "allotments": "#ef476f",
+                                "farmyard": "#c08552"})))
+    groups = []
+    for name, layers in (("Partner's GIS package (Crete)", partner),
+                         ("Partner's contour lines", terrain), ("OSM (Crete)", osm)):
+        if layers:
+            groups.append(dict(name=name, layers=layers))
+    return groups
+
 
 def run_crete_areas(
     places: Union[Sequence[str], str],

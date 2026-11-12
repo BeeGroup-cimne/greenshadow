@@ -194,6 +194,9 @@ class PipelineConfig:
     # this.
     recalculate_solar_exposure: bool = False
     cleanup_xml: bool = True
+    # A QGIS project of the run, {out_dir}/{name}.qgz (greenshadow.qgis_project);
+    # skipped with a warning when no Python with PyQGIS is found.
+    qgis_project: bool = True
 
     def __post_init__(self):
         if self.year is None and not self.days:
@@ -343,6 +346,14 @@ class SolarPipeline:
     def load_parcels(self, aoi):
         """Parcels for PV fields and agrivoltaics, or None."""
         return None
+
+    def qgis_groups(self):
+        """
+        Layer groups of the region for the QGIS project, beyond the run's own
+        files (``qgis_project.project_manifest``): ``[{"name", "layers"}]``,
+        each layer a ``qgis_project._vector`` spec or one with a ``frame``.
+        """
+        return []
 
     def detect_roofs(self, aoi, terrain: TerrainModels) -> Optional[RoofPlanes]:
         """Roof facets for rooftop PV, or None."""
@@ -503,10 +514,26 @@ class SolarPipeline:
             if cfg.cleanup_xml:
                 self._cleanup()
 
+            if cfg.qgis_project:
+                with section_context("QGIS project", level=2):
+                    self._qgis_project()
+
             success(f"Completed processing for {self.name}!")
         return result
 
     # ------------------------------------------------------------------ stages
+
+    def _qgis_project(self):
+        """``{out_dir}/{name}.qgz``; a failure never stops the run."""
+        from ..qgis_project import write_qgis_project
+
+        epsg = getattr(self.config, "epsg", None)
+        try:
+            write_qgis_project(self.out_dir, name=self.name,
+                               crs=f"EPSG:{epsg}" if epsg else None,
+                               extra_groups=self.qgis_groups())
+        except Exception as exc:
+            warning(f"No QGIS project: {exc}")
 
     def _grid(self, aoi):
         """The region's grid data, written under ``grid/``; None when it fails."""

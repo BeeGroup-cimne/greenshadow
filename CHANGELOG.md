@@ -75,6 +75,14 @@ detail.
   `site_loss_factors_{roofs,parcels}.csv`.
 
 ### Added
+- **A QGIS project per run**, `{wd}/{name}/{name}.qgz`, with every layer the
+  run left on disk, grouped and styled: PV results by system and NPV,
+  rooftop modules and roof planes, the grid by voltage, crops, regional and
+  partner layers, irradiation in kWh/m², shades as one multi-band layer per
+  folder, terrain with relief, slope, aspect and LiDAR classes
+  (`qgis_project.py`, built under QGIS's Python by `qgis_builder.py`;
+  `PipelineConfig.qgis_project`; `python -m greenshadow.qgis_project <run>`
+  for runs on disk). [pipelines.md](docs/pipelines.md) §4.
 - **Crete, without LiDAR** (plan F10): `python -m greenshadow.pipelines crete
   Tybakio ...` (`pipelines/crete.py`, `CreteAreaPipeline`).
   - **Area:** the municipalities and municipal units of OSM, in Greek or

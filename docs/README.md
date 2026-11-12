@@ -65,7 +65,7 @@ box above is also a public function that can be called on its own.
 
 | Document | Computation | Module |
 |---|---|---|
-| [pipelines.md](pipelines.md) | The chain in one call; adding a region | `greenshadow/pipelines/` |
+| [pipelines.md](pipelines.md) | The chain in one call; its outputs and the styled QGIS project of each run; adding a region | `greenshadow/pipelines/`, `qgis_project` |
 | [example_run_alpicat.md](example_run_alpicat.md) | A full run on one municipality: execution time of each stage, outputs, disk use | `greenshadow/pipelines/` |
 | [data_sources.md](data_sources.md) | ICGC LiDAR and orthophoto, cadastre, SIGPAC, protected areas, ERA5, satellite | `lidar`, `orthophoto`, `rural_parcels`, `weather`, `satellite` |
 | [digital_models.md](digital_models.md) | DSM / DEM from LiDAR: classification correction, cranes, gap filling, smoothing, tiling | `dsm_dem_estimation` |
