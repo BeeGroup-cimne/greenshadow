@@ -8,6 +8,18 @@ detail.
 ## Unreleased
 
 ### Fixed
+- **Crop rows outside Spain.** `detect_crop_rows` asked for SIGPAC's
+  `uso_sigpac` and stopped the FVG pipeline after its terrain. Parcels of
+  the common schema now go through `agricultural_parcels`, keep their
+  `parcel_id`, and their woody `crop_group` takes a spacing band
+  (`CROP_GROUP_SPACING_PRIORS`: SIGPAC's, but vineyards up to 4.5 m, since
+  Pradamano's are planted 4.0 m apart).
+- **FVG vineyards had no canopy.** The FVG survey leaves low vegetation as
+  class 1, which the LiDAR builder drops from every model, so Pradamano's
+  vines were in no surface and crop rows found 1 planted parcel of 1,560.
+  FVG now reads class 1 as low vegetation
+  (`build_digital_model_from_lidar_tiled(class_remap=)`,
+  `lidar_terrain.UNCLASSIFIED_AS_LOW_VEGETATION`).
 - The FVG and Portuguese pipelines took Madrid's time zone; they now take
   `Europe/Rome` and `Europe/Lisbon` (`tz_local`). Annual sums barely move;
   the days of a daily analysis start at local midnight.

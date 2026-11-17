@@ -8,7 +8,8 @@ A municipality of Friuli-Venezia Giulia, end to end: phase F9 of
 * Area: the municipal boundary of the regional WFS (``fvg_data``).
 * Terrain: the regional LiDAR survey of 2017-2020 (IRDAT dataset 11647,
   16 points/m², RDN2008 / UTM 33N, EPSG:6708), built like the Catalan one
-  (``lidar_terrain``). The LAZ tiles missing from ``laz_dir`` are
+  (``lidar_terrain``), its unclassified points read as low vegetation
+  (the vines are class 1). The LAZ tiles missing from ``laz_dir`` are
   downloaded from IRDAT's share on the region's Nextcloud
   (``fvg_data.download_fvg_laz``; its token and password in
   ``FVG_LAS_SHARE`` and ``FVG_LAS_PASSWORD``), orthometric heights. A run
@@ -45,8 +46,8 @@ from ..logging_utils import info, section_context, success
 from ..parcel_pv import Economics
 from ..parcel_sources import FVGAdapter
 from .base import PipelineConfig, PipelineResult, SolarPipeline, TerrainModels, run_pipelines
-from .lidar_terrain import (BUILDING_CLASSES, build_lidar_terrain, lidar_terrain_models,
-                            missing_terrain)
+from .lidar_terrain import (BUILDING_CLASSES, UNCLASSIFIED_AS_LOW_VEGETATION,
+                            build_lidar_terrain, lidar_terrain_models, missing_terrain)
 
 EAGLE_FVG = "https://eaglefvg.regione.fvg.it/eagle/main.aspx?configuration=guest"
 
@@ -161,9 +162,14 @@ class FVGMunicipalityPipeline(SolarPipeline):
             return t
         with section_context("Finding the FVG LiDAR tiles", level=2):
             laz_paths = self._laz_paths()
+        # The survey leaves its low vegetation unclassified: over Pradamano's
+        # vineyards (rows 1.5 m tall) 70-77 % of the points are class 1, which
+        # the builder drops, so the vines were in no model and the vineyards
+        # had no canopy.
         return build_lidar_terrain(t, laz_paths, aoi, resolution=cfg.resolution,
                                    epsg=cfg.epsg, aoi_buffer_m=cfg.aoi_buffer_m,
-                                   rebuild=rebuild, building_classes=BUILDING_CLASSES)
+                                   rebuild=rebuild, building_classes=BUILDING_CLASSES,
+                                   class_remap=UNCLASSIFIED_AS_LOW_VEGETATION)
 
     def acquisition_date(self, aoi) -> Optional[dt.date]:
         return fvg_data.fvg_acquisition_date(self.lidar_tiles())

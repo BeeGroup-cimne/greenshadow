@@ -174,6 +174,21 @@ _HEDGE_ALONG_RATIO = 0.4
 
 WOODY_USES = tuple(SIGPAC_SPACING_PRIORS)
 
+#: The spacing band of each woody ``crop_group`` of the common parcel schema
+#: (``parcel_sources``), outside Spain: SIGPAC's, but vineyards up to 4.5 m.
+#: Pradamano's (FVG) are planted 4.0 m apart, which SIGPAC's 3.5 m refuses;
+#: a wider top admits no harmonic, those fall at half the spacing and less.
+CROP_GROUP_SPACING_PRIORS = {
+    "vineyard": (1.8, 4.5),
+    "olive": SIGPAC_SPACING_PRIORS["OV"],
+    "stone_fruit": SIGPAC_SPACING_PRIORS["FY"],
+    "apple_pear": SIGPAC_SPACING_PRIORS["FY"],
+    "almond": SIGPAC_SPACING_PRIORS["FS"],
+}
+
+#: Every spacing band, by SIGPAC use or crop group (their keys never clash).
+SPACING_PRIORS = {**SIGPAC_SPACING_PRIORS, **CROP_GROUP_SPACING_PRIORS}
+
 
 # ============================================================
 # RASTER SAMPLING
@@ -2161,7 +2176,7 @@ def _analyse_parcel(
     # found on scrub would be a property of the scatter, not of a plantation,
     # and the parcel still carries its ``working_axis_deg``, which is what a
     # planner needs on those.
-    if config["woody_only"] and uso_sigpac not in SIGPAC_SPACING_PRIORS:
+    if config["woody_only"] and uso_sigpac not in SPACING_PRIORS:
         height = attributes["canopy_height_p50_m"]
         planted = (
             attributes["canopy_cover_frac"] >= config["woody_min_cover_frac"]
@@ -2182,8 +2197,8 @@ def _analyse_parcel(
     spacing_range = config["row_spacing_range_m"]
     hedge_range = None
 
-    if config["use_sigpac_prior"] and uso_sigpac in SIGPAC_SPACING_PRIORS:
-        prior = SIGPAC_SPACING_PRIORS[uso_sigpac]
+    if config["use_sigpac_prior"] and uso_sigpac in SPACING_PRIORS:
+        prior = SPACING_PRIORS[uso_sigpac]
         if prior[0] > HEDGEROW_MIN_SPACING_M:
             hedge_range = (
                 max(spacing_range[0], HEDGEROW_MIN_SPACING_M),
@@ -2607,7 +2622,10 @@ def detect_crop_rows(
         and carrying **that block's** azimuth, spacing and width rather than
         the parcel's summary of them. ``parcels_gdf`` holds every **agricultural**
         input parcel - a FEGA agricultural ``uso_sigpac``, see
-        ``filter_agricultural_parcels`` - including the ones with no rows,
+        ``filter_agricultural_parcels``, or outside Spain ``is_agricultural``
+        and not ``pv_excluded`` (``parcel_sources.agricultural_parcels``),
+        their woody ``crop_group`` swept with its band in
+        ``CROP_GROUP_SPACING_PRIORS`` - including the ones with no rows,
         carrying the classification, the confidence and the eligibility flags.
         Roads, buildings, water, forest, scrubland, urban zones and the rest
         of the non-agricultural uses are dropped before anything is read;
@@ -2644,11 +2662,26 @@ def detect_crop_rows(
     # Only farmland is a candidate. A road, a river or a building has no crop
     # rows to find and no business carrying agrivoltaics, and leaving them in
     # would only put them in front of every planner downstream.
-    parcels = filter_agricultural_parcels(parcels).copy()
-
-    if parcel_id_column is None:
-        parcels["parcel_id"] = sigpac_parcel_id(parcels)
-        parcel_id_column = "parcel_id"
+    if "uso_sigpac" in parcels.columns:
+        parcels = filter_agricultural_parcels(parcels).copy()
+        uses = parcels["uso_sigpac"]
+        if parcel_id_column is None:
+            parcels["parcel_id"] = sigpac_parcel_id(parcels)
+            parcel_id_column = "parcel_id"
+    else:
+        # The common parcel schema of the other regions: ``is_agricultural``
+        # and ``pv_excluded`` say what is farmland, ``crop_group`` which
+        # spacing band a woody crop is swept with, and every parcel already
+        # has its ``parcel_id``.
+        try:
+            from .parcel_sources import agricultural_parcels
+        except ImportError:
+            from greenshadow.parcel_sources import agricultural_parcels
+        parcels = agricultural_parcels(parcels).copy()
+        crops = (parcels["crop_group"] if "crop_group" in parcels.columns
+                 else pd.Series(None, index=parcels.index, dtype=object))
+        uses = crops.where(crops.isin(list(CROP_GROUP_SPACING_PRIORS)))
+        parcel_id_column = parcel_id_column or "parcel_id"
 
     config = {
         "min_canopy_height_m": min_canopy_height_m,
@@ -2698,10 +2731,10 @@ def detect_crop_rows(
                         unit="parcel")
 
     try:
-        for _, parcel in iterator:
+        for (_, parcel), uso in zip(iterator, uses.to_numpy()):
 
             geometry = parcel.geometry
-            uso = parcel.get("uso_sigpac")
+            uso = None if pd.isna(uso) else uso
 
             record = {
                 parcel_id_column: parcel[parcel_id_column],

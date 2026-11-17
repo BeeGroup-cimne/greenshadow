@@ -170,7 +170,12 @@ seams.
 * `reclassify_unclassified_points` reassigns class-1 returns to building,
   vegetation or ground from their height above ground and planarity, when
   more than `unclassified_global_fraction_threshold` of a tile is
-  unclassified.
+  unclassified. Whatever stays class 1 is then dropped from every model
+  (`drop_unclassified_after_reclassify`, on by default).
+* `build_digital_model_from_lidar_tiled(class_remap={from: to})` relabels
+  classes as the points are read, before any class rule. The FVG survey
+  leaves its low vegetation, vines included, as class 1, so its pipeline
+  reads class 1 as 3 (`lidar_terrain.UNCLASSIFIED_AS_LOW_VEGETATION`).
 
 ## 9. Limitations
 

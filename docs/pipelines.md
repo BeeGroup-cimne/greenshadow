@@ -248,6 +248,11 @@ The pieces:
 - **Area:** the municipal boundary, by name or ISTAT code.
 - **Terrain:** built with `build_lidar_terrain`, like Catalonia's, from the
   regional LiDAR of 2017–2020: IRDAT dataset 11647, 16 points/m², EPSG:6708.
+  The survey leaves low vegetation unclassified: over Pradamano's vineyards
+  70-77 % of the points are class 1, which the builder drops, so the vines
+  were in no model. FVG reads class 1 as low vegetation (class 3). The DEM
+  from the ground points matches IRDAT's own 0.5 m DTM to a median of
+  0.00 m (5th-95th percentiles ±0.15 m) on the tile checked.
 - **Parcels:** `parcel_sources.FVGAdapter` ([parcel_sources.md](parcel_sources.md) §5).
 - **Grid:** `grid_data.load_fvg_grid` ([grid_data.md](grid_data.md) §4c).
 - **Prices:** bidding zone `IT_NORD`.

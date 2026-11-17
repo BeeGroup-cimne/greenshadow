@@ -20,6 +20,13 @@ from .base import TerrainModels
 #: Building classes: ASPRS 6, bridge decks 17 and the ICGC's 77.
 BUILDING_CLASSES = (6, 17, 77)
 
+#: For surveys that leave low vegetation unclassified: class 1 read as low
+#: vegetation (3). The builder drops class-1 points from every model
+#: (``drop_unclassified_after_reclassify``), so such vegetation would be in
+#: none; as class 3 it is in the DSM, out of the DSM without vegetation, and
+#: canopy. The ICGC classifies its vegetation, and needs none of this.
+UNCLASSIFIED_AS_LOW_VEGETATION = {1: 3}
+
 
 def lidar_terrain_models(path) -> TerrainModels:
     """The rasters of the stage, at ``path(name)``."""
@@ -46,13 +53,16 @@ def missing_terrain(t: TerrainModels):
 
 
 def build_lidar_terrain(t: TerrainModels, laz_paths, aoi, *, resolution, epsg, aoi_buffer_m,
-                        rebuild=False, buildings=None, building_classes=BUILDING_CLASSES):
+                        rebuild=False, buildings=None, building_classes=BUILDING_CLASSES,
+                        class_remap=None):
     """
     Build the DSM, the DSM without vegetation and the DEM of ``t`` from
     ``laz_paths`` (in EPSG ``epsg``) over ``aoi`` (EPSG:4326) and
     ``aoi_buffer_m`` around it, reusing any already on disk unless
     ``rebuild``. ``buildings`` (footprints, with a geometry) correct the
-    LiDAR's building class where given.
+    LiDAR's building class where given. ``class_remap`` ({from: to})
+    relabels the survey's classes as they are read, e.g.
+    ``UNCLASSIFIED_AS_LOW_VEGETATION``.
     """
     common = dict(
         laz_paths=laz_paths,
@@ -69,6 +79,7 @@ def build_lidar_terrain(t: TerrainModels, laz_paths, aoi, *, resolution, epsg, a
         classification_correction_building_buffer_m=1,
         smooth_window_size=11,
         smooth_iterations=1,
+        class_remap=class_remap,
     )
     # Construction cranes: the jib returns sit tens of metres above the
     # roofs and win the "max" aggregation, leaving a streak that casts a

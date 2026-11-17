@@ -3,7 +3,7 @@
 **Estado:** revisión 5 (2026-11-11). **F0, F1, F2 y F3a hechas (2026-11-09);
 F3b, F4, F4b, F5 y F6 hechas (2026-11-10); F7, F8, F9 y F9b hechas
 (2026-11-11); F10 hecha (2026-11-12).** Las teselas LiDAR de F9 se descargan
-desde 2026-11-17 de la nube de IRDAT; la energía de F9b espera una cuenta
+desde 2026-11-17 de la nube de IRDAT y Pradamano corre de punta a punta; la energía de F9b espera una cuenta
 del CDD de la DGT. La revisión 5
 cierra las preguntas 3 y 4 (§12) y añade F8–F10. El manual está en
 `docs/manual/`; F8 en su capítulo 11. F1 documentada en
@@ -253,6 +253,14 @@ cierra las preguntas 3 y 4 (§12) y añade F8–F10. El manual está en
   - El DTM oficial no se usa (el DEM sale de los puntos de suelo, como en
     Cataluña); `fvg_dtm_tiles` y `download_fvg_dtm` lo descargan.
   - Pradamano necesita 160 teselas, voladas el 2020-06-23.
+  - El vuelo deja la vegetación baja sin clasificar: sobre las viñas de
+    Pradamano el 70-77 % de los puntos son clase 1, que el constructor
+    descarta. FVG la lee como clase 3 (`UNCLASSIFIED_AS_LOW_VEGETATION`);
+    las filas pasan de 1 a 66 parcelas plantadas.
+  - Las viñas de FVG van a 2,5-4 m: la banda de SIGPAC (VI, hasta 3,5 m)
+    las rechazaba. Fuera de España cada `crop_group` leñoso tiene su banda
+    (`CROP_GROUP_SPACING_PRIORS`, viña 1,8-4,5 m).
+  - Muchas viñas del CTRN (1997-2003) ya son tierra arable en 2020.
 * **El terreno LiDAR del pipeline catalán pasa a `pipelines/lidar_terrain.py`**
   y lo usan las dos regiones, sin cambios.
 * **Sin tejados en FVG:** no hay catastro de edificios ni detector

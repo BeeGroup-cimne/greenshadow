@@ -74,6 +74,20 @@ _TILE_WORKER_RAM_GB = 3.5
 # parent has hangs for good.
 _LAZ_BACKEND = None
 
+# Classes relabelled as the LAZ points are read, {from: to}, for surveys that
+# file under one class what the models expect under another (FVG leaves its
+# low vegetation, vines included, unclassified). Set for the duration of a
+# `build_digital_model_from_lidar_tiled` call and handed to its workers.
+_CLASS_REMAP = None
+
+
+def _class_lut(remap):
+    """A 256-entry lookup table applying ``remap`` ({from: to}) to uint8 classes."""
+    lut = np.arange(256, dtype=np.uint8)
+    for source, target in (remap or {}).items():
+        lut[int(source)] = int(target)
+    return lut
+
 def _hybrid_dsm_fill(arr, nodata, building_mask):
 
     filled = arr.copy()
@@ -779,6 +793,8 @@ def _read_lidar_points(path, crop=None):
         X, Y, Z = las.X, las.Y, las.Z
         (sx, sy, sz), (ox, oy, oz) = las.header.scales, las.header.offsets
         c = np.asarray(las.classification, dtype=np.uint8)
+        if _CLASS_REMAP:
+            c = _class_lut(_CLASS_REMAP)[c]
         if crop is not None:
             # Crop on the raw integers (bounds rounded outwards; the exact
             # test follows), so only the kept points are scaled.
@@ -4756,10 +4772,11 @@ def _write_halo_strip(task):
     return path, strip_path
 
 
-def _tile_worker_init(numba_threads):
-    """Pool initializer: see `_LAZ_BACKEND`; share the cores between workers."""
-    global _LAZ_BACKEND
+def _tile_worker_init(numba_threads, class_remap=None):
+    """Pool initializer: see `_LAZ_BACKEND` and `_CLASS_REMAP`; share the cores."""
+    global _LAZ_BACKEND, _CLASS_REMAP
     _LAZ_BACKEND = laspy.LazBackend.Lazrs
+    _CLASS_REMAP = class_remap
     set_num_threads(max(1, min(numba_threads, get_num_threads())))
 
 
@@ -4949,6 +4966,7 @@ def build_digital_model_from_lidar_tiled(
         n_workers=None,
         tmp_dir=None,
         keep_tile_files=False,
+        class_remap=None,
 ):
     """
     Tiled wrapper around build_digital_model_from_lidar_pure.
@@ -4964,6 +4982,8 @@ def build_digital_model_from_lidar_tiled(
         None = as many as free memory allows (at most half the cores)
       - tmp_dir: where per-tile intermediates live (auto if None)
       - keep_tile_files: keep per-tile rasters after merging
+      - class_remap: {from: to} classes relabelled as the points are read,
+        before ``classification`` and every class rule sees them
     """
     # ------------------------------------------------------------
     # Silence numpy divide/invalid warnings emitted inside the
@@ -5180,7 +5200,7 @@ def build_digital_model_from_lidar_tiled(
             max_workers=n_workers,
             mp_context=mp.get_context("fork"),
             initializer=_tile_worker_init,
-            initargs=(max(1, cpus // n_workers),),
+            initargs=(max(1, cpus // n_workers), class_remap),
         )
 
     def _map(func, tasks, desc):
@@ -5267,6 +5287,8 @@ def build_digital_model_from_lidar_tiled(
             import shutil
             shutil.rmtree(res["tile_dir"], ignore_errors=True)
 
+    global _CLASS_REMAP
+    previous_remap, _CLASS_REMAP = _CLASS_REMAP, class_remap
     try:
         # A failed strip leaves its tiles reading the LAZ file itself.
         for _, res in _map(_write_halo_strip, strip_tasks, "Halo strips"):
@@ -5277,6 +5299,7 @@ def build_digital_model_from_lidar_tiled(
             _write_result(res)
             gc.collect()
     finally:
+        _CLASS_REMAP = previous_remap
         if pool is not None:
             pool.shutdown(cancel_futures=True)
         import shutil

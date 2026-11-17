@@ -23,6 +23,13 @@ full; this document summarises it.
 
 Only agricultural SIGPAC uses are kept (`filter_agricultural_parcels`):
 roads, buildings, water, forest and urban zones never reach the output.
+Outside Spain the parcels carry the common schema of `parcel_sources`
+instead: `is_agricultural` and not `pv_excluded` say what is farmland
+(`agricultural_parcels`), `parcel_id` is kept as it comes, and a woody
+`crop_group` is swept with its band in `CROP_GROUP_SPACING_PRIORS`: SIGPAC's
+(olive as OV, stone fruit and apple/pear as FY, almond as FS), but vineyards
+1.8-4.5 m instead of 3.5 m at most. Pradamano's (FVG) are planted 4.0 m
+apart.
 Each parcel gets a `row_pattern`:
 
 | `row_pattern` | Meaning | Alpicat (2,077 agricultural parcels) |
