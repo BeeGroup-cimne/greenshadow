@@ -2,8 +2,8 @@
 
 **Estado:** revisión 5 (2026-11-11). **F0, F1, F2 y F3a hechas (2026-11-09);
 F3b, F4, F4b, F5 y F6 hechas (2026-11-10); F7, F8, F9 y F9b hechas
-(2026-11-11); F10 hecha (2026-11-12).** La energía de F9 espera las teselas
-LiDAR de Pradamano, descargadas a mano de Eagle FVG; la de F9b una cuenta
+(2026-11-11); F10 hecha (2026-11-12).** Las teselas LiDAR de F9 se descargan
+desde 2026-11-17 de la nube de IRDAT; la energía de F9b espera una cuenta
 del CDD de la DGT. La revisión 5
 cierra las preguntas 3 y 4 (§12) y añade F8–F10. El manual está en
 `docs/manual/`; F8 en su capítulo 11. F1 documentada en
@@ -237,11 +237,21 @@ cierra las preguntas 3 y 4 (§12) y añade F8–F10. El manual está en
 * **Barra de MT supuesta a 20 kV** en las cabine primarie que OSM etiqueta
   solo con 132 kV (`osm_grid_layers(assume_mv_kv=)`, solo para FVG). Sin
   ella, una planta de MT no encontraba punto de conexión.
-* **LiDAR a mano.** Las teselas LAZ no tienen URL abierta: se descargan de
-  Eagle FVG.
-  - El pipeline lee el índice de teselas (`GRIGLIEGEO:QU_LAS_LIDAR_FVG`).
-  - Escribe las que faltan en `lidar_tiles_missing.csv` y se para en el
-    terreno, después de parcelas y red.
+* **LiDAR desde la nube de IRDAT** (2026-11-17; antes, a mano desde Eagle
+  FVG). IRDAT respondió con dos enlaces compartidos con contraseña en
+  `irdatcloud.regione.fvg.it` (toda la región salvo la provincia de
+  Trieste): los LAZ (`Ort_{código}.laz`, alturas ortométricas) y el DTM de
+  0,5 m (`Ort_DTM_{código}.asc`).
+  - El pipeline lee el índice de teselas (`GRIGLIEGEO:QU_LAS_LIDAR_FVG`) y
+    descarga por WebDAV las que faltan (`fvg_data.download_fvg_laz`). Pide
+    cada fichero por nombre: el listado WebDAV se corta hacia las 12.000 de
+    38.000 teselas.
+  - Tokens y contraseñas en `FVG_LAS_SHARE`/`FVG_LAS_PASSWORD` y
+    `FVG_DTM_SHARE`/`FVG_DTM_PASSWORD`, nunca en el repositorio.
+  - Lo que siga faltando va a `lidar_tiles_missing.csv` y el pipeline se para
+    en el terreno, después de parcelas y red.
+  - El DTM oficial no se usa (el DEM sale de los puntos de suelo, como en
+    Cataluña); `fvg_dtm_tiles` y `download_fvg_dtm` lo descargan.
   - Pradamano necesita 160 teselas, voladas el 2020-06-23.
 * **El terreno LiDAR del pipeline catalán pasa a `pipelines/lidar_terrain.py`**
   y lo usan las dos regiones, sin cambios.
@@ -1619,8 +1629,9 @@ un `GridDataAdapter`.
 - "Clouds relief points LIDAR RAFVG 2017-2020": LAZ, 16 puntos/m² por debajo
   de 1000 m (10 por encima), precisión 15 cm.
 - CRS RDN2008 / UTM 33N (EPSG:6708), alturas elipsoidales y ortométricas.
-- Se descarga por teselas desde Eagle FVG. Hay que averiguar si hay índice
-  de teselas y URL directa.
+- Se descarga por teselas de la nube de IRDAT (enlaces enviados por IRDAT
+  el 2026-11-17); índice de teselas en `GRIGLIEGEO:QU_LAS_LIDAR_FVG` y
+  `GRIGLIEGEO:QU_DTM_LIDAR_FVG`.
 - Con él, el pipeline de FVG hace DSM, DEM, tejados y filas como el catalán:
   `build_digital_model_from_lidar_tiled` ya lee LAZ.
 - Sin él, queda la vía DEM (Copernicus), ya prevista en `pipelines/base.py`.

@@ -12,8 +12,11 @@ whose WFS serves GeoJSON in RDN2008 / UTM 33N (EPSG:6708):
 * ``fvg_municipality``: the municipal boundary (``UNITA_AMM:COMUNI_FVG_2020``);
 * ``fvg_lidar_tiles``: the tiles of the 2017-2020 LiDAR survey
   (``GRIGLIEGEO:QU_LAS_LIDAR_FVG``, IRDAT dataset 11647) and their flight
-  date. The LAZ files themselves are downloaded from Eagle FVG, by hand;
-  ``local_laz_paths`` finds them on disk and lists those still missing;
+  date. ``local_laz_paths`` finds the LAZ files on disk and lists those
+  still missing; ``download_fvg_laz`` fetches those from the region's
+  Nextcloud (``irdat_download``);
+* ``fvg_dtm_tiles``: the tiles of the survey's 0.5 m DTM
+  (``GRIGLIEGEO:QU_DTM_LIDAR_FVG``), fetched by ``download_fvg_dtm``;
 * ``fvg_protected_meadows``: the natural permanent meadows of regional law
   9/2005 (``SITI_PROT:PRATISTABILI``), which may not be ploughed or built on;
 * ``fvg_permanent_crops``: vineyards and orchards of the regional technical
@@ -28,12 +31,21 @@ whose WFS serves GeoJSON in RDN2008 / UTM 33N (EPSG:6708):
 
 Each layer is cached under ``cache_dir`` as a GeoParquet named after the
 layer and the bounding box or filter asked for.
+
+The LAZ tiles and the DTM are shared by IRDAT on request, on the region's
+Nextcloud (``irdatcloud.regione.fvg.it``, all of FVG but the province of
+Trieste), as two password-protected public shares read over WebDAV. Their
+tokens and passwords are not public: they are read from the environment
+(``SHARE_VARIABLES``).
 """
 
 import hashlib
 import os
 import pathlib
+import threading
+import time
 import warnings
+from concurrent.futures import ThreadPoolExecutor
 
 import geopandas as gpd
 import numpy as np
@@ -50,6 +62,7 @@ FVG_CRS = "EPSG:6708"
 LAYERS = {
     "municipalities": "UNITA_AMM:COMUNI_FVG_2020",
     "lidar_tiles": "GRIGLIEGEO:QU_LAS_LIDAR_FVG",
+    "dtm_tiles": "GRIGLIEGEO:QU_DTM_LIDAR_FVG",
     "protected_meadows": "SITI_PROT:PRATISTABILI",
     "vineyards": "USO_SUOLO:VIGNETI_CTRN_ED1",
     "orchards": "USO_SUOLO:FRUTTETI_CTRN_ED1",
@@ -62,6 +75,15 @@ LAYERS = {
 CTRN_ORCHARD_NAMES = {"FRUTTETO", "OLIVETO", "FRUTTETO/OLIVETO"}
 
 _PAGE = 5000
+
+IRDAT_CLOUD = "https://irdatcloud.regione.fvg.it/public.php/webdav/"
+
+#: The environment variables holding each share's token (the last part of
+#: its link, ``.../index.php/s/{token}``) and password.
+SHARE_VARIABLES = {
+    "las": ("FVG_LAS_SHARE", "FVG_LAS_PASSWORD"),
+    "dtm": ("FVG_DTM_SHARE", "FVG_DTM_PASSWORD"),
+}
 
 
 def _bbox(area, buffer_m):
@@ -175,8 +197,8 @@ def local_laz_paths(tiles, laz_dir, *, missing_path=None):
     """
     ``(paths, missing)``: the LAZ/LAS files under ``laz_dir`` whose name
     contains one of ``tiles``' codes, and the codes not found. With
-    ``missing_path`` the missing ones are written there as CSV - the list to
-    download from Eagle FVG ("Rilievo LIDAR RAFVG 2017-2020").
+    ``missing_path`` the missing ones are written there as CSV
+    (``download_fvg_laz`` fetches them).
     """
     codes = list(tiles["tile"])
     found = {}
@@ -196,6 +218,107 @@ def local_laz_paths(tiles, laz_dir, *, missing_path=None):
                       "centre_y": frame.geometry.centroid.y.round(1)}).to_csv(
             missing_path, index=False)
     return [found[code] for code in codes if code in found], missing
+
+
+def fvg_dtm_tiles(area, *, buffer_m=0.0, cache_dir=None):
+    """
+    The 0.5 m DTM tiles over ``area`` and ``buffer_m`` around it: ``tile``
+    (the file's code, e.g. ``03103301``; 900 x 840 m each) and its
+    footprint, in EPSG:6708.
+    """
+    frame = fvg_layer("dtm_tiles", area=area, buffer_m=buffer_m, cache_dir=cache_dir)
+    if frame.empty:
+        return _empty(("tile",))
+    frame = frame[frame.intersects(_union(area, buffer_m))]
+    return gpd.GeoDataFrame({"tile": frame["CODICE_DTM"].astype(str).to_numpy()},
+                            geometry=frame.geometry.to_numpy(), crs=FVG_CRS)
+
+
+def share_credentials(share):
+    """``(token, password)`` of an IRDAT share (``"las"``/``"dtm"``), or None if unset."""
+    token, password = (os.environ.get(v) for v in SHARE_VARIABLES[share])
+    return (token, password) if token and password else None
+
+
+def irdat_download(share, names, out_dir, *, workers=6, session_factory=None, timeout=600,
+                   attempts=4, wait_s=10.0):
+    """
+    Download the files ``names`` of an IRDAT share (``"las"`` or ``"dtm"``)
+    into ``out_dir``, ``workers`` at a time; files already there are kept.
+    Each is written to ``{name}.part`` and renamed once its size matches
+    the server's. Files are asked for by name: the share's WebDAV listing
+    stops after some 12,000 of its files.
+
+    ``(downloaded, absent)``: the names fetched and those the share does
+    not have (404, e.g. in the province of Trieste).
+    """
+    credentials = share_credentials(share)
+    if credentials is None:
+        raise RuntimeError(f"Set {' and '.join(SHARE_VARIABLES[share])} to the IRDAT "
+                           f"share's token and password")
+    if session_factory is None:
+        import requests
+        session_factory = requests.Session
+    os.makedirs(out_dir, exist_ok=True)
+    local = threading.local()
+
+    def fetch(name):
+        path = os.path.join(out_dir, name)
+        if os.path.exists(path):
+            return name, False
+        if not hasattr(local, "session"):
+            local.session = session_factory()
+            local.session.auth = credentials
+        error = None
+        for attempt in range(attempts):
+            try:
+                with local.session.get(IRDAT_CLOUD + name, stream=True,
+                                       timeout=timeout) as response:
+                    if response.status_code == 404:
+                        return name, None
+                    if 400 <= response.status_code < 500:  # 401: a wrong token or password
+                        raise RuntimeError(f"{response.status_code} from IRDAT's "
+                                           f"{share!r} share for {name}")
+                    response.raise_for_status()
+                    expected = int(response.headers.get("Content-Length", -1))
+                    size = 0
+                    with open(path + ".part", "wb") as out:
+                        for chunk in response.iter_content(1 << 20):
+                            out.write(chunk)
+                            size += len(chunk)
+                if expected < 0 or size == expected:
+                    os.replace(path + ".part", path)
+                    return name, True
+                error = IOError(f"{name}: {size} of {expected} bytes")
+            except OSError as exc:  # timeouts, dropped connections, 5xx, short files
+                error = exc
+            if attempt + 1 < attempts:
+                time.sleep(wait_s * (attempt + 1))
+        if os.path.exists(path + ".part"):
+            os.remove(path + ".part")
+        raise error
+
+    with ThreadPoolExecutor(max(1, workers)) as pool:
+        results = list(pool.map(fetch, names))
+    return ([n for n, got in results if got], [n for n, got in results if got is None])
+
+
+def download_fvg_laz(codes, laz_dir, **options):
+    """
+    The LAZ tiles ``codes`` (``fvg_lidar_tiles``' ``tile``) from IRDAT's
+    share, as ``Ort_{code}.laz`` (orthometric heights) in ``laz_dir``;
+    ``irdat_download``'s options and result.
+    """
+    return irdat_download("las", [f"Ort_{code}.laz" for code in codes], laz_dir, **options)
+
+
+def download_fvg_dtm(codes, dtm_dir, **options):
+    """
+    The 0.5 m DTM tiles ``codes`` (``fvg_dtm_tiles``' ``tile``) from IRDAT's
+    share, as ESRI ASCII grids ``Ort_DTM_{code}.asc`` in ``dtm_dir`` (cell
+    centres, NoData -9999, EPSG:6708 - the grids carry no CRS).
+    """
+    return irdat_download("dtm", [f"Ort_DTM_{code}.asc" for code in codes], dtm_dir, **options)
 
 
 def fvg_acquisition_date(tiles):

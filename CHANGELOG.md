@@ -75,6 +75,15 @@ detail.
   `site_loss_factors_{roofs,parcels}.csv`.
 
 ### Added
+- **FVG LiDAR from IRDAT's share.** IRDAT shared the 2017-2020 survey on
+  request (all of FVG but the province of Trieste) on the region's
+  Nextcloud: the FVG pipeline now downloads the LAZ tiles it misses over
+  WebDAV, by name, six at a time (`fvg_data.download_fvg_laz`,
+  `irdat_download`; `--no-lidar-download` to skip). The 0.5 m DTM has its
+  tile index and downloader too (`fvg_dtm_tiles`, `download_fvg_dtm`), unused
+  by the pipeline. The shares' tokens and passwords come from
+  `FVG_LAS_SHARE` / `FVG_LAS_PASSWORD` and `FVG_DTM_SHARE` /
+  `FVG_DTM_PASSWORD`.
 - **A QGIS project per run**, `{wd}/{name}/{name}.qgz`, with every layer the
   run left on disk, grouped and styled: PV results by system and NPV,
   rooftop modules and roof planes, the grid by voltage, crops, regional and

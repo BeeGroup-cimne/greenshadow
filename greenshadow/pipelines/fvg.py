@@ -8,10 +8,12 @@ A municipality of Friuli-Venezia Giulia, end to end: phase F9 of
 * Area: the municipal boundary of the regional WFS (``fvg_data``).
 * Terrain: the regional LiDAR survey of 2017-2020 (IRDAT dataset 11647,
   16 points/m², RDN2008 / UTM 33N, EPSG:6708), built like the Catalan one
-  (``lidar_terrain``). Its LAZ tiles are downloaded by hand from Eagle FVG
-  ("Rilievo LIDAR RAFVG 2017-2020", orthometric heights) into ``laz_dir``:
-  a run without them writes the list of the tiles it needs
-  (``lidar_tiles_missing.csv``) and stops.
+  (``lidar_terrain``). The LAZ tiles missing from ``laz_dir`` are
+  downloaded from IRDAT's share on the region's Nextcloud
+  (``fvg_data.download_fvg_laz``; its token and password in
+  ``FVG_LAS_SHARE`` and ``FVG_LAS_PASSWORD``), orthometric heights. A run
+  that still lacks some writes the list (``lidar_tiles_missing.csv``) and
+  stops.
 * Parcels: the Italian cadastre, the EU crop map, the regional vineyards and
   orchards, the protected permanent meadows left out
   (``parcel_sources.FVGAdapter``).
@@ -54,6 +56,7 @@ class FVGConfig(PipelineConfig):
     """``PipelineConfig`` plus where the FVG sources are kept."""
     tz_local: str = "Europe/Rome"
     laz_dir: Optional[str] = None               # default: {wd}/lidar_fvg, shared
+    download_lidar: bool = True                 # fetch the missing tiles from IRDAT's share
     fvg_data_dir: Optional[str] = None          # default: {wd}/fvg_data, shared
     # The Geofabrik extracts: the same directory as the Catalan runs'.
     osm_dir: Optional[str] = None               # default: {wd}/hypercadaster_ES/os_maps
@@ -122,18 +125,31 @@ class FVGMunicipalityPipeline(SolarPipeline):
         os.makedirs(self.out_dir, exist_ok=True)
         tiles.to_file(self.path("lidar_tiles.gpkg"), driver="GPKG")
         missing_path = self.path("lidar_tiles_missing.csv")
-        paths, missing = fvg_data.local_laz_paths(tiles, self.config.laz_dir,
-                                                  missing_path=missing_path)
+        cfg = self.config
+        paths, missing = fvg_data.local_laz_paths(tiles, cfg.laz_dir, missing_path=missing_path)
+        absent = []
+        if missing and cfg.download_lidar and fvg_data.share_credentials("las"):
+            info(f"Downloading {len(missing)} of the {len(tiles)} LiDAR tiles from IRDAT's "
+                 f"share into {cfg.laz_dir}")
+            downloaded, absent = fvg_data.download_fvg_laz(missing, cfg.laz_dir)
+            info(f"{len(downloaded)} downloaded"
+                 + (f", {len(absent)} not on the share" if absent else ""))
+            paths, missing = fvg_data.local_laz_paths(tiles, cfg.laz_dir,
+                                                      missing_path=missing_path)
         if missing:
+            how = (f"{len(absent)} of them are not on IRDAT's share; download those from "
+                   f"Eagle FVG ({EAGLE_FVG}, 'Rilievo LIDAR RAFVG 2017-2020', LAZ, "
+                   f"orthometric heights)" if absent else
+                   f"Set {' and '.join(fvg_data.SHARE_VARIABLES['las'])} to download them "
+                   f"from IRDAT's share" if cfg.download_lidar else
+                   "Run without --no-lidar-download to fetch them from IRDAT's share")
             raise FileNotFoundError(
                 f"{len(missing)} of the {len(tiles)} LiDAR tiles over {self.name} are not in "
-                f"{self.config.laz_dir}. Download them from Eagle FVG ({EAGLE_FVG}, "
-                f"'Rilievo LIDAR RAFVG 2017-2020', LAZ, orthometric heights) into that "
-                f"directory; the list is in {missing_path} and the tiles in "
-                f"{self.path('lidar_tiles.gpkg')}.")
+                f"{cfg.laz_dir}. {how}, into that directory; the list is in {missing_path} "
+                f"and the tiles in {self.path('lidar_tiles.gpkg')}.")
         if os.path.exists(missing_path):
             os.remove(missing_path)
-        success(f"{len(paths)} LiDAR tiles in {self.config.laz_dir}")
+        success(f"{len(paths)} LiDAR tiles in {cfg.laz_dir}")
         return paths
 
     def build_terrain(self, aoi) -> TerrainModels:
@@ -227,8 +243,10 @@ def main(argv=None, prog=None):
     parser.add_argument("--year", type=int, help="year of the annual analysis")
     parser.add_argument("--day", action="append", default=[], type=dt.date.fromisoformat,
                         help="day of a daily analysis, YYYY-MM-DD (repeatable)")
-    parser.add_argument("--laz-dir", help="where the LAZ tiles from Eagle FVG are "
+    parser.add_argument("--laz-dir", help="where the LAZ tiles are kept "
                                           "(default: {wd}/lidar_fvg)")
+    parser.add_argument("--no-lidar-download", action="store_true",
+                        help="don't fetch the missing LAZ tiles from IRDAT's share")
     parser.add_argument("--no-parcels", action="store_true")
     parser.add_argument("--no-grid", action="store_true")
     parser.add_argument("--price", type=float, default=Economics.electricity_price_eur_mwh,
@@ -247,6 +265,7 @@ def main(argv=None, prog=None):
         year=args.year,
         days=args.day,
         laz_dir=args.laz_dir,
+        download_lidar=not args.no_lidar_download,
         roofs=False,
         roof_obstacles=None,
         parcels=not args.no_parcels,

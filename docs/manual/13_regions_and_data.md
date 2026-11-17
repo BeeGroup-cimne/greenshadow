@@ -9,7 +9,7 @@ rasters need LiDAR or, without it, a DEM. The four pilots stand as follows
 |---|---|---|---|---|---|
 | Catalonia (Spain), e.g. Alpicat | ICGC LiDAR, full pipeline | SIGPAC recintos and FEGA's declared crops, `cultivo_declarado` of the previous campaign ([data_sources.md](../data_sources.md)) | OSM, Geofabrik `cataluna` | Distributors' files and the CNMC map, matched to OSM | End to end |
 | Alentejo (Portugal), e.g. Avis | DGT LiDAR, full pipeline per freguesia (`pipelines/portugal.py`); the LAZ come from DGT's data centre with a CDD account, through the community downloader dgtcd_downer | IFAP's iSIP through the Fields of the World fiboa GeoParquet, HCAT crops ([parcel_sources.md](../parcel_sources.md)) | OSM, Geofabrik `portugal` | E-REDES open data: substation capacity, placed on OSM by name; MV/LV transformer stations | Parcels and grid end to end (also as a nominal-plant screening, `helpers/screen_parcels_grid.py`); terrain waits for a CDD account |
-| Friuli-Venezia Giulia (Italy), e.g. Pradamano | Regional LiDAR 2017–2020 (IRDAT 11647), full pipeline; the LAZ tiles are downloaded by hand from Eagle FVG | Italian cadastre (Agenzia delle Entrate WFS); crop from the EU crop map 2022, vineyards and orchards from the regional map; protected meadows left out ([parcel_sources.md](../parcel_sources.md) §5) | OSM, Geofabrik `nord-est`, with an assumed 20 kV busbar on primary substations | None published per node: e-distribuzione's reverse power flow 2025 and the primary substations' areas, critical municipalities ([grid_data.md](../grid_data.md) §4c) | Parcels and grid end to end; terrain waits for the LiDAR tiles. Grid rules default to Spain's |
+| Friuli-Venezia Giulia (Italy), e.g. Pradamano | Regional LiDAR 2017–2020 (IRDAT 11647), full pipeline; the LAZ tiles are downloaded from IRDAT's share on the region's Nextcloud (credentials in the environment) | Italian cadastre (Agenzia delle Entrate WFS); crop from the EU crop map 2022, vineyards and orchards from the regional map; protected meadows left out ([parcel_sources.md](../parcel_sources.md) §5) | OSM, Geofabrik `nord-est`, with an assumed 20 kV busbar on primary substations | None published per node: e-distribuzione's reverse power flow 2025 and the primary substations' areas, critical municipalities ([grid_data.md](../grid_data.md) §4c) | Parcels and grid end to end; the LiDAR tiles download from IRDAT (2026-11-17), terrain and energy not yet run. Grid rules default to Spain's |
 | Crete (Greece), e.g. Tympaki | No LiDAR: a DEM, the partner's contours or the Copernicus GLO-30 (`pipelines/crete.py`) | Square cells until HMU sends its parcels; crop from the EU crop map, CORINE 2018 and OSM; greenhouses, archaeological sites and waters left out; the partner's protected areas reported ([parcel_sources.md](../parcel_sources.md) §6) | OSM, Geofabrik `greece`, with an assumed 20 kV busbar, plus the partner's transmission lines | HEDNO's margins only from an export: its viewer needs HEDNO's leave ([grid_data.md](../grid_data.md) §4d) | End to end on GLO-30; contours wait for a DXF of the partner's DWG. Grid rules default to Spain's |
 
 The plan's map of data coverage by pilot is not drawn: this table carries
@@ -18,8 +18,8 @@ the same information.
 ## Friuli-Venezia Giulia
 
 The FVG pipeline (`python -m greenshadow.pipelines fvg Pradamano ...`,
-[pipelines.md](../pipelines.md) §5) reads everything from open services, the
-LiDAR tiles excepted.
+[pipelines.md](../pipelines.md) §5) reads everything from open services but the
+LiDAR tiles, which come from IRDAT's password-protected share.
 
 **Parcels and crops**
 ([`parcel_sources.FVGAdapter`](../../greenshadow/parcel_sources.py)):

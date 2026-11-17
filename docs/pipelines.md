@@ -253,19 +253,34 @@ The pieces:
 - **Prices:** bidding zone `IT_NORD`.
 - **Roofs:** none.
 
-**Getting the LiDAR tiles.** They have no open download URL: they come from
-the Eagle FVG viewer ("Rilievo LIDAR RAFVG 2017-2020", LAZ, orthometric
-heights).
-1. A first run looks the tiles up in the regional index
-   (`GRIGLIEGEO:QU_LAS_LIDAR_FVG`). It writes them to `lidar_tiles.gpkg`,
-   and the ones not yet in `laz_dir` (default `{wd}/lidar_fvg`) to
-   `lidar_tiles_missing.csv`.
-2. It stops at the terrain, after the parcels and the grid have been written.
-3. Download the listed tiles into `laz_dir`. Any file whose name contains the
-   tile's code is found.
-4. Run again.
+**Getting the LiDAR tiles.** IRDAT shares the survey on request (November
+2026), all of FVG but the province of Trieste, on the region's Nextcloud
+(`irdatcloud.regione.fvg.it`): one password-protected public share holds the
+LAZ tiles (`Ort_{code}.laz`, orthometric heights, about 30 MB each), another
+the 0.5 m DTM (`Ort_DTM_{code}.asc`, ESRI ASCII grids of 900 x 840 m without a
+CRS, EPSG:6708). Both are read over WebDAV with the share's token as user
+name, and files are asked for by name: the WebDAV listing stops after some
+12,000 of the 38,000 tiles. The tokens and passwords are not public; they are
+read from `FVG_LAS_SHARE` / `FVG_LAS_PASSWORD` and `FVG_DTM_SHARE` /
+`FVG_DTM_PASSWORD` (kept in `~/.bash_secrets` on this machine).
+1. A run looks the tiles up in the regional index
+   (`GRIGLIEGEO:QU_LAS_LIDAR_FVG`) and writes them to `lidar_tiles.gpkg`.
+2. The ones not yet in `laz_dir` (default `{wd}/lidar_fvg`, shared by
+   municipalities) are downloaded from the share, six at a time
+   (`fvg_data.download_fvg_laz`); about 2 MB/s per file. `--no-lidar-download`
+   skips this.
+3. If some are still missing (no credentials, or not on the share), it writes
+   them to `lidar_tiles_missing.csv` and stops at the terrain, after the
+   parcels and the grid. Put them in `laz_dir` by hand (Eagle FVG, "Rilievo
+   LIDAR RAFVG 2017-2020"; any file whose name contains the tile's code is
+   found) and run again.
 
-Pradamano with its 500 m buffer needs 160 tiles, all flown on 2020-06-23.
+The DTM is not used by the pipeline, which builds its DEM from the LAZ ground
+points like the other LiDAR regions; `fvg_data.fvg_dtm_tiles`
+(`GRIGLIEGEO:QU_DTM_LIDAR_FVG`) and `download_fvg_dtm` fetch it.
+
+Pradamano with its 500 m buffer needs 160 tiles, all flown on 2020-06-23:
+3.9 GB, downloaded in 6 minutes.
 
 **Mainland Portugal** (`pipelines/portugal.py`, plan F9b) runs a freguesia
 or a whole concelho:

@@ -216,6 +216,68 @@ def test_local_laz_paths(tmp_path):
     assert str(fvg_data.fvg_acquisition_date(tiles)) == "2020-06-23"
 
 
+class _Stream:
+    """A streamed WebDAV GET: ``status``, ``body`` and the length announced."""
+
+    def __init__(self, status, body=b"", length=None):
+        self.status_code, self.body = status, body
+        self.headers = {"Content-Length": str(len(body) if length is None else length)}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise OSError(self.status_code)
+
+    def iter_content(self, size):
+        yield self.body
+
+
+def test_irdat_download(tmp_path, monkeypatch):
+    for share in ("las", "dtm"):
+        for variable in fvg_data.SHARE_VARIABLES[share]:
+            monkeypatch.delenv(variable, raising=False)
+    assert fvg_data.share_credentials("las") is None
+    with pytest.raises(RuntimeError, match="FVG_LAS_SHARE"):
+        fvg_data.download_fvg_laz(["X"], tmp_path)
+    monkeypatch.setenv("FVG_LAS_SHARE", "token")
+    monkeypatch.setenv("FVG_LAS_PASSWORD", "secret")
+    answers = {"Ort_A_005005.laz": [_Stream(200, b"abcd")],
+               "Ort_B_005005.laz": [_Stream(404)],
+               "Ort_C_005005.laz": [_Stream(200, b"ab", length=4), _Stream(503),
+                                    _Stream(200, b"wxyz")]}
+    asked = []
+
+    class Session:
+        auth = None
+
+        def get(self, url, stream, timeout):
+            assert self.auth == ("token", "secret") and stream
+            name = url.rsplit("/", 1)[1]
+            asked.append(name)
+            return answers[name].pop(0)
+
+    (tmp_path / "Ort_D_005005.laz").write_bytes(b"kept")
+    downloaded, absent = fvg_data.download_fvg_laz(
+        ["A_005005", "B_005005", "C_005005", "D_005005"], tmp_path,
+        session_factory=Session, workers=2, wait_s=0)
+    assert sorted(downloaded) == ["Ort_A_005005.laz", "Ort_C_005005.laz"]
+    assert absent == ["Ort_B_005005.laz"] and "Ort_D_005005.laz" not in asked
+    assert (tmp_path / "Ort_C_005005.laz").read_bytes() == b"wxyz"
+    assert not list(tmp_path.glob("*.part"))
+    tiles = gpd.GeoDataFrame({"tile": ["A_005005", "C_005005"]},
+                             geometry=[box(0, 0, 1, 1)] * 2, crs=fvg_data.FVG_CRS)
+    assert fvg_data.local_laz_paths(tiles, tmp_path)[1] == []
+
+    answers["Ort_E_005005.laz"] = [_Stream(401)]
+    with pytest.raises(RuntimeError, match="401"):
+        fvg_data.download_fvg_laz(["E_005005"], tmp_path, session_factory=Session, wait_s=0)
+
+
 def test_overlap_share():
     parcels = gpd.GeoDataFrame(geometry=[box(0, 0, 10, 10), box(20, 0, 30, 10)], crs=6708)
     cover = gpd.GeoDataFrame(geometry=[box(0, 0, 10, 4)], crs=6708)
