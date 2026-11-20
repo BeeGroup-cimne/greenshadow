@@ -9,7 +9,9 @@ disk; repeat calls are offline.
 | Classified LiDAR (LAZ) | ICGC, territorial LiDAR | Catalonia | `icgc_tiles_from_geojson`, `icgc_download_from_geojson` | `laz_dir` |
 | LiDAR flight dates | ICGC metadata | Catalonia | `icgc_lidar_metadata`, `icgc_lidar_acquisition_date` | `laz_dir` |
 | Orthophoto, RGB 25 cm (roof imagery) | ICGC, territorial orthophoto | Catalonia | `icgc_orthophoto`, `icgc_orthophoto_sheets` | `orthophoto_dir` |
+| Orthophoto, RGB 25 cm (roof imagery) | DGT data centre (CDD), `ORTOS-{year}` | mainland Portugal | `dgt_orthophoto` | `out_dir` |
 | Orthophoto, any GDAL raster (e.g. PNOA) | at hand | any | `local_orthophoto` | none |
+| Classified LiDAR (LAZ), 50 cm / 2 m DSM and DTM | DGT data centre (CDD), national survey 2024 | mainland Portugal | `pt_data.download_dgt_lidar`, `pt_data.CDDClient` | `laz_dir` |
 | Municipal boundary, buildings | Spanish cadastre and INE census tracts, via `hypercadaster_ES` | Spain | `hc.download`, `hc.mergers.*` | `hypercadaster_dir` |
 | Agricultural parcels | SIGPAC recintos (FEGA) | Spain | `load_spanish_sigpac_parcels` | `{area}/rural_parcels` |
 | Declared crops | SIGC "cultivo declarado" (FEGA, CC BY 4.0) | Spain | `load_spanish_declared_crops` | `{area}/rural_parcels` |
@@ -70,8 +72,18 @@ edition is also under `vigent/`.
   1 July of their year. `icgc_orthophoto_years()` lists the editions online;
   `nearest_icgc_orthophoto_year(date)` picks the one closest to a LiDAR
   flight.
-* Outside Catalonia, PNOA comes from the CNIG download centre, which has no
-  scriptable download: fetch the sheets and pass them to
+* `dgt_orthophoto(footprints, out_dir, year=2025)`: the same for mainland
+  Portugal, from the DGT's data centre (CDD, needs a free account, see
+  [pipelines.md](pipelines.md)). Each edition (`ORTOS-1995` to `ORTOS-2025`,
+  25 cm from 2018, 50 cm before; not every year covers the whole country)
+  is a set of 8 x 5 km cloud-optimised GeoTIFFs in EPSG:3763 (red, green,
+  blue, NIR, alpha). The 1 km tiles are read through range requests on each
+  sheet's presigned URL and kept under `out_dir/ortos-{year}/`, the alpha
+  band as their mask. 2025 is dated by its flight window (29 March - 26 July
+  2025, SNIG metadata); older editions by 1 July of their year. Évora: two
+  tiles in 6 s.
+* Outside Catalonia and Portugal, PNOA comes from the CNIG download centre,
+  which has no scriptable download: fetch the sheets and pass them to
   `local_orthophoto(path_or_dir, date=...)`, in whatever CRS they are in.
 
 ## 2. Cadastre and census tracts (`hypercadaster_ES`)

@@ -291,7 +291,6 @@ Pradamano with its 500 m buffer needs 160 tiles, all flown on 2020-06-23:
 or a whole concelho:
 
 ```bash
-export DGTCD_DOWNER=/path/to/dgtcd_downer/dgtcd_downer.py
 export DGT_CDD_USERNAME=me@mail.pt DGT_CDD_PASSWORD=...
 python -m greenshadow.pipelines portugal Avis --freguesia "Alcórrego e Maranhão" \
     --wd /mnt/data/greenshadow --year 2023
@@ -308,22 +307,33 @@ The pieces:
 - **Prices:** bidding zone `PT`.
 - **Roofs:** none.
 
-**Getting the LiDAR.** DGT's data centre (CDD) has no public API and needs
-an account. When the LAZ in `laz_dir` (default `{wd}/lidar_dgt`) cover less
-than 98 % of the AOI and its buffer, the pipeline runs the community
-downloader [dgtcd_downer](https://github.com/qgispt/dgtcd_downer)
-(`pt_data.download_dgt_lidar`):
-- **Separate program:** it is GPL-2.0 and not part of greenshadow, so you
-  clone it yourself and point `DGTCD_DOWNER` at it.
-- **Account:** it logs in with `DGT_CDD_USERNAME` and `DGT_CDD_PASSWORD`.
-  They are handed to it in its environment, never on its command line.
-- **Without the downloader:** put the tiles in `laz_dir` by hand, or pass
+**Getting the LiDAR.** DGT's data centre (CDD) needs a free account and
+has no API key yet. When the LAZ in `laz_dir` (default `{wd}/lidar_dgt`)
+cover less than 98 % of the AOI and its buffer, the pipeline downloads the
+missing tiles itself (`pt_data.download_dgt_lidar`, into `laz_dir/LAZ/`):
+- **Account:** `DGT_CDD_USERNAME` (or `DGT_CDD_USER`) and
+  `DGT_CDD_PASSWORD`. `pt_data.CDDClient` signs in through the web site's
+  login form, as a browser would, then queries the CDD's STAC search.
+- **Links:** every download link the search returns works once, and
+  redirects to an object-store URL valid for an hour, so each file is
+  searched for again by its id just before it is fetched. Files go to
+  `{name}.part` and are renamed once complete; those already there are
+  kept.
+- **Other collections:** `collections=` also takes the 50 cm and 2 m
+  surface and terrain models (`MDS-50cm`, `MDT-50cm` ...).
+- **Without the account:** put the tiles in `laz_dir` by hand, or pass
   `--no-lidar-download`.
 
 The files are found by their headers (`pt_data.laz_index`), whatever their
-names.
+names. Ervedal (Avis) with its 500 m buffer needs 79 tiles, flown on 11-13
+April 2024: 12 GB, downloaded in 6 minutes.
 
 **Size.** The Alentejo's concelhos are large. Avis is 606 km², fifteen times
+The endpoints and the login were learnt from the community downloader
+[dgtcd_downer](https://github.com/qgispt/dgtcd_downer) (GPL-2.0); none of
+its code is used. The same account gives the orthophotos
+(`orthophoto.dgt_orthophoto`, [data_sources.md](data_sources.md)).
+
 Alpicat, so start with a freguesia: Avis's run from 38 km² (Ervedal) to
 151 km² (Benavila e Valongo).
 

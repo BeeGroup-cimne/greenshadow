@@ -217,6 +217,10 @@ nadir) on top of the orthophoto's own error (0.5-1 m).
   Catalan pipeline takes the edition closest to the LiDAR flight
   (`nearest_icgc_orthophoto_year`): the same roofs, at the cost of missing
   what was built since.
+* `dgt_orthophoto(footprints, out_dir, year=2025)`: the DGT orthophoto of
+  mainland Portugal (`ORTOS-{year}` of the DGT's data centre, 25 cm, RGB +
+  NIR, EPSG:3763, CC BY 4.0), read the same way from 8 x 5 km
+  cloud-optimised sheets; 2025 was flown between 29 March and 26 July.
 * `local_orthophoto(path_or_dir, date=...)`: any raster GDAL reads - PNOA
   sheets from the CNIG download centre (which has no scriptable download, so
   they are fetched by hand), a VRT, a COG URL - in any CRS.

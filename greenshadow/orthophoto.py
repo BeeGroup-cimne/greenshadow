@@ -20,6 +20,13 @@ displaced to undo the per-building misregistration found by
   1 km GeoTIFF tiles - native pixels, never WMS. The flight window of every
   sheet is published for the current edition only; an older year is dated
   1 July of that year.
+* DGT orthophotos (mainland Portugal): ``ORTOS-{year}`` of the DGT's data
+  centre (CDD, ``pt_data``), 25 cm from 2018, CC BY 4.0, cloud-optimised
+  GeoTIFFs of 8 x 5 km sheets in EPSG:3763 (red, green, blue, NIR, alpha).
+  As for the ICGC, only the 1 km tiles over buildings are read, through
+  range requests on each sheet's presigned URL, and kept locally. The 2025
+  edition is dated by its flight window (29 March - 26 July 2025); an
+  older one by 1 July of its year.
 * Anything else GDAL reads - PNOA sheets from the CNIG download centre, a
   VRT, a COG URL - through ``local_orthophoto``. The CNIG centre has no
   scriptable download, so PNOA sheets are fetched by hand.
@@ -43,6 +50,7 @@ import rasterio
 from rasterio.enums import Resampling
 from rasterio.transform import from_origin
 from rasterio.warp import reproject, transform_bounds, calculate_default_transform
+from shapely.geometry import box
 from rasterio.windows import Window, from_bounds
 
 try:
@@ -268,6 +276,100 @@ def icgc_orthophoto(footprints, out_dir: str, *, year: Union[int, str] = "curren
     return Orthophoto(paths=paths, date=date, sheets=sheets, name=name)
 
 
+def dgt_orthophoto(footprints, out_dir: str, *, year: int = 2025, tile_size_m: float = 1000.0,
+                   buffer_m: float = 25.0, workers: int = 4, client=None,
+                   progress: bool = False) -> Orthophoto:
+    """
+    The DGT orthophoto of ``year`` (mainland Portugal) over ``footprints``,
+    as local tiles: ``icgc_orthophoto`` for the DGT's data centre.
+
+    Every ``tile_size_m`` tile of a fixed EPSG:3763 grid within ``buffer_m``
+    of a footprint is read from its sheet (``ORTOS-{year}``) and written to
+    ``out_dir/ortos-{year}/`` (RGB, JPEG, the alpha band as an internal
+    mask), unless it is there already. Tiles no sheet covers are left out.
+
+    Args:
+        footprints: GeoSeries / GeoDataFrame (any CRS), normally the roof
+            planes.
+        out_dir: Cache directory.
+        year: An edition (``pt_data`` lists them; not every one covers
+            all the territory).
+        tile_size_m: Tile side, in metres; a divisor of 1000 keeps every
+            tile inside one sheet.
+        buffer_m: Margin around the footprints.
+        workers: Sheets read at once.
+        client: A ``pt_data.CDDClient``; by default one signed in with the
+            account in the environment.
+
+    Returns:
+        ``Orthophoto`` over the tiles; ``sheets`` holds the flight window
+        where the metadata gives it (``pt_data.ORTHO_FLIGHTS``).
+    """
+    try:
+        from . import pt_data
+    except ImportError:
+        from greenshadow import pt_data
+    footprints = gpd.GeoSeries(getattr(footprints, "geometry", footprints))
+    if footprints.crs is None:
+        raise ValueError("footprints need a CRS")
+    footprints = footprints.to_crs(pt_data.PT_CRS)
+
+    name = f"ortos-{int(year)}"
+    tile_dir = os.path.join(out_dir, name)
+    os.makedirs(tile_dir, exist_ok=True)
+    tiles = _covering_tiles(footprints, tile_size_m, buffer_m)
+    tile_boxes = gpd.GeoDataFrame(
+        {"x0": [t[0] for t in tiles], "y0": [t[1] for t in tiles],
+         "path": [os.path.join(tile_dir, f"{name}_{int(x0)}_{int(y0)}.tif") for x0, y0 in tiles]},
+        geometry=[box(x0 + tile_size_m / 2 - 1, y0 + tile_size_m / 2 - 1,
+                      x0 + tile_size_m / 2 + 1, y0 + tile_size_m / 2 + 1) for x0, y0 in tiles],
+        crs=pt_data.PT_CRS)
+    present = tile_boxes.path.map(os.path.exists)
+    flights = pt_data.ORTHO_FLIGHTS.get(int(year))
+    sheets = None
+    if not present.all() or flights:
+        client = client or pt_data.CDDClient()
+        area = box(*tile_boxes.total_bounds).buffer(tile_size_m)
+        sheets = pt_data.cdd_items(area, [f"ORTOS-{int(year)}"], client=client)
+        if sheets.empty:
+            raise ValueError(f"The DGT orthophoto of {year} does not cover these footprints")
+    if not present.all():
+        hits = gpd.sjoin(tile_boxes[~present], sheets[["item_id", "geometry"]],
+                         how="inner", predicate="within")
+        hits = hits[~hits.index.duplicated()]
+        info(f"Reading {len(hits)} of {len(tiles)} orthophoto tiles of {year} "
+             f"from {hits.item_id.nunique()} DGT sheets")
+        # The presigned URLs take GET only.
+        env = dict(_VSICURL_ENV, CPL_VSIL_CURL_USE_HEAD="NO")
+
+        def fetch(group):
+            item_id, rows = group
+            for attempt in range(2):
+                remote = _vsicurl(client.locate(f"ORTOS-{int(year)}", item_id))
+                try:
+                    for row in rows.itertuples():
+                        if not os.path.exists(row.path):
+                            _download_tile(remote, (row.x0, row.y0, row.x0 + tile_size_m,
+                                                    row.y0 + tile_size_m), row.path,
+                                           alpha_band=5, env=env)
+                    return
+                except rasterio.errors.RasterioIOError:  # the hour of the URL ran out
+                    if attempt:
+                        raise
+
+        with ThreadPoolExecutor(max(1, workers)) as pool:
+            done = pool.map(fetch, list(hits.groupby("item_id")))
+            if progress:
+                done = tqdm(done, total=hits.item_id.nunique(), desc="Orthophoto sheets")
+            list(done)
+    paths = [p for p in tile_boxes.path if os.path.exists(p)]
+    if flights:
+        sheets = sheets[["item_id", "geometry"]].assign(
+            date_start=pd.Timestamp(flights[0]), date_end=pd.Timestamp(flights[1]))
+        return Orthophoto(paths=paths, sheets=sheets, name=name)
+    return Orthophoto(paths=paths, date=pd.Timestamp(int(year), 7, 1), name=name)
+
+
 def _covering_tiles(footprints: gpd.GeoSeries, tile_size_m, buffer_m):
     tiles = set()
     for minx, miny, maxx, maxy in footprints.bounds.itertuples(index=False):
@@ -281,11 +383,16 @@ def _covering_tiles(footprints: gpd.GeoSeries, tile_size_m, buffer_m):
     return sorted(tiles)
 
 
-def _download_tile(remote, bounds, path):
-    with rasterio.Env(**_VSICURL_ENV), rasterio.open(remote) as src:
+def _download_tile(remote, bounds, path, *, alpha_band=None, env=None):
+    # ``alpha_band``: the coverage, for rasters whose alpha band GDAL does
+    # not take for a mask (the DGT's).
+    with rasterio.Env(**(env or _VSICURL_ENV)), rasterio.open(remote) as src:
         window = from_bounds(*bounds, src.transform).round_offsets().round_lengths()
-        data = src.read(window=window, boundless=True, fill_value=0)
-        mask = src.read_masks(1, window=window, boundless=True)
+        data = src.read((1, 2, 3), window=window, boundless=True, fill_value=0)
+        if alpha_band:
+            mask = src.read(alpha_band, window=window, boundless=True, fill_value=0)
+        else:
+            mask = src.read_masks(1, window=window, boundless=True)
         profile = dict(driver="GTiff", width=data.shape[2], height=data.shape[1], count=3,
                        dtype="uint8", crs=src.crs, transform=src.window_transform(window),
                        tiled=True, blockxsize=256, blockysize=256, compress="JPEG",

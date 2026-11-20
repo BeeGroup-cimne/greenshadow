@@ -3,8 +3,9 @@
 **Estado:** revisión 5 (2026-11-11). **F0, F1, F2 y F3a hechas (2026-11-09);
 F3b, F4, F4b, F5 y F6 hechas (2026-11-10); F7, F8, F9 y F9b hechas
 (2026-11-11); F10 hecha (2026-11-12).** Las teselas LiDAR de F9 se descargan
-desde 2026-11-17 de la nube de IRDAT y Pradamano corre de punta a punta; la energía de F9b espera una cuenta
-del CDD de la DGT. La revisión 5
+desde 2026-11-17 de la nube de IRDAT y Pradamano corre de punta a punta; desde
+2026-11-20 F9b descarga el LiDAR y las ortofotos del CDD de la DGT con un
+cliente propio y la cuenta del usuario. La revisión 5
 cierra las preguntas 3 y 4 (§12) y añade F8–F10. El manual está en
 `docs/manual/`; F8 en su capítulo 11. F1 documentada en
 `docs/pv_losses.md`; F2 en `docs/parcel_pv.md` §5, `docs/rooftop_pv.md` §5 y
@@ -179,10 +180,25 @@ cierra las preguntas 3 y 4 (§12) y añade F8–F10. El manual está en
 * **Fase nueva**, a raíz del descargador que aportó el usuario el
   2026-11-11. Ahora Portugal tiene terreno; en F4b había quedado aplazado.
 * **El descargador no se copia.** dgtcd_downer es GPL-2.0 y greenshadow
-  EUPL-1.2, así que se ejecuta como programa aparte desde la copia del
-  usuario (`DGTCD_DOWNER`). La cuenta del CDD va en su entorno
-  (`DGT_CDD_USERNAME`, `DGT_CDD_PASSWORD`), nunca en la línea de órdenes.
-  No se ha consultado el catálogo del CDD por fuera del descargador.
+  EUPL-1.2. Hasta el 2026-11-20 se ejecutaba como programa aparte desde la
+  copia del usuario (`DGTCD_DOWNER`); desde entonces `pt_data.CDDClient`
+  habla con el CDD directamente, con lo aprendido de él (inicio de sesión,
+  búsqueda STAC) y sin su código. La cuenta va en `DGT_CDD_USERNAME` (o
+  `DGT_CDD_USER`) y `DGT_CDD_PASSWORD`.
+* **Enlaces de un solo uso.** Cada enlace de descarga que devuelve la
+  búsqueda sirve una vez y redirige a una URL firmada del almacén de
+  objetos, válida una hora; cada fichero se vuelve a buscar por su id justo
+  antes de bajarlo.
+* **Fecha de vuelo.** La cabecera de los LAZ lleva la fecha del proceso
+  (2025-01-22 en Évora), no la del vuelo (2024-04-16); `lidar_survey_dates`
+  lee el tiempo GPS de los puntos.
+* **Ortofotos y edificios.** El CDD también da las ortofotos
+  (`ORTOS-1995` a `ORTOS-2025`, 25 cm desde 2018, RGB + NIR, COG de hojas
+  de 8 x 5 km; la de 2025 volada del 29 de marzo al 26 de julio), leídas por
+  ventanas (`orthophoto.dgt_orthophoto`), y un mapa nacional de
+  construcciones sacado del LiDAR (`MAPACONST-2024`, 4,2 millones de
+  huellas) cuya descarga fallaba en el servidor ("S3 client not
+  configured") el 2026-11-20.
 * **Teselas por cabecera.** Los LAZ se encuentran por la extensión de su
   cabecera (`pt_data.laz_index`), no por su nombre, y deben cubrir el 98 %
   del área y su margen.
@@ -1428,7 +1444,7 @@ Crear `tests/` con pytest (extra `dev` ya lo declara):
 | F7 | Manual con figuras en `docs/manual/` (§13), generado y comprobado por `helpers/build_manual.py` | `docs/manual/`, `docs/images/manual/`, `helpers/build_manual.py`, `docs/README.md` | `build_manual.py --check` pasa; una ficha por sistema del catálogo; ejemplos coinciden con Alpicat |
 | F8 | Precios: fijo configurable por defecto; precios horarios del día siguiente de ENTSO-E por zona de oferta (API con token o CSV exportado de la web); precio de captura por clase de orientación y escenario (`price_mode="capture"`) | nuevo `prices.py`, `site_factors.py`, `parcel_pv.py`, pipeline | Tests de lectura y captura; Alpicat sin cambios con precio fijo |
 | F9 | Friuli-Venezia Giulia: parcelas catastrales (WFS de la Agenzia delle Entrate), cultivo (EUCROPMAP + CTRN; la declaración no es abierta), LiDAR regional, red OSM + cabine primarie con indicadores de saturación (§14.1) | `pipelines/fvg.py`, `fvg_data.py`, `parcel_sources.py`, `grid_data.py`, `data/crop_mappings/` | Un municipio de FVG de punta a punta (Pradamano: parcelas y red; energía al llegar las teselas LiDAR) |
-| F9b | Alto Alentejo con LiDAR: área de la CAOP por freguesia o concelho, LiDAR de la DGT (CDD, descargador comunitario dgtcd_downer), parcelas IFAP y red E-REDES de F4b (§14.3) | `pipelines/portugal.py`, `pt_data.py` | Una freguesia de Avis de punta a punta |
+| F9b | Alto Alentejo con LiDAR: área de la CAOP por freguesia o concelho, LiDAR de la DGT (CDD, cliente propio `pt_data.CDDClient`), parcelas IFAP y red E-REDES de F4b (§14.3) | `pipelines/portugal.py`, `pt_data.py` | Una freguesia de Avis de punta a punta |
 | F10 | Creta: líneas AT del socio + OSM, margen de conexión de HEDNO, capas de exclusión del socio, parcela y cultivo según lo que entregue HMU (§14.2) | `pipelines/crete.py`, `grid_data.py`, `rural_parcels.py` | Un municipio de Creta de punta a punta |
 
 En el pipeline (`pipelines/base.py`), las opciones nuevas entran por
@@ -1757,8 +1773,9 @@ Con él, F4b gana el terreno que le faltaba.
 * **Área:** CAOP 2025, una freguesia o un concelho
   (`Hosted/FreguesiaCAOP2025`, capa 7, en PT-TM06).
 * **LiDAR:** el levantamiento nacional de la DGT, en LAZ.
-  - El CDD exige cuenta y aún no tiene API pública. El descargador inicia
-    sesión, busca en su catálogo STAC y descarga por recuadro.
+  - El CDD exige cuenta y aún no tiene API pública. El cliente inicia
+    sesión por el formulario de la web, busca en su catálogo STAC y
+    descarga las teselas que tocan el área.
   - Colecciones: `LAZ`, `MDS-50cm`, `MDT-50cm`, `MDS-2m`, `MDT-2m`.
   - Se usa `LAZ`, para separar vegetación y edificios como en Cataluña.
 * **Parcelas y red:** las de F4b, sin cambios.

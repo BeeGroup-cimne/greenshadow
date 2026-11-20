@@ -7,7 +7,22 @@ detail.
 
 ## Unreleased
 
+### Added
+- **Portugal from DGT's data centre without the community downloader.**
+  `pt_data.CDDClient` signs in to the CDD with the user's account, searches
+  its STAC catalogue and fetches each file through a fresh single-use link;
+  `download_dgt_lidar` now runs in-process (LAZ and the 50 cm / 2 m models,
+  `{name}.part` then renamed, files already there kept) and needs no
+  `DGTCD_DOWNER`. `DGT_CDD_USER` is accepted for `DGT_CDD_USERNAME`.
+- **DGT orthophotos** (`orthophoto.dgt_orthophoto`): `ORTOS-{year}` of
+  mainland Portugal, 25 cm, read a 1 km window at a time from the
+  cloud-optimised sheets and cached like the ICGC's, the alpha band as the
+  mask; 2025 is dated by its flight window (29 March - 26 July).
+
 ### Fixed
+- **Portuguese LiDAR flight date.** `pt_data.lidar_survey_dates` took the
+  LAZ headers' creation date, the processing's (2025-01-22 in Évora) and
+  not the flight's (2024-04-16); it now reads the points' GPS time.
 - **Crop rows outside Spain.** `detect_crop_rows` asked for SIGPAC's
   `uso_sigpac` and stopped the FVG pipeline after its terrain. Parcels of
   the common schema now go through `agricultural_parcels`, keep their

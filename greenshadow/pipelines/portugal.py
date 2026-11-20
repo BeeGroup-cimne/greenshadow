@@ -9,9 +9,9 @@ the Alentejo pilot lacked after phase F4b (plan §14.3).
   or any polygon file (``area_path``).
 * Terrain: the national LiDAR survey of DGT, as LAZ in PT-TM06 (EPSG:3763),
   built like the Catalan one (``lidar_terrain``). The tiles are downloaded
-  from DGT's data centre (CDD) with the community downloader dgtcd_downer
-  and the user's CDD account (``pt_data.download_dgt_lidar``), or put in
-  ``laz_dir`` by hand; whatever LAZ is there is found by its header.
+  from DGT's data centre (CDD) with the user's CDD account
+  (``pt_data.download_dgt_lidar``), or put in ``laz_dir`` by hand; whatever
+  LAZ is there is found by its header.
 * Parcels: IFAP's declared fields (``parcel_sources.PortugalAdapter``).
 * Grid: OSM, E-REDES's capacity and transformer stations
   (``grid_data.load_portuguese_grid``).
@@ -64,8 +64,8 @@ class PortugalConfig(PipelineConfig):
     # of CAOP's freguesia or concelho; its polygons are dissolved.
     area_path: Optional[str] = None
     parcels_year: int = 2025
-    # Download the missing LiDAR from the CDD (needs dgtcd_downer and an
-    # account, see pt_data.download_dgt_lidar).
+    # Download the missing LiDAR from the CDD (needs an account, see
+    # pt_data.download_dgt_lidar).
     download_lidar: bool = True
     roofs: bool = False
 
@@ -131,9 +131,9 @@ class PortugalAreaPipeline(SolarPipeline):
         if coverage < MIN_LIDAR_COVERAGE and cfg.download_lidar:
             info(f"The LAZ in {cfg.laz_dir} cover {coverage:.0%} of the area: "
                  f"downloading from DGT's CDD")
-            result = pt_data.download_dgt_lidar(self._area, cfg.laz_dir,
-                                                buffer_m=cfg.aoi_buffer_m, crs=crs)
-            info(f"CDD: {result}")
+            items = pt_data.download_dgt_lidar(self._area, cfg.laz_dir,
+                                               buffer_m=cfg.aoi_buffer_m, crs=crs)
+            info(f"{len(items)} LAZ tiles over the area in {cfg.laz_dir}")
             paths, coverage = pt_data.laz_paths_over(self._area, cfg.laz_dir,
                                                      buffer_m=cfg.aoi_buffer_m, crs=crs)
         if coverage < MIN_LIDAR_COVERAGE:
@@ -141,8 +141,8 @@ class PortugalAreaPipeline(SolarPipeline):
                 f"The LAZ in {cfg.laz_dir} cover {coverage:.0%} of {self.name} and its "
                 f"{cfg.aoi_buffer_m:g} m buffer. Download them from DGT's CDD "
                 f"(https://cdd.dgterritorio.gov.pt, collection LAZ): set "
-                f"{pt_data.DOWNER_VARIABLE}, {pt_data.USERNAME_VARIABLE} and "
-                f"{pt_data.PASSWORD_VARIABLE} and run again, or put the tiles there by hand.")
+                f"{pt_data.USERNAME_VARIABLES[0]} and {pt_data.PASSWORD_VARIABLE} and run "
+                f"again, or put the tiles there by hand.")
         success(f"{len(paths)} LAZ files cover the area")
         return paths
 
