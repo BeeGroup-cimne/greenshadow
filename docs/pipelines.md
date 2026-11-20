@@ -43,6 +43,7 @@ them; everything else is a field of the configuration below.
 | `CataloniaConfig` | `pipelines/catalonia.py` | `PipelineConfig` plus the Catalan data directories |
 | `FVGMunicipalityPipeline`, `FVGConfig` | `pipelines/fvg.py` | The same for a municipality of Friuli-Venezia Giulia (§5) |
 | `PortugalAreaPipeline`, `PortugalConfig` | `pipelines/portugal.py` | The same for a freguesia or concelho of mainland Portugal (§5) |
+| `LidarRoofs` | `pipelines/lidar_roofs.py` | The roof stage of the LiDAR regions (Catalonia, FVG, Portugal): roof planes from the LiDAR's building class with the tuned detector, the LAZ for the roof obstacles, each roof's building use (cadastre in Catalonia, Overture elsewhere) |
 | `build_lidar_terrain` | `pipelines/lidar_terrain.py` | The DSM, DSM without vegetation and DEM from a classified point cloud, shared by both regions |
 
 A region subclasses `SolarPipeline` and implements its hooks:
@@ -256,7 +257,12 @@ The pieces:
 - **Parcels:** `parcel_sources.FVGAdapter` ([parcel_sources.md](parcel_sources.md) §5).
 - **Grid:** `grid_data.load_fvg_grid` ([grid_data.md](grid_data.md) §4c).
 - **Prices:** bidding zone `IT_NORD`.
-- **Roofs:** none.
+- **Roofs:** from the LiDAR's building class (6), with Catalonia's detector
+  (`LidarRoofs`). Class 1, the survey's vegetation, is left out of the
+  returns the planes are refined with. Each roof's use comes from Overture's
+  buildings where OSM tags one; otherwise pitched roofs are costed as tiled.
+  No roof imagery: the regional true orthophoto is a WMS only. `--no-roofs`
+  skips them.
 
 **Getting the LiDAR tiles.** IRDAT shares the survey on request (November
 2026), all of FVG but the province of Trieste, on the region's Nextcloud
@@ -305,7 +311,12 @@ The pieces:
 - **Parcels:** IFAP's declared fields ([parcel_sources.md](parcel_sources.md) §4).
 - **Grid:** E-REDES and OSM ([grid_data.md](grid_data.md) §4b).
 - **Prices:** bidding zone `PT`.
-- **Roofs:** none.
+- **Roofs:** from the LiDAR's building class (6), with Catalonia's detector
+  (`LidarRoofs`); each roof's use from Overture's buildings where OSM tags
+  one (9 of Ervedal's 809 buildings), otherwise pitched roofs are costed as
+  tiled. `--roof-imagery` registers the DGT 2025 orthophoto on them
+  (`dgt_orthophoto`, cached in `{wd}/dgt_orthophoto`). `--no-roofs` skips
+  them.
 
 **Getting the LiDAR.** DGT's data centre (CDD) needs a free account and
 has no API key yet. When the LAZ in `laz_dir` (default `{wd}/lidar_dgt`)

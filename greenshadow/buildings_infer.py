@@ -3964,11 +3964,11 @@ def _get_building_lidar_points(
             ):
                 continue
 
-        tile_id = tile["properties"]["ID1K"]
-
-        laz_path = os.path.join(
+        # A tile names its file (``lidar_roofs.laz_tiles``), or is an ICGC
+        # tile whose file is named after its ID1K.
+        laz_path = tile["properties"].get("path") or os.path.join(
             laz_dir,
-            f"lidar-territorial-v3r1-full1km{tile_id}-2021-2023.laz"
+            f"lidar-territorial-v3r1-full1km{tile['properties']['ID1K']}-2021-2023.laz"
         )
 
         if not os.path.exists(laz_path):

@@ -23,8 +23,10 @@ A municipality of Friuli-Venezia Giulia, end to end: phase F9 of
   published in Italy.
 * Prices: bidding zone ``IT_NORD``.
 
-No roofs: the FVG use case is agrivoltaics, and no roof detector or building
-cadastre is wired in for the region yet.
+* Roofs: the LiDAR's buildings (class 6), detected like the Catalan ones
+  (``lidar_roofs.LidarRoofs``); their use from Overture's buildings, where
+  OSM tags one. No roof imagery: the region's true orthophoto (10 cm,
+  2017-2020) is served as a WMS only.
 
     python -m greenshadow.pipelines fvg Pradamano --wd /mnt/data/greenshadow --year 2023
 """
@@ -46,6 +48,7 @@ from ..logging_utils import info, section_context, success
 from ..parcel_pv import Economics
 from ..parcel_sources import FVGAdapter
 from .base import PipelineConfig, PipelineResult, SolarPipeline, TerrainModels, run_pipelines
+from .lidar_roofs import LidarRoofs, add_roof_arguments, overture_roof_buildings, roof_settings
 from .lidar_terrain import (BUILDING_CLASSES, UNCLASSIFIED_AS_LOW_VEGETATION,
                             build_lidar_terrain, lidar_terrain_models, missing_terrain)
 
@@ -64,7 +67,8 @@ class FVGConfig(PipelineConfig):
     epsg: int = 6708                            # RDN2008 / UTM 33N
     crop_map_year: int = 2022
     parcels_year: int = 2025
-    roofs: bool = False
+    # An interactive 3D page of the segmented roofs next to the GeoPackage.
+    render_roof_3d_view: bool = False
 
     def __post_init__(self):
         super().__post_init__()
@@ -76,7 +80,7 @@ class FVGConfig(PipelineConfig):
             self.osm_dir = os.path.join(self.wd, "hypercadaster_ES", "os_maps")
 
 
-class FVGMunicipalityPipeline(SolarPipeline):
+class FVGMunicipalityPipeline(LidarRoofs, SolarPipeline):
     """
     One FVG municipality, by its name (``"Pradamano"``) or ISTAT code
     (``"030080"``). ``name`` names the output directory ``{wd}/{name}``; it
@@ -84,6 +88,9 @@ class FVGMunicipalityPipeline(SolarPipeline):
     """
 
     price_zone = "IT_NORD"
+    # Class 1 is the survey's low vegetation (see build_terrain): left out
+    # of the returns the roof planes are refined with.
+    roof_lidar_class_values = (2, 6, 7, 8, 12, 17, 77)
 
     def __init__(self, municipality: str, config: FVGConfig, name: Optional[str] = None):
         super().__init__(name, config)
@@ -161,7 +168,7 @@ class FVGMunicipalityPipeline(SolarPipeline):
             info("Using the existing DSM, DSM without vegetation and DEM")
             return t
         with section_context("Finding the FVG LiDAR tiles", level=2):
-            laz_paths = self._laz_paths()
+            laz_paths = self.roof_laz_paths()
         # The survey leaves its low vegetation unclassified: over Pradamano's
         # vineyards (rows 1.5 m tall) 70-77 % of the points are class 1, which
         # the builder drops, so the vines were in no model and the vineyards
@@ -173,6 +180,22 @@ class FVGMunicipalityPipeline(SolarPipeline):
 
     def acquisition_date(self, aoi) -> Optional[dt.date]:
         return fvg_data.fvg_acquisition_date(self.lidar_tiles())
+
+    # ------------------------------------------------------------- roofs
+    # The detector, the obstacle LiDAR and the building uses are LidarRoofs'.
+
+    def roof_laz_paths(self):
+        # The terrain stage finds them only when it builds the rasters.
+        if getattr(self, "_laz", None) is None:
+            self._laz = self._laz_paths()
+        return self._laz
+
+    def roof_buildings(self):
+        if getattr(self, "_buildings", None) is None:
+            self._buildings = overture_roof_buildings(self._area_6708,
+                                                      crs=f"EPSG:{self.config.epsg}",
+                                                      cache_dir=self.config.fvg_data_dir)
+        return self._buildings
 
     def svf_options(self, class_path):
         return dict(
@@ -253,6 +276,7 @@ def main(argv=None, prog=None):
                                           "(default: {wd}/lidar_fvg)")
     parser.add_argument("--no-lidar-download", action="store_true",
                         help="don't fetch the missing LAZ tiles from IRDAT's share")
+    add_roof_arguments(parser, imagery=False)
     parser.add_argument("--no-parcels", action="store_true")
     parser.add_argument("--no-grid", action="store_true")
     parser.add_argument("--price", type=float, default=Economics.electricity_price_eur_mwh,
@@ -265,6 +289,7 @@ def main(argv=None, prog=None):
     parser.add_argument("--recalculate-digital-models", action="store_true")
     parser.add_argument("--recalculate-solar-exposure", action="store_true")
     args = parser.parse_args(argv)
+    roofs = roof_settings(args, parser)
     run_fvg_municipalities(
         args.municipalities,
         wd=args.wd,
@@ -272,8 +297,7 @@ def main(argv=None, prog=None):
         days=args.day,
         laz_dir=args.laz_dir,
         download_lidar=not args.no_lidar_download,
-        roofs=False,
-        roof_obstacles=None,
+        **roofs,
         parcels=not args.no_parcels,
         grid=not args.no_grid,
         economics=Economics(electricity_price_eur_mwh=args.price, price_mode=args.price_mode),

@@ -15,9 +15,10 @@ gs.roof_planes_3d(roofs, dsm_path=..., laz_dir=...,
 ```
 
 A worked call with every tuned parameter is
-`CataloniaMunicipalityPipeline.roof_detection_options` in
-[`greenshadow/pipelines/catalonia.py`](../greenshadow/pipelines/catalonia.py),
-which the pipeline runs through `detect_roof_planes_tiled`
+`LidarRoofs.roof_detection_options` in
+[`greenshadow/pipelines/lidar_roofs.py`](../greenshadow/pipelines/lidar_roofs.py),
+which the Catalan, Portuguese and FVG pipelines run through
+`detect_roof_planes_tiled`
 ([pipelines.md](pipelines.md)). The planes then feed the rooftop PV planner
 ([rooftop_pv.md](rooftop_pv.md)).
 
@@ -383,7 +384,8 @@ accuracy goes.
 ## 5. Parameters that were tuned
 
 Defaults in the library are the historical ones; the Catalan pipeline passes
-the tuned values (`roof_detection_options`). It does not run the
+the tuned values (`LidarRoofs.roof_detection_options`, shared with the
+Portuguese and FVG pipelines). It does not run the
 regularizer: the rooftop planner works on the detected planes, and the
 regularizer's tuned values below are for calling it yourself. Everything below was measured against the digitised planes,
 averaged over three RANSAC seeds.

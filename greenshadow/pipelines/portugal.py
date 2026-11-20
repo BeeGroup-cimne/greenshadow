@@ -17,7 +17,11 @@ the Alentejo pilot lacked after phase F4b (plan §14.3).
   (``grid_data.load_portuguese_grid``).
 * Prices: bidding zone ``PT``.
 
-No roofs yet: no building cadastre or roof detector is wired in for Portugal.
+* Roofs: the LiDAR's buildings (class 6), detected like the Catalan ones
+  (``lidar_roofs.LidarRoofs``); their use from Overture's buildings, where
+  OSM tags one; the DGT orthophoto for the roof imagery
+  (``orthophoto.dgt_orthophoto``, ``--roof-imagery``).
+
 A concelho of the Alentejo is large (Avis: 606 km², fifteen times Alpicat):
 start with a freguesia.
 
@@ -40,9 +44,11 @@ import geopandas as gpd
 from .. import pt_data
 from ..grid_data import load_portuguese_grid
 from ..logging_utils import info, section_context, success, warning
+from ..orthophoto import dgt_orthophoto
 from ..parcel_pv import Economics
 from ..parcel_sources import PortugalAdapter
 from .base import PipelineConfig, PipelineResult, SolarPipeline, TerrainModels, run_pipelines
+from .lidar_roofs import LidarRoofs, add_roof_arguments, overture_roof_buildings, roof_settings
 from .lidar_terrain import (BUILDING_CLASSES, build_lidar_terrain, lidar_terrain_models,
                             missing_terrain)
 
@@ -67,7 +73,12 @@ class PortugalConfig(PipelineConfig):
     # Download the missing LiDAR from the CDD (needs an account, see
     # pt_data.download_dgt_lidar).
     download_lidar: bool = True
-    roofs: bool = False
+    orthophoto_dir: Optional[str] = None        # default: {wd}/dgt_orthophoto, shared
+    # DGT orthophoto edition for the roof imagery (ObstacleConfig.imagery):
+    # a year, or None / "current" for 2025, a year after the LiDAR.
+    orthophoto_year: Union[int, str, None] = None
+    # An interactive 3D page of the segmented roofs next to the GeoPackage.
+    render_roof_3d_view: bool = False
 
     def __post_init__(self):
         super().__post_init__()
@@ -75,11 +86,13 @@ class PortugalConfig(PipelineConfig):
             self.laz_dir = os.path.join(self.wd, "lidar_dgt")
         if self.pt_data_dir is None:
             self.pt_data_dir = os.path.join(self.wd, "pt_data")
+        if self.orthophoto_dir is None:
+            self.orthophoto_dir = os.path.join(self.wd, "dgt_orthophoto")
         if self.osm_dir is None:
             self.osm_dir = os.path.join(self.wd, "hypercadaster_ES", "os_maps")
 
 
-class PortugalAreaPipeline(SolarPipeline):
+class PortugalAreaPipeline(LidarRoofs, SolarPipeline):
     """
     One concelho, or one of its freguesias, of mainland Portugal. ``name``
     names the output directory ``{wd}/{name}``; it defaults to the
@@ -176,6 +189,27 @@ class PortugalAreaPipeline(SolarPipeline):
             vegetation_classes=(3, 4, 5),
         )
 
+    # ------------------------------------------------------------- roofs
+    # The detector, the obstacle LiDAR and the building uses are LidarRoofs'.
+
+    def roof_laz_paths(self):
+        # The terrain stage finds them only when it builds the rasters.
+        if getattr(self, "_lidar", None) is None:
+            self._lidar = self._laz_paths()
+        return self._lidar
+
+    def roof_buildings(self):
+        if getattr(self, "_buildings", None) is None:
+            self._buildings = overture_roof_buildings(self._area, crs=f"EPSG:{self.config.epsg}",
+                                                      cache_dir=self.config.pt_data_dir)
+        return self._buildings
+
+    def load_orthophoto(self, aoi, planes):
+        # The DGT 25 cm orthophoto, read tile by tile where there are roofs.
+        year = self.config.orthophoto_year
+        year = 2025 if year in (None, "current") else int(year)
+        return dgt_orthophoto(planes, self.config.orthophoto_dir, year=year, progress=True)
+
     # ------------------------------------------------------------- parcels
 
     def load_parcels(self, aoi):
@@ -233,6 +267,7 @@ def main(argv=None, prog=None):
     parser.add_argument("--no-lidar-download", action="store_true",
                         help="only use the LAZ already in --laz-dir")
     parser.add_argument("--resolution", type=float, default=0.5, help="metres (default 0.5)")
+    add_roof_arguments(parser)
     parser.add_argument("--no-parcels", action="store_true")
     parser.add_argument("--no-grid", action="store_true")
     parser.add_argument("--price", type=float, default=Economics.electricity_price_eur_mwh,
@@ -245,6 +280,7 @@ def main(argv=None, prog=None):
     parser.add_argument("--recalculate-digital-models", action="store_true")
     parser.add_argument("--recalculate-solar-exposure", action="store_true")
     args = parser.parse_args(argv)
+    roofs = roof_settings(args, parser)
     if args.freguesia is None and args.area_file is None:
         warning("A whole concelho: the Alentejo ones are large, consider --freguesia")
     run_portugal_areas(
@@ -256,8 +292,7 @@ def main(argv=None, prog=None):
         area_path=args.area_file,
         download_lidar=not args.no_lidar_download,
         resolution=args.resolution,
-        roofs=False,
-        roof_obstacles=None,
+        **roofs,
         parcels=not args.no_parcels,
         grid=not args.no_grid,
         economics=Economics(electricity_price_eur_mwh=args.price, price_mode=args.price_mode),

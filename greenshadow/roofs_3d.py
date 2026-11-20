@@ -573,7 +573,7 @@ def _read_area_points(laz_dir, laz_tiles, bounds, *, progress=False,
 
     if laz_tiles:
         paths = [
-            os.path.join(
+            tile["properties"].get("path") or os.path.join(
                 laz_dir, _LAZ_NAME.format(tile_id=tile["properties"]["ID1K"])
             )
             for tile in laz_tiles

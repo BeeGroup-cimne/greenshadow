@@ -32,31 +32,24 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Dict, Mapping, Optional, Sequence, Union
 
-from ..buildings_infer import detect_roof_planes_tiled, filter_roof_planes_by_aoi
 from ..lidar import (icgc_download_from_geojson, icgc_lidar_acquisition_date,
                      icgc_tiles_from_geojson)
 from ..logging_utils import indent, info, section_context, success, warning
 from ..orthophoto import icgc_orthophoto, nearest_icgc_orthophoto_year
 from ..parcel_pv import Economics
-from ..roof_obstacles import ObstacleConfig
-from ..roofs_3d import roof_planes_3d
 from ..rural_parcels import (load_spanish_preserved_regions,
                              load_spanish_sigpac_parcels,
                              load_spanish_declared_crops,
                              attach_declared_crops,
                              tag_parcels_with_preserved_areas)
-from .base import (PipelineConfig, PipelineResult, RoofLidar, RoofPlanes,
-                   SolarPipeline, TerrainModels, run_pipelines)
+from .base import (PipelineConfig, PipelineResult, SolarPipeline, TerrainModels,
+                   run_pipelines)
+from .lidar_roofs import LidarRoofs, add_roof_arguments, roof_settings
 from .lidar_terrain import build_lidar_terrain, lidar_terrain_models, missing_terrain
 
 # LiDAR classes of the ICGC territorial LiDAR v3r1:
 # https://datacloud.ide.cat/especificacions/lidar-territorial-v3r1-20250905.pdf
 BUILDING_CLASSES = (6, 17, 77)
-# Returns read for the roof obstacles: unclassified plus the building classes.
-# Class 77, "other constructions", is where most rooftop structures are: on
-# the Alpicat test window its returns inside the roof planes stand a median
-# 0.95 m above them, against 0.00 m for class 6.
-ROOF_OBSTACLE_CLASSES = (1,) + BUILDING_CLASSES
 
 
 @dataclass
@@ -91,7 +84,7 @@ class CataloniaConfig(PipelineConfig):
             self.orthophoto_dir = os.path.join(self.wd, "icgc_orthophoto")
 
 
-class CataloniaMunicipalityPipeline(SolarPipeline):
+class CataloniaMunicipalityPipeline(LidarRoofs, SolarPipeline):
     """
     One Catalan municipality, by its cadastral code.
 
@@ -225,26 +218,6 @@ class CataloniaMunicipalityPipeline(SolarPipeline):
         self._buildings = buildings
         return buildings
 
-    def building_uses(self, planes):
-        # Each roof takes the use of the cadastral building its planes overlap
-        # most.
-        import geopandas as gpd
-
-        buildings = self._cadastre_buildings()
-        if buildings is None or planes is None or not len(planes):
-            return None
-        roofs = planes[["part_id", "geometry"]].to_crs(buildings.crs)
-        pieces = gpd.overlay(roofs, buildings[["building_use", "geometry"]].dropna(),
-                             how="intersection", keep_geom_type=True)
-        if pieces.empty:
-            return None
-        pieces["overlap_m2"] = pieces.geometry.area
-        overlap = pieces.groupby(["part_id", "building_use"])["overlap_m2"].sum()
-        uses = overlap.reset_index().sort_values("overlap_m2").groupby("part_id").last()
-        info(f"Building use of {len(uses)} roofs: "
-             + ", ".join(f"{use} {n}" for use, n in uses.building_use.value_counts().items()))
-        return uses["building_use"].to_dict()
-
     # ------------------------------------------------------------- grid
 
     def load_grid(self, aoi):
@@ -305,37 +278,17 @@ class CataloniaMunicipalityPipeline(SolarPipeline):
         return icgc_lidar_acquisition_date(aoi, cache_dir=self.config.laz_dir)
 
     # ------------------------------------------------------------- roofs
+    # The detector, the obstacle LiDAR and the building uses are LidarRoofs'.
 
-    def detect_roofs(self, aoi, terrain: TerrainModels) -> Optional[RoofPlanes]:
-        cfg = self.config
-        roof_planes_path = self.path("roofs.gpkg")
-        # The detector's own output, facets still on the pixel grid.
-        raster_planes_path = roof_planes_path.replace(".gpkg", "_rasterised.gpkg")
-        # The refined DSM the detector builds from the LiDAR is the surface the
-        # planes were fitted to, so it is the one to sample for their heights.
-        roof_dsm_path = terrain.dsm_no_vegetation.replace(".tif", "_roofs.tif")
+    def roof_laz_paths(self):
+        return self.laz_paths
 
-        if (not os.path.exists(raster_planes_path) or not os.path.exists(roof_dsm_path)
-                or cfg.recalculate_digital_models):
-            with indent("Detecting the roof planes"):
-                planes = detect_roof_planes_tiled(**self.roof_detection_options(
-                    aoi, terrain, raster_planes_path))
-                success(f"Roof planes detected: {len(planes)} facets on "
-                        f"{planes.part_id.nunique()} roofs")
-        else:
-            # Trims a file detected before the AOI filter existed; a no-op on
-            # one detected with it.
-            planes = filter_roof_planes_by_aoi(raster_planes_path, aoi, aoi_crs="EPSG:4326")
-            info(f"Using existing roof planes: {raster_planes_path}")
+    def roof_laz_tiles(self):
+        # The ICGC's tile index: the detector names the files after ID1K.
+        return self.tiles
 
-        if cfg.render_roof_3d_view:
-            self._render_roofs_3d(planes, roof_dsm_path if os.path.exists(roof_dsm_path)
-                                  else terrain.dsm_no_vegetation,
-                                  roof_planes_path.replace(".gpkg", "_3d.html"))
-        return RoofPlanes(planes=planes, dsm_path=roof_dsm_path)
-
-    def roof_lidar(self, aoi) -> Optional[RoofLidar]:
-        return RoofLidar(paths=self.laz_paths, classes=ROOF_OBSTACLE_CLASSES)
+    def roof_buildings(self):
+        return self._cadastre_buildings()
 
     def load_orthophoto(self, aoi, planes):
         # The ICGC 25 cm orthophoto, read tile by tile where there are roofs.
@@ -346,123 +299,6 @@ class CataloniaMunicipalityPipeline(SolarPipeline):
             year = nearest_icgc_orthophoto_year(flown) if flown is not None else "current"
         return icgc_orthophoto(planes, cfg.orthophoto_dir, year=year,
                                workers=cfg.download_workers, progress=True)
-
-    def roof_detection_options(self, aoi, terrain: TerrainModels, output_path) -> dict:
-        """
-        Arguments of ``detect_roof_planes_tiled``, tuned on the digitised
-        Alpicat roofs. Override in a subclass to experiment.
-
-        The raster detector is used rather than the point-native v2: its region
-        growing stays continuous across a roof, where v2 stops at every crease
-        and thin patch. What it reads is improved instead: the LiDAR returns
-        are segmented into planes over their Delaunay graph and each point is
-        pulled toward its segment's plane before rasterising the refined roof
-        DSM. That drops the ranging noise the slope raster inherits without
-        rounding off the ridges, which is why smooth_sigma stays off.
-        """
-        return dict(
-            dsm_path=terrain.dsm_no_vegetation,
-            slope_path=terrain.dsm_no_vegetation_slope,
-            aspect_path=terrain.dsm_no_vegetation_aspect,
-            dsm_class_path=terrain.dsm_no_vegetation_class,
-            dem_path=terrain.dem,
-            laz_dir=self.config.laz_dir,
-            laz_tiles=self.tiles,
-            min_height_m=1.5,
-            building_class_value=(6, 7, 12, 17, 77),
-            lidar_class_values=(1, 2, 6, 7, 8, 12, 17, 77),
-            lidar_refinement=True,
-            # 0.20 m only pays off because refined_aggregation="tin" fills
-            # every pixel from the triangulation. Raise it to 0.25-0.30 if the
-            # returns are sparser than ~8 pts/m2: on a 6 pts/m2 test 0.20 cost
-            # 15 points of coverage.
-            resolution_refined=0.20,
-            # Sample the refined DSM off the Delaunay triangulation of the
-            # returns instead of binning them. Binning leaves about half the
-            # pixels empty at this density, and the gap filler that takes them
-            # minimises curvature - rounding the facets being looked for.
-            refined_aggregation="tin",
-            # 8, not 9: averaged over three RANSAC seeds, 9 cost 0.015 of mean
-            # IoU against the digitised Alpicat roofs and 7 cost 0.02.
-            normal_tolerance_deg=8,
-            ransac_threshold=0.05,   # measured inert 0.05-0.2
-            # Slope is in RADIANS; drops the near-vertical wall pixels.
-            dsm_max_slope_filter=1.9,
-            # 3 m2 keeps the small facets (dormers, hip ends): at 8 their mean
-            # IoU was 0.30, at 3 it is 0.51. 2 and 4 were both worse overall.
-            min_roof_plane_area=3,
-            buffer_m=0.0,
-            # Off: an isotropic gaussian on the finished DSM rounds ridges as
-            # hard as it removes noise. The Delaunay smoothing does it
-            # crease-aware.
-            smooth_sigma=0.0,
-            # 0.2, tuned on the digitised Alpicat roofs. Higher values MERGE
-            # small facets: at 0.7 the mean IoU fell from 0.64 to 0.53.
-            delaunay_smooth_strength=0.2,
-            preclustering_roof_planes=True,
-            ridge_splitting_roof_planes=False,
-            # Region growing releases the pixels it rejects, so small facets get
-            # their own plane; the slight over-segmentation of large facets is
-            # undone by a looser merge. The offset guard stops two stacked flat
-            # roofs - same orientation, different height - merging.
-            merge_normal_angle_deg=6.0,
-            merge_max_offset_m=0.3,
-            # Distance-only assignment measured better than adding a normal
-            # term (IoU 0.636 vs 0.623).
-            assignment_normal_weight=0.0,
-            # Give the roof pixels region growing left in no plane to the
-            # neighbour they fit, or a plane of their own: coverage 90% ->
-            # 94.5%. 0.15 m measured best of 0.10-0.40.
-            recover_distance_m=0.15,
-            # Merge touching planes that are one surface split in two: normals
-            # within 8 deg and no step over 0.15 m along the shared seam. Mean
-            # IoU 0.686 -> 0.698 on every seed; 12 deg already merges real
-            # facets, and a 0.3 m step lets parallel planes merge.
-            coplanar_merge_angle_deg=8.0,
-            coplanar_merge_step_m=0.15,
-            # Keep the skirt: along the eaves the refined DSM drops steeply over
-            # its last pixel or two, so those pixels fit no plane and the
-            # outline came out short of the real eave. They are handed to the
-            # nearest plane at the very end. IoU 0.697 -> 0.703, coverage 91% ->
-            # 95%.
-            skirt_assign_distance_m=0.3,
-            # Roof clutter removal (chimneys, aerials, AC units) is OFF: pass
-            # svf_path=terrain.svf to turn it on, with svf_obstruction_* tuned
-            # against the 48 digitised obstacles in
-            # real_roof_obstacles_9000_9500_4000_5000_Alpicat.gpkg
-            # (drop=0.12, min_height_m=0, close_m=0.6, min_area_m2=0.5,
-            # max_area_m2=15, max_elongation=2.5, max_planes=1). It recalls
-            # 16/48 obstacles at 52% precision - limited by the 0.5 m SVF, which
-            # cannot resolve the shadow ring of a ~1.2 m object.
-            #
-            # 1 km matches the ICGC LiDAR tiles, so a tile mostly reads one LAZ
-            # file. Peak memory per tile on Alpicat: 10 GB for the old town,
-            # 1-7 GB elsewhere.
-            tile_size_m=1000.0,
-            # Only the buildings touching the municipality itself: the rasters
-            # reach aoi_buffer_m beyond it for the shadows, not for the roofs.
-            aoi=aoi,
-            aoi_crs="EPSG:4326",
-            output_path=output_path,
-        )
-
-    def _render_roofs_3d(self, planes, dsm_path, out_path):
-        # Orbit the roofs, hover a face for its tilt and azimuth. The LiDAR
-        # returns, coloured by class, sit under the planes, so a plane floating
-        # off its roof's returns shows up at once.
-        with indent("Rendering the 3D roof view"):
-            roof_planes_3d(
-                planes,
-                dsm_path=dsm_path,
-                output_path=out_path,
-                color_by="plane",
-                laz_dir=self.config.laz_dir,
-                laz_tiles=self.tiles,
-                title=f"Roof planes - {self.name}",
-                progress=True,
-            )
-            success(f"3D roof view: {out_path}")
-
 
 def run_catalonia_municipalities(
     municipalities: Union[Mapping[str, str], Sequence[str], str],
@@ -504,25 +340,7 @@ def main(argv=None, prog=None):
     parser.add_argument("--year", type=int, help="year of the annual analysis")
     parser.add_argument("--day", action="append", default=[], type=dt.date.fromisoformat,
                         help="day of a daily analysis, YYYY-MM-DD (repeatable)")
-    parser.add_argument("--no-roofs", action="store_true")
-    parser.add_argument("--no-roof-obstacles", action="store_true",
-                        help="skip the roof obstacle stage; the PV planner then uses "
-                             "its own setback and DSM residual cut")
-    parser.add_argument("--lidar-obstacles", action="store_true",
-                        help="also find roof obstacles in the LiDAR returns' residuals "
-                             "to the planes (off by default)")
-    parser.add_argument("--roof-imagery", action="store_true",
-                        help="read the ICGC orthophoto and register it on the roofs "
-                             "(coreg_log in roof_obstacles.gpkg)")
-    parser.add_argument("--no-sam3", action="store_true",
-                        help="with --roof-imagery, register the orthophoto but do not "
-                             "segment it with SAM 3")
-    parser.add_argument("--sam3-python", default=os.environ.get("GREENSHADOW_SAM3_PYTHON"),
-                        help="interpreter with torch and transformers to run SAM 3 in "
-                             "(default: $GREENSHADOW_SAM3_PYTHON, else this one)")
-    parser.add_argument("--orthophoto-year",
-                        help="orthophoto edition, a year or 'current' (default: the "
-                             "one closest to the LiDAR flight)")
+    add_roof_arguments(parser)
     parser.add_argument("--no-parcels", action="store_true")
     parser.add_argument("--no-grid", action="store_true",
                         help="skip the grid data (OSM substations and lines, capacities)")
@@ -556,30 +374,14 @@ def main(argv=None, prog=None):
 
     if args.name and len(args.name) != len(args.codes):
         parser.error("give one --name per code, or none")
-    if args.roof_imagery and args.no_roof_obstacles:
-        parser.error("--roof-imagery needs the roof obstacle stage")
-    if args.no_sam3 and not args.roof_imagery:
-        parser.error("--no-sam3 goes with --roof-imagery")
-    if args.lidar_obstacles and args.no_roof_obstacles:
-        parser.error("--lidar-obstacles needs the roof obstacle stage")
-    obstacles = ({"roof_obstacles": None} if args.no_roof_obstacles else
-                 {"roof_obstacles": ObstacleConfig(lidar=args.lidar_obstacles, imagery=True,
-                                                   sam3=not args.no_sam3,
-                                                   sam3_python=args.sam3_python)}
-                 if args.roof_imagery else
-                 {"roof_obstacles": ObstacleConfig(lidar=True)} if args.lidar_obstacles
-                 else {})
-    if args.orthophoto_year is not None:
-        obstacles["orthophoto_year"] = (args.orthophoto_year if args.orthophoto_year == "current"
-                                        else int(args.orthophoto_year))
+    roofs = roof_settings(args, parser)
     municipalities = (dict(zip(args.name, args.codes)) if args.name else args.codes)
     run_catalonia_municipalities(
         municipalities,
         wd=args.wd,
         year=args.year,
         days=args.day,
-        roofs=not args.no_roofs,
-        **obstacles,
+        **roofs,
         parcels=not args.no_parcels,
         grid=not args.no_grid,
         grid_sources=args.grid_source,

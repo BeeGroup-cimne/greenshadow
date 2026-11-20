@@ -192,6 +192,12 @@ cierra las preguntas 3 y 4 (§12) y añade F8–F10. El manual está en
 * **Fecha de vuelo.** La cabecera de los LAZ lleva la fecha del proceso
   (2025-01-22 en Évora), no la del vuelo (2024-04-16); `lidar_survey_dates`
   lee el tiempo GPS de los puntos.
+* **Tejados (2026-11-20).** La etapa de tejados de Cataluña pasó a
+  `pipelines/lidar_roofs.LidarRoofs`, que comparten Portugal y FVG: los
+  tejados salen de la clase de edificio del LiDAR y su uso de los edificios
+  de Overture, donde OSM lo etiqueta (9 de 809 en Ervedal). Las huellas de
+  Overture no corrigen la clasificación: el modo `strict` quitaría los
+  edificios del LiDAR que Overture no tiene.
 * **Ortofotos y edificios.** El CDD también da las ortofotos
   (`ORTOS-1995` a `ORTOS-2025`, 25 cm desde 2018, RGB + NIR, COG de hojas
   de 8 x 5 km; la de 2025 volada del 29 de marzo al 26 de julio), leídas por
@@ -206,8 +212,9 @@ cierra las preguntas 3 y 4 (§12) y añade F8–F10. El manual está en
   Avis tiene 606 km², quince veces Alpicat. El usuario eligió una freguesia
   a 0.5 m: Alcórrego e Maranhão, 129 km², donde está la subestación de
   Maranhão, la única con margen publicado.
-* **Sin tejados** en Portugal: no hay catastro de edificios ni detector
-  conectados. El caso UC-ALT-02 (cubiertas) queda pendiente.
+* **Tejados desde 2026-11-20** en Portugal (ver arriba): el caso
+  UC-ALT-02 (cubiertas) corre en el pueblo de Ervedal, aún no en una
+  freguesia entera.
 * **El reintento HTTP** de F9 pasa a `utils.http_get`. Lo usan el catastro
   italiano, el GeoServer de FVG y la CAOP, que también responde 500 a veces.
 * **Pendiente:** cuenta del CDD para la descarga y la ejecución de energía.

@@ -110,6 +110,7 @@ One document per computation, in [docs/](docs/README.md):
 | `sam3_worker` | `Sam3Segmenter` (in-process), `Sam3Client` (another interpreter over a pipe) |
 | `roof_obstacles_validation` | `sample_roofs_for_labelling`, `obstacle_metrics`, `validate_obstacles`, `pv_yield_by_variant`, `plot_roof_obstacles`, `write_debug_pngs` |
 | `orthophoto` | `icgc_orthophoto`, `dgt_orthophoto`, `local_orthophoto`, `read_orthophoto`, `Orthophoto` |
+| `overture` | `overture_buildings`, `overture_building_uses`, `overture_release` |
 | `dimensionate` | `plan_pv_strings_in_buildings`, `PVModuleSpec`, `DEFAULT_MODULES` |
 | `rural_parcels` | `load_spanish_sigpac_parcels`, `filter_agricultural_parcels`, `sigpac_parcel_id`, `load_spanish_preserved_regions`, `tag_parcels_with_preserved_areas` |
 | `crop_rows` | `detect_crop_rows` |

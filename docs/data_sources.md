@@ -13,6 +13,7 @@ disk; repeat calls are offline.
 | Orthophoto, any GDAL raster (e.g. PNOA) | at hand | any | `local_orthophoto` | none |
 | Classified LiDAR (LAZ), 50 cm / 2 m DSM and DTM | DGT data centre (CDD), national survey 2024 | mainland Portugal | `pt_data.download_dgt_lidar`, `pt_data.CDDClient` | `laz_dir` |
 | Municipal boundary, buildings | Spanish cadastre and INE census tracts, via `hypercadaster_ES` | Spain | `hc.download`, `hc.mergers.*` | `hypercadaster_dir` |
+| Building footprints and their OSM use | Overture Maps (OSM + Microsoft ML buildings), GeoParquet on S3 read with DuckDB | Global | `overture.overture_buildings`, `overture_building_uses` | `pt_data_dir`, `fvg_data_dir` |
 | Agricultural parcels | SIGPAC recintos (FEGA) | Spain | `load_spanish_sigpac_parcels` | `{area}/rural_parcels` |
 | Declared crops | SIGC "cultivo declarado" (FEGA, CC BY 4.0) | Spain | `load_spanish_declared_crops` | `{area}/rural_parcels` |
 | Agricultural parcels and crops | IFAP iSIP, via Fields of the World (fiboa, HCAT) | Portugal | `parcel_sources.PortugalAdapter` | `--out/parcels` |

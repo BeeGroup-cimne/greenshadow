@@ -8,6 +8,16 @@ detail.
 ## Unreleased
 
 ### Added
+- **Roofs in Portugal and FVG.** Catalonia's roof stage (detector with its
+  tuned settings, obstacle LiDAR, building uses) moved to
+  `pipelines/lidar_roofs.LidarRoofs`, which the Portuguese and FVG
+  pipelines now share; `--no-roofs`, `--no-roof-obstacles`,
+  `--lidar-obstacles` (and, with an orthophoto, `--roof-imagery`) on all
+  three. The roofs come from the LiDAR's building class; their use from
+  Overture's buildings (`overture.overture_buildings`,
+  `overture_building_uses`), where OSM tags one. Portugal registers the DGT
+  orthophoto with `--roof-imagery`. The roof detector reads a tile's own
+  LAZ path, not only ICGC file names.
 - **Portugal from DGT's data centre without the community downloader.**
   `pt_data.CDDClient` signs in to the CDD with the user's account, searches
   its STAC catalogue and fetches each file through a fresh single-use link;

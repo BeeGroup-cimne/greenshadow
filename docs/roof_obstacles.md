@@ -96,9 +96,9 @@ The class matters. ICGC class 77, "other constructions", is where most
 rooftop structures are: its returns inside the planes stand a median
 **0.95 m** above them, against 0.00 m for class 6. Class 12 (overlap) mixes
 roof and ground returns and is left out; ground, key-point and vegetation
-classes never are obstacles. `CataloniaMunicipalityPipeline` reads classes
-1, 6, 17 and 77 (`ROOF_OBSTACLE_CLASSES`); the default elsewhere is ASPRS 1
-and 6.
+classes never are obstacles. The LiDAR pipelines (Catalonia, Portugal,
+FVG) read classes 1, 6, 17 and 77 (`LidarRoofs.roof_obstacle_classes`); the
+default elsewhere is ASPRS 1 and 6.
 
 ## 2. LiDAR residual detector — `detect_lidar_obstacles`
 
