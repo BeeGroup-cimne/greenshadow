@@ -2,12 +2,18 @@
 
 The roof planner
 ([`dimensionate.plan_pv_strings_in_buildings`](../../greenshadow/dimensionate.py))
-packs modules on the usable area of every roof plane:
-- **inclined planes** take modules flush with the roof (`coplanar`);
-- **flat planes** take South racks at 0–35° (`south_*`) or East-West tents at
-  10° and 15° (`ew_*`).
+packs modules on the usable area of every roof plane, by ICAEN's criteria
+for the most PV a roof can take (*Criteris per al màxim aprofitament
+fotovoltaic de les cobertes dels edificis*, 2023-2025):
+- **inclined planes** take modules flush with the roof (`coplanar`), the
+  faces towards the North too up to 25° of slope;
+- **flat planes** take single-orientation racks at 5, 10 and 15° (`rack_*`),
+  facing the side of the building nearest the South, or double-orientation
+  tents at 10° and 15° (`tent_*`) along either axis of the building;
+- a band along the facades, 5 % of the roof, stays clear of modules.
 
-The packing details are in [rooftop_pv.md](../rooftop_pv.md) §1–§3.
+The criteria, one by one, and the packing details are in
+[rooftop_pv.md](../rooftop_pv.md) §1–§3.
 
 [`rooftop_economics.value_rooftop_scenarios`](../../greenshadow/rooftop_economics.py)
 costs each scenario from the catalogue, building by building. It gives each
@@ -92,19 +98,23 @@ the `coplanar` scenario. Sources: catalogue, `pv_modules.gpkg`,
 
 ### `roof_flat_south`
 
-Ballasted South racks on a flat roof, at each tilt of 0–35°, one scenario per
-tilt. The rows are pitched so that none shades the next at winter-solstice
-noon
-([`dimensionate.solar_min_altitude`](../../greenshadow/dimensionate.py)). The
-flat 0° rack needs no gap and often fits most modules on a small roof. The
-ballast load is not checked.
+Ballasted single-orientation racks on a flat roof, at 5, 10 and 15°, one
+scenario per tilt. They face the side of the building nearest the South
+rather than due South: aligned with the roof, ICAEN finds, up to 10 % more
+modules fit, which more than makes up for the orientation. The rows are
+pitched so that none shades the next in the four hours around noon at the
+winter solstice
+([`dimensionate.row_shadow_factor`](../../greenshadow/dimensionate.py)); at
+10° that leaves 30 % of the roof between rows, at 35°, the classic optimum,
+63 %. Flat modules (0°) are not planned: they do not wash clean. The ballast
+load is not checked.
 
 ![Section](../images/manual/section_roof_flat_south.svg)
 
 ![Plan](../images/manual/plan_roof_flat_south_alpicat.png)
 
-*Figures: 30° racks at Alpicat's winter-solstice spacing; a flat roof of
-Alpicat in the `south_30` scenario. Sources: catalogue, `pv_modules.gpkg`.*
+*Figures: 10° racks at Alpicat's winter-solstice spacing; a flat roof of
+Alpicat in the `rack_10` scenario. Sources: catalogue, `pv_modules.gpkg`.*
 
 <!-- BEGIN GENERATED: card_roof_flat_south -->
 | Parameter | Value |
@@ -114,7 +124,7 @@ Alpicat in the `south_30` scenario. Sources: catalogue, `pv_modules.gpkg`.*
 | Roof cover | any (flat roofs) |
 | Structure cost key | `structure_roof_flat_south` |
 | Module | topcon_mono |
-| Notes | Rows clear of each other at winter-solstice noon; check the ballast load |
+| Notes | 5-15 degrees, facing the side of the building nearest the South; rows clear of each other 4 h at the winter solstice; check the ballast load |
 | Reference size | 100 kWp |
 | Capex, €/Wp | 0.578 (0.420–0.834) |
 | Capex by item, €/Wp | modules 0.156, inverter 0.020, structure 0.080, bos 0.080, civil 0.200, soft 0.042 |
@@ -124,16 +134,18 @@ Alpicat in the `south_30` scenario. Sources: catalogue, `pv_modules.gpkg`.*
 
 ### `roof_flat_ew`
 
-Ballasted East-West tents on a flat roof: two modules back to back on a
-North-South ridge, at 10° or 15°, with a 0.6 m maintenance aisle every four
-tents. The low tilt casts little shadow, so the tents cover the roof almost
-edge to edge. They yield less per kWp than South racks but more per m².
+Ballasted double-orientation tents on a flat roof: two modules back to back
+on a ridge along either axis of the building, at 10° or 15°, with a 0.6 m
+maintenance aisle every four tents. The low tilt casts little shadow, so the
+tents cover the roof almost edge to edge. They yield less per kWp than
+racks but more per m², and either axis yields about the same: ICAEN's first
+choice for a flat roof.
 
 ![Section](../images/manual/section_roof_flat_ew.svg)
 
 ![Plan](../images/manual/plan_roof_flat_ew_alpicat.png)
 
-*Figures: 10° tents with their aisles; the same flat roof in the `ew_10`
+*Figures: 10° tents with their aisles; the same flat roof in the `tent_10`
 scenario. Sources: catalogue, `pv_modules.gpkg`.*
 
 <!-- BEGIN GENERATED: card_roof_flat_ew -->
@@ -144,7 +156,7 @@ scenario. Sources: catalogue, `pv_modules.gpkg`.*
 | Roof cover | any (flat roofs) |
 | Structure cost key | `structure_roof_flat_ew` |
 | Module | topcon_mono |
-| Notes | 10-15 degree tents, a maintenance aisle every few tents |
+| Notes | 10-15 degree tents along an axis of the building, a maintenance aisle every few tents |
 | Reference size | 100 kWp |
 | Capex, €/Wp | 0.557 (0.409–0.802) |
 | Capex by item, €/Wp | modules 0.156, inverter 0.020, structure 0.060, bos 0.080, civil 0.200, soft 0.041 |

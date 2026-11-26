@@ -62,8 +62,10 @@ them all.
 
 - **Roofs:**
   - `coplanar`: modules flush with an inclined plane;
-  - `south_00` … `south_35`: South racks on a flat plane, by tilt;
-  - `ew_10`, `ew_15`: East-West tents on a flat plane;
+  - `rack_05`, `rack_10`, `rack_15`: single-orientation racks on a flat
+    plane, by tilt, facing the side of the building nearest the South;
+  - `tent_10`, `tent_15`: double-orientation tents on a flat plane, along an
+    axis of the building;
   - `best`: the per-plane optimum, the only one that covers a whole roof with
     both kinds of plane.
 - **Parcels:** `<system>_<direction>_<pitch>m[_<crop>]`, for example
@@ -124,6 +126,6 @@ Alpicat, the reference run ([example_run_alpicat.md](../example_run_alpicat.md))
 | ... of which with NPV > 0 | 363 (242 MWp) |
 | NPV given up to keep the farm, median | 101 k€ |
 | Win rate of the best / of the best feasible, median | 0.83 / 1.00 |
-| Roofs: buildings / peak power / energy | 1,338 / 54.45 MWp / 69.32 GWh/year |
+| Roofs: buildings / peak power / energy | 1,338 / 53.09 MWp / 67.41 GWh/year |
 | Roofs: median LCOE | 65 €/MWh |
 <!-- END GENERATED: alpicat_summary_alpicat -->

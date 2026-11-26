@@ -23,8 +23,8 @@ Each scenario of the building, with the precomputed connection:
 <!-- BEGIN GENERATED: example_building_alpicat -->
 | Scenario | Modules | kWp | kW AC | kWh/kWp | PR | Capex €/Wp | LCOE €/MWh | Level | Via | Line m | Connection € |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| coplanar | 122 | 75.8 | 60.6 | 1,448 | 0.831 | 0.548 | 41.2 | LV | assumed | 30 | 4,300 |
-| best | 122 | 75.8 | 60.6 | 1,448 | 0.831 | 0.548 | 41.2 | LV | assumed | 30 | 4,300 |
+| coplanar | 161 | 74.0 | 59.2 | 1,449 | 0.831 | 0.549 | 41.2 | LV | assumed | 30 | 4,300 |
+| best | 161 | 74.0 | 59.2 | 1,449 | 0.831 | 0.549 | 41.2 | LV | assumed | 30 | 4,300 |
 <!-- END GENERATED: example_building_alpicat -->
 
 The steps behind the `best` row:
@@ -60,12 +60,12 @@ Loss chain and capex by item of `best`:
 | availability | 1.00% |
 | transformer | 0.00% |
 | mv line | 0.00% |
-| capex modules | 11,894 € |
-| capex inverter | 1,516 € |
-| capex structure | 3,032 € |
-| capex bos | 6,064 € |
-| capex civil | 15,560 € |
-| capex soft | 3,470 € |
+| capex modules | 11,616 € |
+| capex inverter | 1,480 € |
+| capex structure | 2,960 € |
+| capex bos | 5,919 € |
+| capex civil | 15,224 € |
+| capex soft | 3,431 € |
 <!-- END GENERATED: example_building_losses_alpicat -->
 
 ## An arable parcel

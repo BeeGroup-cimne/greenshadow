@@ -246,11 +246,13 @@ def test_rooftop_loss_chain(tmp_path, synthetic_factors):
     assert len(legacy) == len(modules)
 
 
-def test_rooftop_east_west_tents(tmp_path, synthetic_factors):
+def test_rooftop_tents(tmp_path, synthetic_factors):
     planes, basis = _flat_roof(tmp_path)
-    modules, summary = _plan(planes, basis, site_factors=synthetic_factors, ew_tilts=(10,))
-    assert "ew_10" in set(summary.scenario)
-    tents = modules[modules.scenario == "ew_10"]
+    # Ridges along the meridian, as before the tents followed the building.
+    modules, summary = _plan(planes, basis, site_factors=synthetic_factors, tent_tilts=(10,),
+                             flat_azimuth_deg=180.0)
+    assert "tent_10" in set(summary.scenario)
+    tents = modules[modules.scenario == "tent_10"]
     assert (tents["mount"] == "tent").all()
     counts = tents.azimuth_deg.value_counts()
     assert set(counts.index) == {90.0, 270.0} and counts[90.0] == counts[270.0]
@@ -260,5 +262,69 @@ def test_rooftop_east_west_tents(tmp_path, synthetic_factors):
     assert east.centroid.x > west.centroid.x
     assert east.intersection(west).length > 0
     assert np.isclose(tents.tilt_deg, 10.0).all()
-    without, _ = _plan(planes, basis, site_factors=synthetic_factors, ew_tilts=())
-    assert "ew_10" not in set(without.scenario)
+    without, _ = _plan(planes, basis, site_factors=synthetic_factors, tent_tilts=())
+    assert "tent_10" not in set(without.scenario)
+
+
+def test_row_shadow_factor():
+    from greenshadow.dimensionate import row_shadow_factor, solar_min_altitude
+    noon = 1.0 / np.tan(np.radians(solar_min_altitude(41.67)))
+    assert np.isclose(row_shadow_factor(41.67, 180.0, hours=0.0), noon)
+    # Four hours clear need more room than noon, and more still for a row
+    # turned towards the morning sun.
+    south = row_shadow_factor(41.67, 180.0)
+    assert noon < south < row_shadow_factor(41.67, 135.0)
+    # The share of a flat roof the spacing takes: ICAEN's table 4.2 (20, 33,
+    # 49, 62 % at 5, 10, 20, 35 deg), within a few points.
+    for tilt, icaen in ((5, 0.20), (10, 0.33), (20, 0.49), (35, 0.62)):
+        rise = np.sin(np.radians(tilt)) * row_shadow_factor(41.5, 180.0)
+        assert abs(rise / (np.cos(np.radians(tilt)) + rise) - icaen) < 0.035
+
+
+def test_rooftop_racks_follow_the_building(tmp_path, synthetic_factors):
+    from shapely.affinity import rotate
+    planes, basis = _flat_roof(tmp_path)
+    # Turned 20 deg anticlockwise: its sides face 340, 70, 160 and 250.
+    planes["geometry"] = [rotate(planes.geometry.iloc[0], 20.0, origin="centroid")]
+    modules, summary = _plan(planes, basis, site_factors=synthetic_factors, tent_tilts=(10,))
+    racks = modules[modules.scenario == "rack_20"]
+    assert len(racks) and np.allclose(racks.azimuth_deg, 160.0)
+    tents = modules[modules.scenario == "tent_10"]
+    faces = {round(a) % 360 for a in tents.azimuth_deg}
+    assert faces in ({70, 250}, {160, 340})
+    # Due South when fixed.
+    fixed, _ = _plan(planes, basis, site_factors=synthetic_factors, flat_azimuth_deg=180.0)
+    assert np.allclose(fixed[fixed.scenario == "rack_20"].azimuth_deg, 180.0)
+
+
+def test_rooftop_facade_band(tmp_path, synthetic_factors):
+    planes, basis = _flat_roof(tmp_path)
+    modules, _ = _plan(planes, basis, site_factors=synthetic_factors, setback_m=0.0,
+                       facade_clear_fraction=0.10, flat_azimuth_deg=180.0)
+    # 10 % of a 12 m square is a band 0.31 m wide.
+    inner = planes.geometry.iloc[0].buffer(-0.30, join_style="mitre")
+    assert modules.geometry.within(inner).all()
+    wide, _ = _plan(planes, basis, site_factors=synthetic_factors, setback_m=0.0,
+                    facade_clear_fraction=0.0, flat_azimuth_deg=180.0)
+    assert not wide.geometry.within(inner).all()
+
+
+def test_rooftop_north_faces(tmp_path, synthetic_factors):
+    transform = from_origin(300_000.0, 4_600_020.0, 0.5, 0.5)
+    path = tmp_path / "total.tif"
+    with rasterio.open(path, "w", driver="GTiff", width=40, height=40, count=2,
+                       dtype="float32", crs="EPSG:25831", transform=transform) as dst:
+        dst.write(np.stack([np.full((40, 40), v, dtype=np.float32)
+                            for v in (200_000.0, 100_000.0)]))
+    planes = gpd.GeoDataFrame(
+        {"part_id": ["gentle", "steep"], "plane_id": [0, 0], "tilt_deg": [20.0, 35.0],
+         "azimuth_deg": [0.0, 0.0]},
+        geometry=[box(300_002.0, 4_600_002.0, 300_009.0, 4_600_018.0),
+                  box(300_011.0, 4_600_002.0, 300_018.0, 4_600_018.0)], crs="EPSG:25831")
+    plan = dict(annual_energy_path=str(path), modules=(PVModuleSpec("1.78x1.14", 1.78, 1.14),),
+                module_efficiency=0.21, latitude_deg=41.67, n_workers=1,
+                site_factors=synthetic_factors)
+    _, summary = plan_pv_strings_in_buildings(planes, **plan)
+    assert set(summary.part_id) == {"gentle"}
+    _, summary = plan_pv_strings_in_buildings(planes, allowed_azimuth_range=None, **plan)
+    assert set(summary.part_id) == {"gentle", "steep"}

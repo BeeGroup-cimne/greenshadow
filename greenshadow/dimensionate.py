@@ -18,20 +18,28 @@ clears a POA threshold set by the best-lit module of the building, so shaded
 roof faces and the aprons around chimneys drop out while everything that still
 earns its keep is wired, however short the last string ends up.
 
-Two mounting regimes, split by the plane's own tilt:
+The scenarios follow ICAEN's criteria for the most PV a roof can take
+(*Criteris per al màxim aprofitament fotovoltaic de les cobertes dels
+edificis*, 2023, and its 2025 update): the most energy per m2 of roof, not the
+most per module. Split by the plane's own tilt (flat below 5 deg):
 
-- **Coplanar** on an inclined plane. The module takes the roof's orientation,
-  so the plane-of-array irradiation is what the ``mode="total"`` annual raster
-  already measured on that surface. Rows never self-shade, so they are packed
-  edge to edge; only the map footprint is foreshortened by cos(tilt).
-- **Racks** on a flat plane. Modules face South at a tilt chosen by sweeping
-  candidates, with the row pitch set so that no row shades the next at the
-  winter-solstice sun altitude. Because the panel orientation no longer matches
-  the surface, POA is reconstructed from the ``mode="fourier_poa"`` basis.
+- **Coplanar** on an inclined plane, whatever it faces: never a rack that
+  tilts or turns the modules towards the South. The module takes the roof's
+  orientation, so the plane-of-array irradiation is what the ``mode="total"``
+  annual raster already measured on that surface. Rows never self-shade, so
+  they are packed edge to edge; only the map footprint is foreshortened by
+  cos(tilt). Faces towards the North are equipped up to 25 deg of slope.
+- **Racks** on a flat plane, single orientation: aligned with the building,
+  facing the side of it nearest the South rather than due South, at low tilts
+  (5-15 deg; 0 deg does not wash clean), the rows spaced to stay clear of
+  each other four hours around noon at the winter solstice.
+- **Tents** on a flat plane, double orientation: two modules back to back
+  along either axis of the building, at 10 or 15 deg, close enough to need no
+  shading gap. ICAEN's first choice for a flat roof.
 
-The flat-roof sweep deliberately includes 0 deg: laying modules flat packs the
-most of them, and on a small or awkward roof that can beat a steeper tilt that
-yields more per module but fits fewer.
+Because rack and tent orientations no longer match the surface, their POA is
+reconstructed from the ``mode="fourier_poa"`` basis. A band along the
+facades, a share of the roof, is kept clear of modules for the wind.
 """
 
 import os
@@ -137,6 +145,81 @@ def solar_min_altitude(latitude_deg):
     so around the shortest days of the year, when there is little to lose.
     """
     return 90.0 - abs(latitude_deg) - 23.45
+
+
+def row_shadow_factor(latitude_deg, row_azimuth_deg, hours=4.0, min_altitude_deg=5.0):
+    """
+    Longest shadow a row casts behind it on the winter solstice, measured
+    across the rows, per metre of the row's height, over the ``hours`` centred
+    on solar noon.
+
+    A rack row spaced by height x this factor is free of its neighbour's
+    shade for those hours: four is ICAEN's design case (*Criteris per al
+    màxim aprofitament fotovoltaic*, 2023, section 4.3), 0 the noon-only rule
+    of ``solar_min_altitude``. The shadow is the component across the rows,
+    so a row turned off the South, aligned with its building, is held to the
+    sun that actually comes over it in the window. At 41.7 deg N a South row
+    needs 2.51 m per metre of height, against 2.16 at noon; the share of a
+    flat roof lost to the spacing comes out at 18, 30, 47 and 63 % at 5, 10,
+    20 and 35 deg, where ICAEN's table 4.2 has 20, 33, 49 and 62 %.
+    """
+    lat = np.radians(latitude_deg)
+    dec = np.radians(-23.45 if latitude_deg >= 0 else 23.45)
+    steps = max(int(round(hours / 0.1)), 0) + 1
+    hour_angle = np.radians(15.0 * np.linspace(-hours / 2.0, hours / 2.0, steps))
+    altitude = np.arcsin(np.clip(
+        np.sin(lat) * np.sin(dec) + np.cos(lat) * np.cos(dec) * np.cos(hour_angle), -1.0, 1.0))
+    altitude = np.maximum(altitude, np.radians(min_altitude_deg))
+    # Compass azimuth, from North clockwise.
+    azimuth = np.arctan2(np.sin(hour_angle),
+                         np.cos(hour_angle) * np.sin(lat) - np.tan(dec) * np.cos(lat)) + pi
+    across = np.cos(azimuth - np.radians(row_azimuth_deg)) / np.tan(altitude)
+    return float(max(across.max(), 0.0))
+
+
+def building_axis_deg(outline):
+    """
+    The building's axis, as the azimuth in [0, 90) of one side of its
+    minimum rotated rectangle: its sides face this plus multiples of 90.
+    """
+    if outline is None or outline.is_empty:
+        return 0.0
+    rectangle = shapely.minimum_rotated_rectangle(outline)
+    if rectangle.geom_type != "Polygon":
+        return 0.0
+    corners = np.asarray(rectangle.exterior.coords)
+    sides = np.diff(corners[:3], axis=0)
+    dx, dy = sides[np.argmax(np.hypot(sides[:, 0], sides[:, 1]))]
+    return float(np.degrees(np.arctan2(dx, dy)) % 90.0)
+
+
+def _facing_azimuths(axis_deg, target_deg=180.0):
+    """
+    The sides of a building with axis ``axis_deg`` that face within 45 deg of
+    ``target_deg`` - one, or the two either side of it on a building turned
+    by 45 deg, where ICAEN leaves the choice to the use of the building.
+    """
+    sides = (axis_deg + 90.0 * np.arange(4)) % 360.0
+    off = np.abs((sides - target_deg + 180.0) % 360.0 - 180.0)
+    return tuple(float(a) for a in sides[off <= 45.0 + 0.5])
+
+
+def _facade_inset(outline, fraction):
+    """
+    The outline shrunk until ``fraction`` of it is a band along the facades,
+    and the band's width in m.
+    """
+    if fraction <= 0 or outline.is_empty:
+        return outline, 0.0
+    target = outline.area * (1.0 - fraction)
+    low, high = 0.0, np.sqrt(outline.area) / 2.0
+    for _ in range(16):
+        middle = (low + high) / 2.0
+        if outline.buffer(-middle, join_style="mitre").area > target:
+            low = middle
+        else:
+            high = middle
+    return outline.buffer(-low, join_style="mitre"), low
 
 
 # ============================================================
@@ -459,68 +542,38 @@ def _obstacle_geometry(
 # PER-PLANE LAYOUT
 # ============================================================
 
-_COMPASS_POINTS = (
-    (0.0, "north"),
-    (45.0, "northeast"),
-    (90.0, "east"),
-    (135.0, "southeast"),
-    (180.0, "south"),
-    (225.0, "southwest"),
-    (270.0, "west"),
-    (315.0, "northwest"),
-)
-
-
-def _compass_name(azimuth_deg):
-    """
-    Short name for an azimuth, or ``az###`` when it sits between the points.
-
-    Only used to build scenario keys, so that a layer reads ``poa_south_10``
-    rather than ``poa_180_10``.
-    """
-    azimuth = float(azimuth_deg) % 360.0
-
-    for reference, name in _COMPASS_POINTS:
-        if min(abs(azimuth - reference), 360.0 - abs(azimuth - reference)) < 1.0:
-            return name
-
-    return f"az{azimuth:03.0f}"
-
-
-def _scenario_label(mount, tilt_deg, azimuth_deg):
+def _scenario_label(mount, tilt_deg):
     """
     Key identifying one mounting geometry across the whole municipality.
 
     ``"coplanar"`` covers every module laid flush with its roof plane, whatever
     that plane's own tilt and azimuth: the defining property is that the panel
     and the surface agree, so the ``mode="total"`` raster already measures its
-    POA. Racks are keyed by the orientation they impose instead -
-    ``"south_10"`` - because that orientation is the same on every flat roof in
-    the run and is therefore comparable across buildings.
+    POA. Racks and tents are keyed by their tilt - ``"rack_10"``,
+    ``"tent_10"`` - which is the same on every flat roof of the run; their
+    azimuth follows each building and is in the modules' ``azimuth_deg``.
     """
     if mount == "coplanar":
         return "coplanar"
-    if mount == "tent":
-        return f"ew_{float(tilt_deg):02.0f}"
-
-    return f"{_compass_name(azimuth_deg)}_{float(tilt_deg):02.0f}"
+    return f"{mount}_{float(tilt_deg):02.0f}"
 
 
 def _scenario_sort_key(scenario):
     """
-    Order scenarios for output: coplanar first, then racks by tilt, best last.
+    Order scenarios for output: coplanar first, then racks and tents by tilt,
+    best last.
     """
     if scenario == "coplanar":
-        return (0, 0.0, "")
+        return (0, "", 0.0)
     if scenario == "best":
-        return (2, 0.0, "")
+        return (2, "", 0.0)
 
     name, _, tilt = scenario.rpartition("_")
 
     try:
-        return (1, float(tilt), name)
+        return (1, name, float(tilt))
     except ValueError:
-        return (1, 0.0, scenario)
+        return (1, scenario, 0.0)
 
 
 BEST_SCENARIO = "best"
@@ -532,7 +585,7 @@ def write_scenario_layers(modules_gdf, output_path, *, layer_prefix="poa_"):
 
     The planner keeps every mounting geometry it costed, so the natural shape
     of the output is a stack of comparable layers - ``poa_coplanar``,
-    ``poa_south_05``, ``poa_south_10`` ... - rather than one table a reader has
+    ``poa_rack_05``, ``poa_rack_10`` ... - rather than one table a reader has
     to filter. ``poa_best`` holds the per-plane optimum, which is the layer to
     open when the question is how much this municipality could actually build.
 
@@ -580,9 +633,11 @@ def _layout_variants(plane, module, config):
 
     Yields ``(mount, tilt_deg, azimuth_deg, orientation, cell_u, cell_v,
     pitch_u, pitch_v)``. An inclined plane has two candidates, one per module
-    orientation; a flat plane has two per candidate tilt of a South rack
-    (``flat_tilts``) and two per tilt of an East-West tent (``ew_tilts``),
-    whose cell is the whole tent.
+    orientation; a flat plane has two per candidate tilt of a rack
+    (``flat_tilts``) and side of the building it faces, and two per tilt of a
+    tent (``tent_tilts``) and axis of the building its ridge follows, whose
+    cell is the whole tent. ``azimuth_deg`` is the rack's, or the tent's
+    ridge.
     """
     orientations = (
         ("portrait", module.width_m, module.length_m),
@@ -608,52 +663,68 @@ def _layout_variants(plane, module, config):
             )
         return
 
-    tan_alpha = np.tan(np.radians(max(config["row_shading_altitude_deg"], 5.0)))
+    # Racks and ridges follow the building (ICAEN: up to 10 % more modules
+    # than turning them due South, which more than makes up for the worse
+    # orientation), unless flat_azimuth_deg fixes them.
+    fixed = config["flat_azimuth_deg"]
+    axis = plane["axis_deg"]
+    rack_azimuths = (fixed,) if fixed is not None else _facing_azimuths(axis)
+    ridges = (fixed,) if fixed is not None else (axis, axis + 90.0)
 
-    for tilt in config["flat_tilts"]:
-        cos_tilt = np.cos(np.radians(tilt))
-        sin_tilt = np.sin(np.radians(tilt))
+    for azimuth in rack_azimuths:
+        if config["row_shading_altitude_deg"] is not None:
+            shadow = 1.0 / np.tan(np.radians(max(config["row_shading_altitude_deg"], 5.0)))
+        else:
+            shadow = row_shadow_factor(config["latitude_deg"], azimuth,
+                                       config["row_shading_hours"])
 
-        for name, dim_u, dim_v in orientations:
-            footprint_v = dim_v * cos_tilt
-            shadow_v = dim_v * sin_tilt / tan_alpha
+        for tilt in config["flat_tilts"]:
+            cos_tilt = np.cos(np.radians(tilt))
+            sin_tilt = np.sin(np.radians(tilt))
 
-            yield (
-                "rack",
-                float(tilt),
-                config["flat_azimuth_deg"],
-                name,
-                dim_u,
-                footprint_v,
-                dim_u + config["module_gap_m"],
-                footprint_v + shadow_v + config["row_gap_m"],
-            )
+            for name, dim_u, dim_v in orientations:
+                footprint_v = dim_v * cos_tilt
+                shadow_v = dim_v * sin_tilt * shadow
 
-    # East-West tents: two modules back to back on a North-South ridge, the
-    # tents side by side with a maintenance aisle every few of them, spread
-    # as an even gap. A cell is one tent; _plan_plane splits it into its two
-    # faces. Their low tilt throws hardly any shadow on the next tent.
-    aisle = config["ew_aisle_m"] / max(config["ew_tents_per_aisle"], 1)
-    for tilt in config["ew_tilts"]:
-        cos_tilt = np.cos(np.radians(tilt))
-        for name, dim_u, dim_v in orientations:
-            tent_u = 2.0 * dim_v * cos_tilt
-            yield (
-                "tent",
-                float(tilt),
-                config["flat_azimuth_deg"],
-                name,
-                tent_u,
-                dim_u,
-                tent_u + aisle,
-                dim_u + config["module_gap_m"],
-            )
+                yield (
+                    "rack",
+                    float(tilt),
+                    float(azimuth),
+                    name,
+                    dim_u,
+                    footprint_v,
+                    dim_u + config["module_gap_m"],
+                    footprint_v + shadow_v + config["row_gap_m"],
+                )
+
+    # Tents: two modules back to back on a ridge, the tents side by side with
+    # a maintenance aisle every few of them, spread as an even gap (ICAEN: 5-8
+    # % of the area in aisles). A cell is one tent; _plan_plane splits it
+    # into its two faces. Below 20 deg they throw no shadow on the next tent
+    # worth a gap. Either axis of the building does, ICAEN finds, as well as
+    # the other: the one that fits more wins.
+    aisle = config["tent_aisle_m"] / max(config["tents_per_aisle"], 1)
+    for ridge in ridges:
+        for tilt in config["tent_tilts"]:
+            cos_tilt = np.cos(np.radians(tilt))
+            for name, dim_u, dim_v in orientations:
+                tent_u = 2.0 * dim_v * cos_tilt
+                yield (
+                    "tent",
+                    float(tilt),
+                    float(ridge) % 360.0,
+                    name,
+                    tent_u,
+                    dim_u,
+                    tent_u + aisle,
+                    dim_u + config["module_gap_m"],
+                )
 
 
 def _tent_faces(tents, grid_azimuth_deg):
     """
-    Split each East-West tent cell into its two modules: ``(faces,
-    azimuths)``, the face towards the East first.
+    Split each tent cell into its two modules: ``(faces, azimuths)``, the
+    face to the left of the ridge (East of a North-South one) first.
 
     The cells come from ``_grid_in_polygon`` with their local +v axis on
     ``grid_azimuth_deg``; the ridge runs along it, so the faces look at
@@ -769,7 +840,7 @@ def _plan_plane(plane, module, config):
             / 1000.0
         )
 
-        scenario = _scenario_label(mount, tilt_deg, azimuth_deg)
+        scenario = _scenario_label(mount, tilt_deg)
 
         records = []
         for index, cell in enumerate(cells):
@@ -913,14 +984,17 @@ def plan_pv_strings_in_buildings(
     weather_years=None,
     site_factors_path=None,
     flat_slope_threshold_deg=5.0,
-    flat_tilts=(0, 5, 10, 15, 20, 25, 30, 35),
-    flat_azimuth_deg=180.0,
-    ew_tilts=(10, 15),
-    ew_aisle_m=0.6,
-    ew_tents_per_aisle=4,
+    flat_tilts=(5, 10, 15),
+    flat_azimuth_deg=None,
+    tent_tilts=(10, 15),
+    tent_aisle_m=0.6,
+    tents_per_aisle=4,
     allowed_azimuth_range=(90.0, 270.0),
+    north_max_tilt_deg=25.0,
     latitude_deg=None,
+    row_shading_hours=4.0,
     row_shading_altitude_deg=None,
+    facade_clear_fraction=0.05,
     setback_m=0.3,
     module_gap_m=0.02,
     row_gap_m=0.02,
@@ -944,8 +1018,9 @@ def plan_pv_strings_in_buildings(
 
     Every mounting geometry that was costed survives into the output as its own
     **scenario**, rather than being optimised away: ``"coplanar"`` for modules
-    laid flush with an inclined roof, ``"south_05"``, ``"south_10"`` ... for
-    racks on a flat one, and ``"best"`` for the per-plane optimum. They are
+    laid flush with an inclined roof, ``"rack_05"`` ... ``"rack_15"`` and
+    ``"tent_10"``, ``"tent_15"`` for racks and tents on a flat one, and
+    ``"best"`` for the per-plane optimum. They are
     written as one GeoPackage layer each, so the scenarios can be compared in
     GIS side by side.
 
@@ -1012,33 +1087,56 @@ def plan_pv_strings_in_buildings(
     site_factors_path : str, optional
         CSV the site factors used are written to.
     flat_slope_threshold_deg : float, default=5.0
-        Below this tilt a plane counts as flat and gets racks. Above it the
-        plane is steep enough that a rack would fight the roof.
-    flat_tilts : sequence of float, default=(0, 5, ..., 35)
-        Rack tilts to sweep on flat planes. 0 is included on purpose: flat-laid
-        modules need no inter-row gap, so on a cramped roof the extra count can
-        outweigh the lower yield per module.
-    flat_azimuth_deg : float, default=180.0
-        Rack azimuth, degrees from North clockwise. 180 is due South. East-West
-        tents run their ridges along it.
-    ew_tilts : sequence of float, default=(10, 15)
-        Tilts of the East-West tents swept on flat planes, as scenarios
-        ``ew_10``, ``ew_15``: two modules back to back on a North-South
-        ridge, the tents side by side. () leaves them out.
-    ew_aisle_m, ew_tents_per_aisle : float, int, default=0.6, 4
-        A maintenance aisle of ``ew_aisle_m`` every ``ew_tents_per_aisle``
-        tents, laid as an even gap between tents.
+        Below this tilt a plane counts as flat and gets racks and tents; above
+        it, modules flush with the roof (ICAEN's split, as its criteria).
+    flat_tilts : sequence of float, default=(5, 10, 15)
+        Rack tilts swept on flat planes, as scenarios ``rack_05`` ...
+        ICAEN: as low as will wash clean in the rain, 5 deg, and ideally
+        about 10; the extra spacing of a steeper rack costs more modules than
+        its yield per module gains, and 35 deg, the classic optimum, is the
+        worst choice per m2 and per euro. 0 is no longer swept: flat modules
+        do not wash clean.
+    flat_azimuth_deg : float, optional
+        By default the racks face the side of their building nearest the
+        South (both sides of a building turned 45 deg) and the tents follow
+        either axis of it, ICAEN's alignment with the roof. A value turns every
+        rack to that azimuth - 180 due South, as before 2026-11 - and runs
+        every ridge along it.
+    tent_tilts : sequence of float, default=(10, 15)
+        Tilts of the tents swept on flat planes, as scenarios ``tent_10``,
+        ``tent_15``: two modules back to back on a ridge, the tents side by
+        side, ICAEN's double orientation (standard structures stop at 15 deg,
+        and at 20 the tents begin to shade each other). () leaves them out.
+    tent_aisle_m, tents_per_aisle : float, int, default=0.6, 4
+        A maintenance aisle of ``tent_aisle_m`` every ``tents_per_aisle``
+        tents, laid as an even gap: about 7 % of the array, within ICAEN's
+        5-8 %. Racks need none; their row spacing is wider.
     allowed_azimuth_range : tuple of float or None, default=(90.0, 270.0)
-        Inclined planes facing outside this window - roughly East through South
-        to West - are skipped. North-facing roof faces are not worth equipping.
-        Pass None to keep every orientation, North included, and let the POA
-        each module reports carry that judgement instead.
+        Inclined planes facing this window - East through South to West -
+        are equipped at any slope; the rest only up to
+        ``north_max_tilt_deg``. None keeps every orientation and slope, and
+        lets the POA each module reports carry that judgement instead.
+    north_max_tilt_deg : float or None, default=25.0
+        Slope up to which a plane facing outside ``allowed_azimuth_range``
+        is still equipped: ICAEN finds a North roof of 20-25 deg yields over
+        1,000 equivalent hours in Catalonia, more than a South one in
+        Germany. None refuses those planes whatever their slope.
     latitude_deg : float, optional
         Site latitude, used for the inter-row spacing. Taken from the raster
         centre when omitted.
+    row_shading_hours : float, default=4.0
+        Hours around noon at the winter solstice in which no rack row may
+        shade the next, ICAEN's design case (``row_shadow_factor``).
     row_shading_altitude_deg : float, optional
-        Sun altitude the rows must clear. Defaults to ``solar_min_altitude``,
-        i.e. winter-solstice noon, the standard no-shading design case.
+        A sun altitude to clear instead, as before 2026-11 (then
+        ``solar_min_altitude``, winter-solstice noon), whatever the rows face.
+    facade_clear_fraction : float, default=0.05
+        Share of each building's roof kept clear of modules as a band along
+        its facades, against the turbulence of the wind at the edge: ICAEN
+        reckons 5-10 %. The band is of even width, about 0.1 m on a house
+        and 1 m on a large warehouse; it comes on top of ``setback_m`` or of
+        the edge setback of ``buildable_areas``, whichever is wider. 0
+        leaves it out.
     setback_m : float, default=0.3
         Margin kept clear inside every roof edge, for access and wind uplift.
     obstacle_residual_m : float or None, default=0.15
@@ -1173,11 +1271,22 @@ def plan_pv_strings_in_buildings(
         # POA it earns says for itself whether it is worth equipping.
         usable = pd.Series(True, index=planes.index)
     else:
+        # ICAEN: every pitched roof takes modules flush with it, the faces
+        # towards the North too as long as they are not too steep.
         low, high = allowed_azimuth_range
         usable = (planes["mount"] == "rack") | (
             (planes[azimuth_column] >= low) & (planes[azimuth_column] <= high)
         )
+        if north_max_tilt_deg is not None:
+            usable |= planes[tilt_column] <= north_max_tilt_deg
     usable &= planes.geometry.area >= min_plane_area_m2
+
+    # The whole roof of each building, every plane of it, for its axis and
+    # the band along its facades.
+    roofs = {
+        building: list(geometries)
+        for building, geometries in planes.geometry.groupby(planes[building_id_column], sort=False)
+    }
     planes = planes[usable]
 
     needs_basis = (planes["mount"] == "rack").any()
@@ -1213,9 +1322,6 @@ def plan_pv_strings_in_buildings(
             (bounds.bottom + bounds.top) / 2.0,
         )
 
-    if row_shading_altitude_deg is None:
-        row_shading_altitude_deg = solar_min_altitude(latitude_deg)
-
     if module_efficiency is None:
         module_efficiency = default_module_efficiency()
 
@@ -1236,11 +1342,14 @@ def plan_pv_strings_in_buildings(
         "module_efficiency": module_efficiency,
         "factors": factors,
         "flat_tilts": tuple(flat_tilts),
-        "flat_azimuth_deg": float(flat_azimuth_deg),
-        "ew_tilts": tuple(ew_tilts or ()),
-        "ew_aisle_m": float(ew_aisle_m),
-        "ew_tents_per_aisle": int(ew_tents_per_aisle),
-        "row_shading_altitude_deg": float(row_shading_altitude_deg),
+        "flat_azimuth_deg": None if flat_azimuth_deg is None else float(flat_azimuth_deg),
+        "tent_tilts": tuple(tent_tilts or ()),
+        "tent_aisle_m": float(tent_aisle_m),
+        "tents_per_aisle": int(tents_per_aisle),
+        "latitude_deg": float(latitude_deg),
+        "row_shading_hours": float(row_shading_hours),
+        "row_shading_altitude_deg": (None if row_shading_altitude_deg is None
+                                     else float(row_shading_altitude_deg)),
         "module_gap_m": module_gap_m,
         "row_gap_m": row_gap_m,
         "min_poa_ratio": 0.0 if min_poa_ratio is None else float(min_poa_ratio),
@@ -1283,6 +1392,8 @@ def plan_pv_strings_in_buildings(
         "setback_m": setback_m,
         "obstacle_residual_m": obstacle_residual_m,
         "buildable": _buildable_lookup(buildable_areas, building_id_column, plane_id_column),
+        "roofs": roofs,
+        "facade_clear_fraction": float(facade_clear_fraction or 0.0),
         "dsm_path": dsm_path,
         "dsm_transform": dsm_transform,
         "dsm_nodata": dsm_nodata,
@@ -1383,6 +1494,13 @@ def _plan_building(k):
     building_summary = []
 
 
+    # The roof's outline, its planes fused across the seams, sets the axis
+    # the racks and tents follow and the band along the facades.
+    outline = shapely.union_all(job["roofs"][building_id])
+    outline = outline.buffer(0.05, join_style="mitre").buffer(-0.05, join_style="mitre")
+    axis_deg = building_axis_deg(outline)
+    inner, _ = _facade_inset(outline, job["facade_clear_fraction"])
+
     contexts = []
 
     for _, plane in building_planes.iterrows():
@@ -1402,6 +1520,8 @@ def _plan_building(k):
             basis_src=basis_src,
             total_src=total_src,
             total_pixel_area=total_pixel_area,
+            facade_inner=inner if job["facade_clear_fraction"] > 0 else None,
+            axis_deg=axis_deg,
         )
         if context is not None:
             contexts.append(context)
@@ -1683,6 +1803,8 @@ def _plane_context(
     total_src,
     total_pixel_area,
     buildable=None,
+    facade_inner=None,
+    axis_deg=0.0,
 ):
     """
     Everything about one plane that does not depend on the module size.
@@ -1693,6 +1815,8 @@ def _plane_context(
 
     ``buildable``, when given, is the plane's usable area worked out
     upstream; it replaces both the setback and the obstacle cut.
+    ``facade_inner`` is the building's roof less the band along its facades,
+    and ``axis_deg`` the axis its racks and tents follow.
     """
     geometry = plane.geometry
 
@@ -1714,6 +1838,12 @@ def _plane_context(
             )
             if obstacles is not None:
                 buildable = buildable.difference(obstacles)
+
+    if facade_inner is not None and not buildable.is_empty:
+        buildable = buildable.intersection(facade_inner)
+        if buildable.geom_type not in ("Polygon", "MultiPolygon"):
+            buildable = shapely.MultiPolygon(
+                [g for g in getattr(buildable, "geoms", []) if g.geom_type == "Polygon"])
 
     if buildable.is_empty:
         return None
@@ -1742,6 +1872,7 @@ def _plane_context(
         "mount": mount,
         "tilt_deg": tilt_deg,
         "azimuth_deg": float(plane[azimuth_column]),
+        "axis_deg": axis_deg,
         "buildable": buildable,
         "buildable_area_m2": buildable.area / np.cos(np.radians(tilt_deg)),
         "roof_area_m2": geometry.area / np.cos(np.radians(tilt_deg)),

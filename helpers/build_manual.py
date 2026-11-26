@@ -545,9 +545,9 @@ def _draw_dual_axis(ctx, system, ax, spacing, colour, summer, winter):
 
 
 def _draw_roof_section(ctx, system, ax):
-    """A roof system across, to scale, with the winter noon shadow of racks."""
+    """A roof system across, to scale, with the winter shadow racks are spaced for."""
     colour = KIND_COLOURS["roof"]
-    from greenshadow.dimensionate import DEFAULT_MODULES
+    from greenshadow.dimensionate import DEFAULT_MODULES, row_shadow_factor
     module = DEFAULT_MODULES[2] if system.cover == "tile" else DEFAULT_MODULES[1]
     _, winter = _solstice_altitudes()
     if system.mount == "coplanar":
@@ -574,12 +574,15 @@ def _draw_roof_section(ctx, system, ax):
         title = (f"{system.label}\n{module.name} portrait, {gap * 100:.0f} cm off the "
                  f"{system.cover}")
     else:
-        tilt = 30.0 if system.mount == "rack" else 10.0
+        tilt = 10.0
         length = module.length_m
         height_off = 0.25
         if system.mount == "rack":
             plan = length * np.cos(np.radians(tilt))
             rise = length * np.sin(np.radians(tilt))
+            # The sun the rows are spaced for: the lowest, across the rows,
+            # in the four hours around noon of 21 December.
+            winter = np.degrees(np.arctan(1.0 / row_shadow_factor(LATITUDE_DEG, 180.0)))
             pitch = plan + rise / np.tan(np.radians(winter)) + 0.02
             rows = [(k * pitch) for k in range(3)]
             for x in rows:
@@ -590,12 +593,12 @@ def _draw_roof_section(ctx, system, ax):
             seg = (rows[0], height_off + rise, rows[0] + plan, height_off)
             start, stop = _shadow_interval(seg, winter)
             ax.plot([start, stop], [-0.06, -0.06], color="#56B4E9", lw=4,
-                    label=f"Noon shadow, 21 December ({winter:.0f}°)")
+                    label=f"Shadow at 10:00 and 14:00, 21 December ({winter:.0f}° across)")
             _dimension(ax, rows[0], height_off + rise + 0.35, rows[1],
                        height_off + rise + 0.35, f"row pitch {pitch:.2f} m")
             right = rows[-1] + plan + 0.5
             title = (f"{system.label}\n{module.name} portrait at {tilt:.0f}°, rows clear "
-                     f"at winter-solstice noon")
+                     f"4 h around winter-solstice noon")
             ax.set_xlabel("North ← → South, m")
         else:
             plan = 2 * length * np.cos(np.radians(tilt)) + 0.02
@@ -751,8 +754,8 @@ def _fig_roof_section(ctx, key):
 ROOF_PLANS = {
     "roof_coplanar_tile": ("poa_coplanar", "coplanar", "tile", (4.0, 8.0)),
     "roof_coplanar_sheet": ("poa_coplanar", "coplanar", "sheet", (60.0, 120.0)),
-    "roof_flat_south": ("poa_south_30", "south_30", None, (30.0, 120.0)),
-    "roof_flat_ew": ("poa_ew_10", "ew_10", None, (30.0, 120.0)),
+    "roof_flat_south": ("poa_rack_10", "rack_10", None, (30.0, 120.0)),
+    "roof_flat_ew": ("poa_tent_10", "tent_10", None, (30.0, 120.0)),
 }
 
 

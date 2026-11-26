@@ -5,7 +5,7 @@ What changed in greenshadow, newest first. Dates are those of the commits;
 documents in [docs/](docs/README.md) describe the current behaviour in
 detail.
 
-## Unreleased
+## 1.2.0 - 2026-11-26 - PV catalogue and costs, grid, pilots in Portugal, FVG and Crete, ICAEN rooftops
 
 ### Added
 - **Roofs in Portugal and FVG.** Catalonia's roof stage (detector with its
@@ -50,6 +50,31 @@ detail.
   the days of a daily analysis start at local midnight.
 
 ### Changed
+- **Rooftop PV by ICAEN's criteria** (*Criteris per al màxim aprofitament
+  fotovoltaic de les cobertes dels edificis*, 2023, and its 2025 update;
+  `docs/rooftop_pv.md` §1 maps them one by one). Flat roofs: racks face the
+  side of the building nearest the South instead of due South, at 5, 10 and
+  15° (`rack_05` ... `rack_15`, were `south_00` ... `south_35`: flat modules
+  do not wash clean, steep racks waste the roof); tents along either axis of
+  the building (`tent_10`, `tent_15`, were `ew_*` on a North-South ridge;
+  `ew_tilts`, `ew_aisle_m`, `ew_tents_per_aisle` are now `tent_tilts`,
+  `tent_aisle_m`, `tents_per_aisle`); the rack rows clear of each other
+  four hours around winter-solstice noon (`row_shadow_factor`,
+  `row_shading_hours`), not just at noon. Pitched roofs: North faces are
+  equipped up to 25° (`north_max_tilt_deg`), and the pipeline no longer
+  passes `allowed_azimuth_range=None`. A band along the facades, 5 % of
+  each roof, is kept clear (`facade_clear_fraction`). `flat_azimuth_deg=180`,
+  `row_shading_altitude_deg` and the old `flat_tilts` bring the former
+  layouts back. Alpicat (full run of 2026-11-25): `best` 112,695
+  modules, 53.1 MWp, 67.4 GWh/year, against 116,658, 54.5 and 69.3 - the
+  flat 0° modules that won most flat roofs give way to tents (11.4 GWh)
+  and 5° racks (2.8 GWh); the facade band takes about 0.9 GWh and the
+  steep North faces 0.2. Tents, now aligned, fit on 487 buildings instead
+  of 449 and yield 12 % more. Median building unchanged (p10 −6 %,
+  p90 +5 %). The rooftop systems keep their keys (`roof_flat_south`,
+  `roof_flat_ew`). Alpicat was run again from scratch with them
+  (`docs/example_run_alpicat.md`: 2:04 h, the rooftop planner 1:32 against
+  0:30 before), and the manual's roof plans and Alpicat tables rebuilt.
 - **The grid connection is precomputed, never assessed** (decision of
   2026-11-10): every roof and parcel scenario carries its connection -
   level, node, distance, cost in three variants, line loss, published room,

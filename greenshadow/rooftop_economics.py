@@ -8,7 +8,8 @@ and scenario, from the PV catalogue (``greenshadow.pv_catalogue``).
 
 Each module the planner placed is on one of four rooftop systems
 (``ROOFTOP_SYSTEMS``): flush with a tiled or a sheet roof, on a ballasted
-South rack, or on a ballasted East-West tent. Which of the first two a
+single-orientation rack, or on a ballasted double-orientation tent - racks
+and tents aligned with the building, as ICAEN recommends. Which of the first two a
 pitched roof is comes from the building's use - homes and services are tiled,
 farm and industrial buildings sheeted - and, without a use, a tiled roof. The
 use also decides the modules (all-black on homes) and the installation labour
@@ -80,12 +81,16 @@ ROOFTOP_SYSTEMS = (
     RooftopSystem("roof_coplanar_sheet", "Flush with a sheet or sandwich-panel roof, clamps",
                   "coplanar", "sheet", "structure_roof_coplanar_sheet",
                   "Farm and industrial buildings; cheapest"),
-    RooftopSystem("roof_flat_south", "Ballasted South rack on a flat roof",
+    # The keys keep their names of when racks faced due South and tents
+    # East-West; both now follow the building.
+    RooftopSystem("roof_flat_south", "Ballasted single-orientation rack on a flat roof",
                   "rack", None, "structure_roof_flat_south",
-                  "Rows clear of each other at winter-solstice noon; check the ballast load"),
-    RooftopSystem("roof_flat_ew", "Ballasted East-West tent on a flat roof",
+                  "5-15 degrees, facing the side of the building nearest the South; rows "
+                  "clear of each other 4 h at the winter solstice; check the ballast load"),
+    RooftopSystem("roof_flat_ew", "Ballasted double-orientation tent on a flat roof",
                   "tent", None, "structure_roof_flat_ew",
-                  "10-15 degree tents, a maintenance aisle every few tents"),
+                  "10-15 degree tents along an axis of the building, a maintenance aisle "
+                  "every few tents"),
 )
 
 #: Building use (hypercadaster_ES / Spanish cadastre ``building_use``, by

@@ -21,22 +21,46 @@ Inputs: the roof planes of [roof_inference.md](roof_inference.md) and the
 irradiation rasters of [solar_energy.md](solar_energy.md), both built on the
 DSM **with** vegetation, since the trees around a roof stay.
 
-## 1. Two mounting regimes
+## 1. Mounting regimes: ICAEN's criteria
 
-Split by the plane's own tilt (`flat_slope_threshold_deg` = 5°):
+The mountings and the rules for which faces take modules follow ICAEN's
+*Criteris per al màxim aprofitament fotovoltaic de les cobertes dels
+edificis* (2023) and its 2025 update: the most energy per m² of roof, not
+the most per module. The planner's defaults apply them:
+
+| ICAEN criterion | In the planner |
+|---|---|
+| Pitched roofs (over 5°): modules flush with the roof, never a rack that tilts or turns them towards the South | `coplanar` on every plane over `flat_slope_threshold_deg` (5°) |
+| North-facing pitched roofs are worth equipping up to 20-25° (over 1,000 equivalent hours in Catalonia) | planes facing outside `allowed_azimuth_range` (90-270°) are kept up to `north_max_tilt_deg` (25°) |
+| Flat roofs: double orientation first, up to 20° without shading gaps, standard structures at 10-15° | `tent_10`, `tent_15` (`tent_tilts`) |
+| Modules aligned with the roof, not due South (up to 10 % more modules, +9 % energy) | racks face the side of the building nearest the South; tent ridges follow either axis of the building, the one that fits more wins |
+| Single orientation: low tilt, ideally about 10°, at least 5° to wash clean | `rack_05`, `rack_10`, `rack_15` (`flat_tilts`); 0° is no longer swept |
+| Rows free of shade four hours at the winter solstice | rack pitch from `row_shadow_factor` (`row_shading_hours`=4) |
+| 5-10 % of the roof clear along the facades (wind) | a band of even width, `facade_clear_fraction` (5 %) of the building's roof |
+| 5-8 % of the array in maintenance aisles | a `tent_aisle_m` (0.6 m) aisle every `tents_per_aisle` (4) tents, about 7 %; the rack spacing is wider |
+| Smaller modules fill a roof better | the three module sizes, one per building, the one yielding most |
+| Fill the roof even when the export is limited, oversizing the field | the roof's whole capacity is planned; the 100 kW export cap is precomputed beside it (§5) |
 
 | Regime | Planes | Orientation | Irradiation read from | Rows |
 |---|---|---|---|---|
 | **Coplanar** | inclined | the roof's own tilt and azimuth | `total` raster: it already measures direct + diffuse on that surface (Wh per pixel → Wh/m²) | edge to edge; never self-shade |
-| **Racks** | flat | South (`flat_azimuth_deg`) at each tilt of `flat_tilts` (0, 5 ... 35°) | `fourier_poa` basis, reconstructed at the rack's tilt | pitched so no row shades the next at `row_shading_altitude_deg` |
-| **East-West tents** | flat | two modules back to back on a North-South ridge, East and West faces at each tilt of `ew_tilts` (10, 15°) | `fourier_poa` basis, each face at its own azimuth | tents side by side; a `ew_aisle_m` (0.6 m) aisle every `ew_tents_per_aisle` (4) tents, laid as an even gap |
+| **Racks** (single orientation) | flat | the side of the building nearest the South (both sides of a building turned 45°), at each tilt of `flat_tilts` (5, 10, 15°) | `fourier_poa` basis, reconstructed at the rack's tilt and azimuth | spaced so that no row shades the next in the `row_shading_hours` (4) around winter-solstice noon |
+| **Tents** (double orientation) | flat | two modules back to back on a ridge along either axis of the building, at each tilt of `tent_tilts` (10, 15°) | `fourier_poa` basis, each face at its own azimuth | tents side by side; a `tent_aisle_m` (0.6 m) aisle every `tents_per_aisle` (4) tents, laid as an even gap |
 
-The row-shading altitude defaults to `solar_min_altitude(latitude)`, the
-sun at winter-solstice noon. The rack sweep deliberately includes 0°: flat
-modules need no gap between rows, and on a small or awkward roof the extra
-count can beat a steeper tilt that yields more per module but fits fewer.
-Inclined planes facing outside `allowed_azimuth_range` (90-270°) are
-skipped; None keeps every orientation.
+The building's axis is the side of the minimum rotated rectangle of all its
+planes (`building_axis_deg`). `flat_azimuth_deg` fixes every rack's azimuth
+and ridge instead - 180 gives the racks due South and East-West tents of
+before 2026-11.
+
+The rack spacing is the longest shadow a row casts behind it, across the
+rows, between 10:00 and 14:00 solar time on 21 December. At Alpicat
+(41.7° N) a South row needs 2.51 m per metre of height (2.16 at noon, the
+rule before 2026-11, still available as `row_shading_altitude_deg`); the
+share of a flat roof the spacing takes comes out at 18, 30, 47 and 63 % at
+5, 10, 20 and 35°, where ICAEN's table 4.2 has 20, 33, 49 and 62 %. A row
+turned towards the morning or the afternoon sun needs more (2.76 facing
+South-East). `allowed_azimuth_range=None` keeps every face, North ones of
+any slope too.
 
 ## 2. Packing
 
@@ -49,8 +73,12 @@ skipped; None keeps every orientation.
   pixels more than `obstacle_residual_m` (0.15 m; None skips this) off the
   fitted plane are cut out as clutter when `dsm_path` is given - on the
   refined roof DSM, which has flattened most of it.
+* **Facade band.** Either way, the building's roof - its planes fused - is
+  shrunk until `facade_clear_fraction` (5 %) of it is a band along the
+  facades, and the planes keep what lies inside: about 0.1 m on a house,
+  1 m on a large warehouse, ICAEN's 5-10 % against the wind at the edge.
 * A grid of module cells, oriented along the plane's aspect (coplanar) or
-  due South (racks), is laid fully inside the polygon. Its origin is swept
+  the building's axis (racks and tents), is laid fully inside the polygon. Its origin is swept
   over `phase_steps × phase_steps` sub-pitch offsets and the arrangement with
   the most modules wins - a half-cell shift is often worth a row.
 * Each candidate size of `modules` (`DEFAULT_MODULES`: the standard 2382,
@@ -79,24 +107,30 @@ skipped; None keeps every orientation.
 * **Strings** of `string_size` (18) modules, the last one as short as
   `min_string_size` (1) allows. `string_size=None` wires each plane as one
   string, dropping the electrical grouping.
-* `objective="energy"` (default) maximises annual kWh off the roof, which on
-  a flat roof usually means laying modules flat; `"specific_yield"`
-  maximises kWh/kWp, for when modules or the inverter are the constraint.
+* `objective="energy"` (default) maximises annual kWh off the roof -
+  ICAEN's objective - which on a flat roof usually means tents or the
+  lowest rack; `"specific_yield"` maximises kWh/kWp, for when modules or the
+  inverter are the constraint.
 
 The Catalan pipeline asks for **roof capacity**, not a wiring design:
-`string_size=None`, `min_poa_ratio=None`, `allowed_azimuth_range=None`,
-`setback_m=0.05`, `phase_steps=5`, and the usable area of the roof obstacle
-stage as `buildable_areas` (its setbacks then replace `setback_m`). Override
-them with `PipelineConfig.roof_pv_options`.
+`string_size=None`, `min_poa_ratio=None`, `setback_m=0.05`,
+`phase_steps=5`, and the usable area of the roof obstacle stage as
+`buildable_areas` (its setbacks then replace `setback_m`); the mountings and
+which faces take modules are ICAEN's, the planner's defaults. Until 2026-11
+it also passed `allowed_azimuth_range=None`, equipping North faces of any
+slope. Override them with `PipelineConfig.roof_pv_options`.
 
 ## 4. Scenarios and outputs
 
 Every mounting costed survives as a **scenario**: `coplanar` (inclined
-planes), `south_00` ... `south_35` (racks on flat planes), `ew_10` and
-`ew_15` (East-West tents on flat planes), and `best`, the per-plane optimum -
+planes), `rack_05`, `rack_10`, `rack_15` (racks on flat planes), `tent_10`
+and `tent_15` (tents on flat planes), and `best`, the per-plane optimum -
 the only scenario that covers a whole roof that has both kinds of plane.
+Racks and tents are keyed by tilt alone: their azimuth follows each building
+and is in the modules' `azimuth_deg`. Before 2026-11 they were
+`south_00` ... `south_35` and `ew_10`, `ew_15`.
 
-* `pv_modules.gpkg`: one layer per scenario (`poa_coplanar`, `poa_south_05`,
+* `pv_modules.gpkg`: one layer per scenario (`poa_coplanar`, `poa_rack_05`,
   ..., `poa_best`), one polygon per module with its plane, string,
   `poa_kwh_m2`, `energy_kwh` and `peak_kw`. The file is rewritten from
   scratch, so a scenario that disappears leaves no stale layer.
@@ -111,11 +145,17 @@ the only scenario that covers a whole roof that has both kinds of plane.
 Both frames are long: a building appears once per scenario. **Filter to one
 scenario** (usually `best`) before summing.
 
-Alpicat, 2023 weather with the loss chain and the pipeline's capacity
-settings (2026-11-09): 116,658 modules on 1,338 buildings in `best`,
-54.5 MWp, 69.3 GWh/year (1,273 kWh/kWp); 95 % of it in 1762 mm modules.
-Central capex 35.3 M€ (0.65 €/Wp): homes 0.73 €/Wp with a median LCOE of
-66 €/MWh, farm buildings 0.58 and 57, industrial 0.51 and 53.
+Alpicat, 2023 weather with the loss chain, the pipeline's capacity
+settings and ICAEN's criteria (full run of 2026-11-25): 112,695 modules on
+1,338 buildings in `best`, 53.1 MWp, 67.4 GWh/year (1,270 kWh/kWp); 90 %
+of it in 1762 mm modules. Central capex 34.4 M€ (0.65 €/Wp): homes
+0.73 €/Wp with a median LCOE of 66 €/MWh, farm buildings 0.58 and 56,
+industrial 0.50 and 53. Flat roofs alone: `tent_15` 14.5 GWh on 489
+buildings, `rack_05` 14.0 GWh on 546, both at a median LCOE of about
+80 €/MWh. Before ICAEN's criteria (2026-11-09): 116,658 modules,
+54.5 MWp, 69.3 GWh/year, 35.3 M€ - flat 0° modules won most flat roofs;
+the facade band takes about 0.9 GWh of the difference and the North faces
+over 25° 0.2 GWh.
 
 `n_workers` plans buildings in forked processes; the output does not
 depend on it.
@@ -163,8 +203,14 @@ the LCOE stay the plant's.
 * Coplanar modules take the plane's irradiation as sampled from the `total`
   raster; temperature, incidence angle and clipping are those of an unshaded
   module of the same orientation class, not of each module's own hours.
-* Racks face South, tents East-West, both aligned with grid North rather
-  than with the building; ballast loads are not checked.
+* Racks and tents follow the building's minimum rotated rectangle, which
+  on an L-shaped or irregular building may follow one wing only; ballast
+  loads are not checked.
+* No consumption profile: ICAEN turns a building at 45° towards the South-
+  East or the South-West by when it uses its energy; the planner tries both
+  and keeps the one yielding most. Rooftop oversizing against an export
+  limit (ICAEN §5) is not planned: the roof is filled, and the cap is
+  reported beside it.
 * Costs without self-consumption: LCOE, not NPV. Without a grid the
   connection is not costed.
 * Without `buildable_areas`, clutter removal depends on the refined roof

@@ -14,8 +14,8 @@ The performance ratio is that of the loss chain ([pv_losses.md](pv_losses.md)) w
 |---|---|---|---|---|---|---|---|---|
 | `roof_coplanar_tile` Flush with a tiled roof, hooks and rails | topcon_mono, all-black | – | 5 | 0.731 | 1.106 | 1.771 | 18.9 | 0.838 |
 | `roof_coplanar_sheet` Flush with a sheet or sandwich-panel roof, clamps | topcon_mono | – | 100 | 0.389 | 0.536 | 0.780 | 16.9 | 0.838 |
-| `roof_flat_south` Ballasted South rack on a flat roof | topcon_mono | – | 100 | 0.420 | 0.578 | 0.834 | 17.0 | 0.838 |
-| `roof_flat_ew` Ballasted East-West tent on a flat roof | topcon_mono | – | 100 | 0.409 | 0.557 | 0.802 | 16.9 | 0.838 |
+| `roof_flat_south` Ballasted single-orientation rack on a flat roof | topcon_mono | – | 100 | 0.420 | 0.578 | 0.834 | 17.0 | 0.838 |
+| `roof_flat_ew` Ballasted double-orientation tent on a flat roof | topcon_mono | – | 100 | 0.409 | 0.557 | 0.802 | 16.9 | 0.838 |
 
 ### Capital cost by item, central, €/Wp
 

@@ -1098,13 +1098,13 @@ class SolarPipeline:
         with indent("Planning the PV strings"):
             options = dict(
                 # Roof capacity, not a wiring design: no electrical grouping,
-                # no shading filter, no orientation refused, and - when the
-                # roof obstacle stage is off - the array packed to 5 cm of
-                # the plane contour. With it, its usable area and setbacks
-                # replace setback_m.
+                # no shading filter, and - when the roof obstacle stage is
+                # off - the array packed to 5 cm of the plane contour. With
+                # it, its usable area and setbacks replace setback_m. The
+                # mountings, and which faces take modules, are ICAEN's
+                # criteria, the planner's defaults.
                 string_size=None,
                 min_poa_ratio=None,
-                allowed_azimuth_range=None,
                 setback_m=0.05,
                 phase_steps=5,
                 output_path=self.path("pv_modules.gpkg"),
