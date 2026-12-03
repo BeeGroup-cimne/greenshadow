@@ -5,6 +5,34 @@ What changed in greenshadow, newest first. Dates are those of the commits;
 documents in [docs/](docs/README.md) describe the current behaviour in
 detail.
 
+## 1.2.2 - 2026-12-03 - Published on PyPI
+
+### Added
+- **Published on PyPI.** `.github/workflows/publish.yml` builds the package
+  and publishes it on PyPI whenever a push to `master` brings a `VERSION`
+  in `setup.py` that PyPI does not have yet (or by hand from the Actions
+  tab), then tags the commit `v<VERSION>` and creates the GitHub release
+  with this file's section as its notes. PyPI trusted publishing: no token.
+
+### Fixed
+- **The package carries `data/grid/*.csv`.** `package_data` left out
+  `it_reverse_flow_2025.csv`, which `grid_data` reads for FVG's grid, so an
+  install from PyPI would have lacked it.
+- **Python 3.12 or later** (`python_requires`, classifiers, README).
+  `rural_parcels` evaluates `str | None` annotations at import, which
+  breaks `import greenshadow` before 3.10, and the `weather` and `grid`
+  extras need `hypercadaster_ES`, which asks for 3.12.
+- `setup.py`: the licence only as `license='EUPL-1.2'`, without the
+  classifier setuptools deprecates; the Documentation link on `master`,
+  not `main`.
+- **README for PyPI.** Its links to `docs/`, `example/`, `CHANGELOG.md`
+  and `usecase.md` are absolute GitHub URLs, so they also work on PyPI's
+  page; installation from PyPI, with the GDAL bindings at the system
+  library's version first, and from a clone for development; the
+  citation's year and version.
+- **Authors as in the README**: Jose Manuel Broto and Gerard Mor, with
+  their CIMNE addresses, in `setup.py`, `__init__.py` and the citation.
+
 ## 1.2.1 - 2026-12-03 - Grid by region with demand capacity, Crete cadastre and buildings, complete requirements
 
 ### Added

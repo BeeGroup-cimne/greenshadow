@@ -62,38 +62,38 @@ python -m greenshadow.pipelines catalonia 25023 --name Alpicat \
 ```
 
 Every product lands under `{wd}/{name}/` and is reused on the next run.
-[`example/get_solar_energy_from_municipality.py`](example/get_solar_energy_from_municipality.py)
-shows every setting; [docs/pipelines.md](docs/pipelines.md) lists them, the
+[`example/get_solar_energy_from_municipality.py`](https://github.com/BeeGroup-cimne/greenshadow/blob/master/example/get_solar_energy_from_municipality.py)
+shows every setting; [docs/pipelines.md](https://github.com/BeeGroup-cimne/greenshadow/blob/master/docs/pipelines.md) lists them, the
 outputs, and how to add a region (a bare DEM is enough for PV fields).
 
 ## Documentation
 
-One document per computation, in [docs/](docs/README.md):
+One document per computation, in [docs/](https://github.com/BeeGroup-cimne/greenshadow/blob/master/docs/README.md):
 
 | | |
 |---|---|
-| [Pipelines](docs/pipelines.md) | The chain in one call; configuration, outputs, adding a region |
-| [Example run: Alpicat](docs/example_run_alpicat.md) | Execution time of each stage on one municipality, outputs, disk use |
-| [Data sources](docs/data_sources.md) | ICGC LiDAR and orthophoto, cadastre, SIGPAC, protected areas, ERA5, satellite |
-| [Digital models](docs/digital_models.md) | DSM / DEM: classes, correction, cranes, gap filling, smoothing, tiling |
-| [Hillshades and sky view](docs/hillshades_and_sky_view.md) | Sun tables, cast shadows (CPU / CUDA), elevated shadows, videos, SVF |
-| [Vegetation canopy](docs/vegetation_canopy.md) | Semi-transparent trees, crowns, leaves, growth |
-| [Irradiance from ERA5](docs/irradiance_era5.md) | Time alignment and beam/sky split, validated against PVGIS-SARAH3 |
-| [Irradiation rasters](docs/solar_energy.md) | Modes, units, POA bases, the one-pass reader |
-| [Trackers and vertical PV](docs/pv_tracking_irradiance_plan.md) | Vertical and tracking bases, shading between rows, pvlib validation |
-| [Roof inference](docs/roof_inference.md) | Roof planes from LiDAR, regularization, accuracy |
-| [Roof obstacles](docs/roof_obstacles.md) | Chimneys, parapets, skylights (LiDAR, sky view factor, SAM 3 on the orthophoto); the usable area of each roof plane; validation |
-| [Rooftop PV](docs/rooftop_pv.md) | Modules and strings on the roofs |
-| [Crop rows](docs/crop_rows.md) | Plantation geometry of the parcels |
-| [Parcel PV and agrivoltaics](docs/parcel_pv.md) | Scenarios, crops, economics, ranking |
-| [Grid data](docs/grid_data.md) | Substations, lines and access capacities around a site |
-| [Grid connection](docs/grid_connection.md) | Where each roof and parcel connects, at what cost, within what capacity |
-| [Light on the crop](docs/crop_light.md) | Light under the rows, the declared crop, the 40 % rule and the agrivoltaic frameworks |
-| [Parcels from any region](docs/parcel_sources.md) | One parcel schema for SIGPAC and fiboa (Portugal), HCAT crops, the parcels-and-grid screening |
-| [PV and agrivoltaics manual](docs/manual/README.md) | Every PV system with its section and a real layout, losses, costs, grid connection, crop light and the 40 % rule, selection, economics, worked examples |
+| [Pipelines](https://github.com/BeeGroup-cimne/greenshadow/blob/master/docs/pipelines.md) | The chain in one call; configuration, outputs, adding a region |
+| [Example run: Alpicat](https://github.com/BeeGroup-cimne/greenshadow/blob/master/docs/example_run_alpicat.md) | Execution time of each stage on one municipality, outputs, disk use |
+| [Data sources](https://github.com/BeeGroup-cimne/greenshadow/blob/master/docs/data_sources.md) | ICGC LiDAR and orthophoto, cadastre, SIGPAC, protected areas, ERA5, satellite |
+| [Digital models](https://github.com/BeeGroup-cimne/greenshadow/blob/master/docs/digital_models.md) | DSM / DEM: classes, correction, cranes, gap filling, smoothing, tiling |
+| [Hillshades and sky view](https://github.com/BeeGroup-cimne/greenshadow/blob/master/docs/hillshades_and_sky_view.md) | Sun tables, cast shadows (CPU / CUDA), elevated shadows, videos, SVF |
+| [Vegetation canopy](https://github.com/BeeGroup-cimne/greenshadow/blob/master/docs/vegetation_canopy.md) | Semi-transparent trees, crowns, leaves, growth |
+| [Irradiance from ERA5](https://github.com/BeeGroup-cimne/greenshadow/blob/master/docs/irradiance_era5.md) | Time alignment and beam/sky split, validated against PVGIS-SARAH3 |
+| [Irradiation rasters](https://github.com/BeeGroup-cimne/greenshadow/blob/master/docs/solar_energy.md) | Modes, units, POA bases, the one-pass reader |
+| [Trackers and vertical PV](https://github.com/BeeGroup-cimne/greenshadow/blob/master/docs/pv_tracking_irradiance_plan.md) | Vertical and tracking bases, shading between rows, pvlib validation |
+| [Roof inference](https://github.com/BeeGroup-cimne/greenshadow/blob/master/docs/roof_inference.md) | Roof planes from LiDAR, regularization, accuracy |
+| [Roof obstacles](https://github.com/BeeGroup-cimne/greenshadow/blob/master/docs/roof_obstacles.md) | Chimneys, parapets, skylights (LiDAR, sky view factor, SAM 3 on the orthophoto); the usable area of each roof plane; validation |
+| [Rooftop PV](https://github.com/BeeGroup-cimne/greenshadow/blob/master/docs/rooftop_pv.md) | Modules and strings on the roofs |
+| [Crop rows](https://github.com/BeeGroup-cimne/greenshadow/blob/master/docs/crop_rows.md) | Plantation geometry of the parcels |
+| [Parcel PV and agrivoltaics](https://github.com/BeeGroup-cimne/greenshadow/blob/master/docs/parcel_pv.md) | Scenarios, crops, economics, ranking |
+| [Grid data](https://github.com/BeeGroup-cimne/greenshadow/blob/master/docs/grid_data.md) | Substations, lines and access capacities around a site |
+| [Grid connection](https://github.com/BeeGroup-cimne/greenshadow/blob/master/docs/grid_connection.md) | Where each roof and parcel connects, at what cost, within what capacity |
+| [Light on the crop](https://github.com/BeeGroup-cimne/greenshadow/blob/master/docs/crop_light.md) | Light under the rows, the declared crop, the 40 % rule and the agrivoltaic frameworks |
+| [Parcels from any region](https://github.com/BeeGroup-cimne/greenshadow/blob/master/docs/parcel_sources.md) | One parcel schema for SIGPAC and fiboa (Portugal), HCAT crops, the parcels-and-grid screening |
+| [PV and agrivoltaics manual](https://github.com/BeeGroup-cimne/greenshadow/blob/master/docs/manual/README.md) | Every PV system with its section and a real layout, losses, costs, grid connection, crop light and the 40 % rule, selection, economics, worked examples |
 
-[CHANGELOG.md](CHANGELOG.md) lists what changed and when;
-[usecase.md](usecase.md) walks through Alpicat step by step.
+[CHANGELOG.md](https://github.com/BeeGroup-cimne/greenshadow/blob/master/CHANGELOG.md) lists what changed and when;
+[usecase.md](https://github.com/BeeGroup-cimne/greenshadow/blob/master/usecase.md) walks through Alpicat step by step.
 
 ## Modules
 
@@ -124,7 +124,7 @@ or `gs.shader.load_hillshade`.
 
 ## Installation
 
-GDAL first:
+Python 3.12 or later. GDAL first:
 
 ```bash
 # Ubuntu / Debian
@@ -134,13 +134,22 @@ sudo apt update && sudo apt install gdal-bin libgdal-dev python3-dev
 brew install gdal
 ```
 
-Then the package, with pip, in a virtual environment:
+Then the package from PyPI, in a virtual environment. GDAL's Python bindings
+must match the system library, so install them first at its version:
+
+```bash
+python -m venv venv && source venv/bin/activate
+pip install "GDAL==$(gdal-config --version)"
+pip install "greenshadow[weather,cuda]"
+```
+
+For development, from a clone of the repository instead:
 
 ```bash
 git clone https://github.com/BeeGroup-cimne/greenshadow.git
 cd greenshadow
 python -m venv venv && source venv/bin/activate
-pip install -e ".[weather,cuda]"
+pip install -e ".[weather,cuda,dev]"
 ```
 
 | Extra | Brings | Needed for |
@@ -166,7 +175,7 @@ API URL and key in `~/.cdsapirc`.
 ## Tests
 
 The test and evaluation scripts are at the repository root and run as
-`python test_<name>.py`; [docs/README.md](docs/README.md#tests-and-evaluation-scripts)
+`python test_<name>.py`; [docs/README.md](https://github.com/BeeGroup-cimne/greenshadow/blob/master/docs/README.md#tests-and-evaluation-scripts)
 lists what each one checks.
 
 ## Citation
@@ -175,11 +184,11 @@ If you use greenshadow in your research, please cite:
 
 ```bibtex
 @software{greenshadow2025,
-  author = {Broto, Jose Manuel and Mor, Gerard and Sellart, Maite},
+  author = {Broto, Jose Manuel and Mor, Gerard},
   title = {greenshadow: Environmental shading analysis and solar energy assessment using LiDAR data},
-  year = {2025},
+  year = {2026},
   url = {https://github.com/BeeGroup-cimne/greenshadow},
-  version = {1.0.0}
+  version = {1.2.2}
 }
 ```
 
@@ -190,7 +199,7 @@ This project is licensed under the **EUPL v1.2**. See the [license](https://join
 ## 👥 Authors & Contributors
 
 **Main Authors:**
-- **Jose Manuel Broto Vispe** - jmbrotovispe@gmail.com
+- **Jose Manuel Broto Vispe** - jmbroto@cimne.upc.edu
 - **Gerard Mor** - gmor@cimne.upc.edu
 
 **Co-authors:**

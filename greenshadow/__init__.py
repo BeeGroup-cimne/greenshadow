@@ -9,9 +9,9 @@ For detailed usage examples, see the README.md and example/get_solar_energy_from
 the whole chain runs in one call through greenshadow.pipelines.
 """
 
-__version__ = "1.2.1"
-__author__ = "Jose Manuel Broto, Maite Sellart, Gerard Mor"
-__email__ = "gmor@cimne.upc.edu"
+__version__ = "1.2.2"
+__author__ = "Jose Manuel Broto, Gerard Mor"
+__email__ = "jmbroto@cimne.upc.edu, gmor@cimne.upc.edu"
 
 # Import main modules
 # utils first: it calls gdal.UseExceptions() at import time, which must happen

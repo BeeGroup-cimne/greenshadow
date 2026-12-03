@@ -1,0 +1,66 @@
+# Publishes to PyPI whenever a push to master carries a VERSION (setup.py) that
+# PyPI doesn't have yet, then tags the commit as v<VERSION>
+# and creates the GitHub release. It can also be run by hand from the Actions tab.
+name: Publish to PyPI
+
+on:
+  push:
+    branches: [master]
+    paths: [setup.py]
+  workflow_dispatch:
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: pypi
+    env:
+      CHANGELOG: CHANGELOG.md
+    permissions:
+      id-token: write   # PyPI trusted publishing
+      contents: write   # push the v<VERSION> tag
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check whether this version is already on PyPI
+        id: version
+        run: |
+          v=$(python -c "import re;print(re.search(r'VERSION = [\"\x27](.+?)[\"\x27]', open('setup.py').read())[1])")
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          code=$(curl -s -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/greenshadow/$v/json")
+          if [ "$code" = "200" ]; then
+            echo "Version $v already on PyPI, nothing to publish"
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build
+        if: steps.version.outputs.new == 'true'
+        run: pip install build && python -m build
+      - name: Publish
+        if: steps.version.outputs.new == 'true'
+        uses: pypa/gh-action-pypi-publish@release/v1
+      - name: Tag release
+        if: steps.version.outputs.new == 'true'
+        run: |
+          git tag "v${{ steps.version.outputs.version }}"
+          git push origin "v${{ steps.version.outputs.version }}"
+      - name: GitHub release
+        if: steps.version.outputs.new == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${{ steps.version.outputs.version }}"
+          # The changelog's headings are "## <version> - <date> - <title>": the
+          # release takes that title and the section below it as its notes;
+          # without one, GitHub generates them from the commits since the last release.
+          title="greenshadow $v"
+          notes=(--generate-notes)
+          if [ -f "$CHANGELOG" ]; then
+            head=$(grep -m1 "^## $v " "$CHANGELOG" || true)
+            [ -n "$head" ] && title="greenshadow $v: ${head#* - * - }"
+            awk -v h="## $v " 'index($0,h)==1{f=1;next} /^## /{f=0} f' "$CHANGELOG" > notes.md
+            grep -q '[^[:space:]]' notes.md && notes=(--notes-file notes.md)
+          fi
+          gh release create "v$v" dist/*.whl dist/*.tar.gz --title "$title" "${notes[@]}"

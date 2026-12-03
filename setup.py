@@ -4,10 +4,10 @@ from setuptools import find_packages, setup
 
 HERE = pathlib.Path(__file__).parent
 
-VERSION = '1.2.1'
+VERSION = '1.2.2'
 PACKAGE_NAME = 'greenshadow'
-AUTHOR = 'Jose Manuel Broto, Gerard Mor, Maite Sellart'
-AUTHOR_EMAIL = 'jmbroto@cimne.upc.edu'
+AUTHOR = 'Jose Manuel Broto, Gerard Mor'
+AUTHOR_EMAIL = 'jmbroto@cimne.upc.edu, gmor@cimne.upc.edu'
 URL = 'https://github.com/BeeGroup-cimne/greenshadow'
 
 LICENSE = 'EUPL-1.2'
@@ -85,19 +85,14 @@ setup(
     extras_require=OPTIONAL_REQUIRES,
     license=LICENSE,
     packages=find_packages(exclude=['tests', 'tests.*']),
-    package_data={'greenshadow': ['data/*.yaml', 'data/crop_mappings/*.csv']},
+    package_data={'greenshadow': ['data/*.yaml', 'data/crop_mappings/*.csv', 'data/grid/*.csv']},
     include_package_data=True,
-    python_requires='>=3.8',
+    python_requires='>=3.12',
     classifiers=[
         'Development Status :: 4 - Beta',
         'Intended Audience :: Science/Research',
-        'License :: OSI Approved :: European Union Public Licence 1.2 (EUPL 1.2)',
         'Operating System :: OS Independent',
         'Programming Language :: Python :: 3',
-        'Programming Language :: Python :: 3.8',
-        'Programming Language :: Python :: 3.9',
-        'Programming Language :: Python :: 3.10',
-        'Programming Language :: Python :: 3.11',
         'Programming Language :: Python :: 3.12',
         'Topic :: Scientific/Engineering :: GIS',
         'Topic :: Scientific/Engineering :: Atmospheric Science',
@@ -106,6 +101,6 @@ setup(
     project_urls={
         'Bug Reports': 'https://github.com/BeeGroup-cimne/greenshadow/issues',
         'Source': 'https://github.com/BeeGroup-cimne/greenshadow',
-        'Documentation': 'https://github.com/BeeGroup-cimne/greenshadow/blob/main/README.md',
+        'Documentation': 'https://github.com/BeeGroup-cimne/greenshadow/blob/master/README.md',
     }
 )
