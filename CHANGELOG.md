@@ -35,6 +35,7 @@ detail.
   `satellite` extra (pystac-client, planetary-computer, odc-stac,
   rioxarray) and `all`; polars and cdsapi in `weather`, astropy in
   `solar`, pyvista in `viz3d`.
+- `setup.py` declares the EUPL 1.2, the licence in `LICENSE`, not MIT.
 - `dsm_dem_estimation`: `reclassify_unclassified=True` imported its own
   function from a module that does not exist.
 

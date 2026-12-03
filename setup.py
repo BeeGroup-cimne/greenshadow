@@ -10,7 +10,7 @@ AUTHOR = 'Jose Manuel Broto, Gerard Mor, Maite Sellart'
 AUTHOR_EMAIL = 'jmbroto@cimne.upc.edu'
 URL = 'https://github.com/BeeGroup-cimne/greenshadow'
 
-LICENSE = 'MIT'
+LICENSE = 'EUPL-1.2'
 DESCRIPTION = 'Python library for environmental shading analysis using LiDAR data and hillshade algorithms with maximum detail for rural and urban areas.'
 LONG_DESCRIPTION = (HERE / "README.md").read_text(
     encoding='utf-8')
@@ -91,7 +91,7 @@ setup(
     classifiers=[
         'Development Status :: 4 - Beta',
         'Intended Audience :: Science/Research',
-        'License :: OSI Approved :: MIT License',
+        'License :: OSI Approved :: European Union Public Licence 1.2 (EUPL 1.2)',
         'Operating System :: OS Independent',
         'Programming Language :: Python :: 3',
         'Programming Language :: Python :: 3.8',
