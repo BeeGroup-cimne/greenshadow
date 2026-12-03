@@ -5,7 +5,7 @@ What changed in greenshadow, newest first. Dates are those of the commits;
 documents in [docs/](docs/README.md) describe the current behaviour in
 detail.
 
-## Unreleased
+## 1.2.1 - 2026-12-03 - Grid by region with demand capacity, Crete cadastre and buildings, complete requirements
 
 ### Added
 - **The grid by region, with demand capacity.** Each pilot's grid is built
