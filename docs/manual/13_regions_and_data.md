@@ -10,10 +10,23 @@ rasters need LiDAR or, without it, a DEM. The four pilots stand as follows
 | Catalonia (Spain), e.g. Alpicat | ICGC LiDAR, full pipeline | SIGPAC recintos and FEGA's declared crops, `cultivo_declarado` of the previous campaign ([data_sources.md](../data_sources.md)) | OSM, Geofabrik `cataluna` | Distributors' files and the CNMC map, matched to OSM | End to end |
 | Alentejo (Portugal), e.g. Avis | DGT LiDAR, full pipeline per freguesia (`pipelines/portugal.py`); the LAZ come from DGT's data centre (CDD) with the user's account (`pt_data.download_dgt_lidar`); the CDD's 25 cm orthophotos through `dgt_orthophoto`; roofs from the LiDAR, their use from Overture's buildings | IFAP's iSIP through the Fields of the World fiboa GeoParquet, HCAT crops ([parcel_sources.md](../parcel_sources.md)) | OSM, Geofabrik `portugal` | E-REDES open data: substation capacity, placed on OSM by name; MV/LV transformer stations | Parcels and grid end to end (also as a nominal-plant screening, `helpers/screen_parcels_grid.py`); LiDAR downloaded for Ervedal (2026-11-20); roofs wired, run on Ervedal's village only |
 | Friuli-Venezia Giulia (Italy), e.g. Pradamano | Regional LiDAR 2017–2020 (IRDAT 11647), full pipeline; the LAZ tiles are downloaded from IRDAT's share on the region's Nextcloud (credentials in the environment) | Italian cadastre (Agenzia delle Entrate WFS); crop from the EU crop map 2022, vineyards and orchards from the regional map; protected meadows left out ([parcel_sources.md](../parcel_sources.md) §5) | OSM, Geofabrik `nord-est`, with an assumed 20 kV busbar on primary substations | None published per node: e-distribuzione's reverse power flow 2025 and the primary substations' areas, critical municipalities ([grid_data.md](../grid_data.md) §4c) | End to end (Pradamano, 2023, first run 2026-11-17); the survey's unclassified points are read as low vegetation, or the vineyards have no canopy. Roofs from the LiDAR, their use from Overture's buildings, no roof imagery. Grid rules default to Spain's |
-| Crete (Greece), e.g. Tympaki | No LiDAR: a DEM, the partner's contours or the Copernicus GLO-30 (`pipelines/crete.py`) | Square cells until HMU sends its parcels; crop from the EU crop map, CORINE 2018 and OSM; greenhouses, archaeological sites and waters left out; the partner's protected areas reported ([parcel_sources.md](../parcel_sources.md) §6) | OSM, Geofabrik `greece`, with an assumed 20 kV busbar, plus the partner's transmission lines | HEDNO's margins only from an export: its viewer needs HEDNO's leave ([grid_data.md](../grid_data.md) §4d) | End to end on GLO-30; contours wait for a DXF of the partner's DWG. Grid rules default to Spain's |
+| Crete (Greece), e.g. Tympaki | No LiDAR: a DEM, the partner's contours or the Copernicus GLO-30 (`pipelines/crete.py`) | The cadastre's parcels where it runs (the towns), square cells elsewhere, until HMU sends its parcels; Overture's buildings cut out; crop from the EU crop map, CORINE 2018 and OSM; greenhouses, archaeological sites and waters left out; the partner's protected areas reported ([parcel_sources.md](../parcel_sources.md) §6) | OSM, Geofabrik `greece`, with an assumed 20 kV busbar, plus the partner's transmission lines | HEDNO's margins only from an export: its viewer needs HEDNO's leave ([grid_data.md](../grid_data.md) §4d) | End to end on the partner's contours and GLO-30. Grid rules default to Spain's |
 
 The plan's map of data coverage by pilot is not drawn: this table carries
-the same information.
+the same information. Every source of each pilot, how it is reached (API,
+WFS, STAC, WebDAV, a file), who may use it, and the files and credentials to
+put in the working directory by hand are listed in
+[pilot_data_sources.md](../pilot_data_sources.md).
+
+**The grid, by region.** The grid is downloaded and matched once for each
+pilot's whole region - Catalonia, Alto Alentejo (the district of
+Portalegre), Friuli-Venezia Giulia, Crete - with 15 km around, and kept in
+`{wd}/grid_capacity/regions/`; each run clips its own from it. Each node
+carries what its operator publishes for generation and for demand: both in
+Spain (the distributors' files and the CNMC's map) and in Portugal (E-REDES's
+reception capacity and the substations' firm room for load, and the
+transformer stations' rating, use and contracted load); neither in Italy nor
+in Greece ([grid_data.md](../grid_data.md) §1.1).
 
 ## Friuli-Venezia Giulia
 
@@ -92,8 +105,14 @@ first whose parcels are not anyone's.
 
 **Parcels and crops**
 ([`parcel_sources.CreteAdapter`](../../greenshadow/parcel_sources.py)):
-- **Parcels:** 100 m cells, until HMU sends its parcels. A cell is a unit of
+- **Parcels:** the cadastre's, from the Region of Crete's map service, where
+  the cadastre is in operation; that is the towns so far (Heraklion,
+  Chania, Rethymno, Agios Nikolaos) and Gavdos, under 5 % of the island.
+  Elsewhere 100 m cells, until HMU sends its parcels. A cell is a unit of
   land, not a farm: its NPV is what a plant on that hectare would earn.
+- **Buildings:** Overture's footprints, OSM's and those Microsoft learnt
+  from imagery, cut out of the parcels; a parcel at least half built is
+  left out.
 - **Crop:** the EU crop map for arable crops; CORINE Land Cover 2018 where
   the map sees scrub, which is where Crete's olive groves are; OSM's
   orchards, vineyards and meadows where it has them.
@@ -117,28 +136,31 @@ an export (`--hedno-csv`); without it every connection is precomputed with
 <!-- BEGIN GENERATED: crete_tybakio -->
 |  | Value |
 |---|---|
-| Area | Tympaki municipal unit (Δημοτική Ενότητα Τυμπακίου), 15,599 ha in cells |
-| Parcels | 15,842 cells of 100 m |
+| Area | Tympaki municipal unit (Δημοτική Ενότητα Τυμπακίου), 15,599 ha |
+| Parcels | 15,842 cells of 100 m; no cadastre there yet |
 | Crop from | corine_2018 9,752, none 5,171, osm 600, eucropmap_2022 149, osm_greenhouse 106, osm_farmland 45, osm_orchard_assumed_olive 19 |
-| Agricultural cells | 10,044 on 9,961 ha |
-| By crop | olive 6,319, unknown 3,410, grazing 103, cereal 102, vineyard 95, grain_legumes 14, forage 1 |
-| Left out | archaeological sites 802, greenhouse 106, transitional waters 5 |
+| Agricultural parcels | 10,031 on 9,614 ha |
+| By crop | olive 6,318, unknown 3,398, grazing 103, cereal 102, vineyard 95, grain_legumes 14, forage 1 |
+| Left out | archaeological sites 802, greenhouse 106, buildings 13, transitional waters 5 |
 | Mostly in Natura 2000 / flood zones | 3,292 / 930 |
+| Buildings (Overture) | 14,641 (OpenStreetMap 8,875, Microsoft 5,766); cut out of 4,229 parcels (465 ha) |
 | DEM | 10 m, 2,200 × 3,786 cells (the area and 5 km around); the partner's contours on 93% of the cells, GLO-30 the rest |
 | Grid within 15 km | 4 nodes (2 substations), 7 lines on 414 km, 1 of them the partner's |
-| Parcels laid out | 10,044, 10,032 with a positive NPV (pv_field 10,023, agrivoltaic 9) |
-| Their best | 12,762 MWp, 18,724 GWh/year |
+| Parcels laid out | 10,030, 10,017 with a positive NPV (pv_field 10,007, agrivoltaic 10) |
+| Their best | 11,821 MWp, 17,344 GWh/year |
 <!-- END GENERATED: crete_tybakio -->
 
 **Reading the result.** PV fields are the best system on almost every cell,
 mostly the dense East-West tents at 10° (1.37 MWp/ha): on a whole hectare
 of olive grove, whose margin is low, they out-earn every agrivoltaic
 system. Keeping the farm changes that: with the crop's production at 60 %
-or more, 3,754 cells still have a feasible system. The cells on hillsides
-are kept: the median fixed south-facing yield is 1,656 kWh/kWp on flat
-cells and 1,485 on slopes over 20°. A cell is a hectare, not a farm, so
-these are the unit's potential, not projects; HMU's parcels would replace
-them.
+or more, 3,802 cells still have a feasible system. The cells on hillsides
+are kept: the median fixed south-facing yield is 1,652 kWh/kWp on flat
+cells and 1,480 on slopes over 20°. Cutting the buildings out takes 465 ha
+of ground but 7 % of the peak power (941 MWp): the layouts keep their
+setback around every house and greenhouse, and the Messara's greenhouses
+are many. A cell is a hectare, not a farm, so these are the unit's
+potential, not projects; HMU's parcels would replace them.
 
 ## Adding a region
 

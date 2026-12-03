@@ -150,3 +150,19 @@ def test_write_project(run_dir):
         qgs = z.read(next(n for n in z.namelist() if n.endswith(".qgs"))).decode()
     assert "Best system per parcel" in qgs and "singlebandpseudocolor" in qgs
     assert "./dem.tif" in qgs                         # paths relative to the project
+
+
+def test_raster_stats_exact(tmp_path):
+    # One outlier and one rare class, both between the pixels a sample reads.
+    dem = np.full((40, 40), 100.0)
+    dem[1, 1] = 900.0
+    stats = qgis_project._raster_stats(_tif(tmp_path / "dem.tif", dem), max_width=10)
+    assert stats["max"] == 900.0 and stats["min"] == 100.0
+    assert stats["p2"] == stats["p98"] - 1.0 == 100.0
+    classes = np.full((40, 40), 2, dtype=np.uint8)
+    classes[1, 1] = 7
+    path = tmp_path / "classes.tif"
+    with rasterio.open(path, "w", driver="GTiff", height=40, width=40, count=1,
+                       dtype="uint8", crs=CRS, transform=from_origin(X0, Y0, 10, 10)) as dst:
+        dst.write(classes, 1)
+    assert qgis_project._raster_stats(path, max_width=10)["values"] == [2, 7]

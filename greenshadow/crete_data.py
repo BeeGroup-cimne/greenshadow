@@ -13,7 +13,11 @@ phase F10 of ``docs/pv_systems_costs_agrivoltaics_plan.md``, §14.2):
   municipal units (8) of the Kleisthenis reform, from the Geofabrik extract
   of Greece; ``crete_area`` picks one by its Greek or English name;
 * ``crete_landuse``: OSM's farmland, orchards, vineyards and greenhouses,
-  which tell the olive groves from the scrub where the EU crop map cannot.
+  which tell the olive groves from the scrub where the EU crop map cannot;
+* ``crete_cadastre``: the Hellenic Cadastre's parcels, from the Region of
+  Crete's WFS, where the cadastre is in operation;
+* ``overture_buildings``: building footprints, OSM's and those Microsoft
+  learnt from imagery, from Overture Maps.
 
 Each OSM read is parsed once over the island and cached as parquet.
 """
@@ -123,6 +127,14 @@ def partner_layer(path, layer, *, crs=CRETE_CRS):
     out = out[out.geometry.notna() & ~out.geometry.is_empty]
     out = out.set_geometry(gpd.GeoSeries(
         [g if not g.has_z else _drop_z(g) for g in out.geometry], crs=out.crs))
+    # 26 polygons of seven layers cross themselves, which makes GEOS fail on
+    # any clip or overlay ("side location conflict"); repaired, areas kept.
+    invalid = ~out.geometry.is_valid
+    if invalid.any():
+        import shapely
+
+        out.loc[invalid, "geometry"] = shapely.make_valid(
+            out.geometry[invalid].to_numpy(), method="structure", keep_collapsed=False)
     return out.to_crs(crs)
 
 
@@ -255,6 +267,121 @@ def crete_landuse(osm_dir, cache_dir):
                                geometry=[], crs=CRETE_CRS)
     for column in ("trees", "crop"):
         out[column] = out[column].astype(object).where(out[column].notna(), None)
+    out = out.reset_index(drop=True)
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    out.to_parquet(cache)
+    return out
+
+
+# ------------------------------------------------------------------ cadastre
+
+#: The Region of Crete's GeoServer (gis.crete.gov.gr). Its WFS republishes the
+#: Hellenic Cadastre's parcels where the cadastre is in operation - the cores
+#: of Heraklion, Chania, Rethymno and Agios Nikolaos, and Gavdos in 2024 -
+#: with no access constraints or fees; without legal force, as their
+#: abstract says. The cadastre's own INSPIRE services (gis.ktimanet.gr) answer
+#: 404 since at least November 2026.
+CRETE_WFS = "https://gis.crete.gov.gr/geoserver/wfs"
+CADASTRE_LAYER = "gisvec:tsp_pol_kaek_geotemachia_202405"
+
+
+def crete_cadastre(cache_dir, *, layer=CADASTRE_LAYER, page=40_000, session=None,
+                   timeout=600):
+    """
+    The cadastral parcels of Crete (``layer`` of ``CRETE_WFS``), the whole
+    island in pages of ``page``: ``kaek`` (the parcel's 12-digit code) and
+    the polygon, in EPSG:2100; cached as ``crete_cadastre_<layer>.parquet``
+    (160,000 parcels, 15 s).
+    """
+    import io
+
+    import requests
+
+    from .utils import http_get
+
+    cache = pathlib.Path(cache_dir) / f"crete_cadastre_{layer.split(':')[-1]}.parquet"
+    if cache.exists():
+        return gpd.read_parquet(cache)
+    session = session or requests.Session()
+    pages = []
+    start = 0
+    while True:
+        response = http_get(session, CRETE_WFS, timeout=timeout, params=dict(
+            service="WFS", version="2.0.0", request="GetFeature", typeNames=layer,
+            outputFormat="application/json", srsName=CRETE_CRS, sortBy="gid",
+            count=page, startIndex=start))
+        frame = gpd.read_file(io.BytesIO(response.content))
+        pages.append(frame)
+        if len(frame) < page:
+            break
+        start += page
+    frame = pd.concat(pages, ignore_index=True)
+    out = gpd.GeoDataFrame({"kaek": frame["kaek"].astype(str).to_numpy()},
+                           geometry=frame.geometry.to_numpy(), crs=CRETE_CRS)
+    out = out[out.geometry.notna() & ~out.geometry.is_empty].reset_index(drop=True)
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    out.to_parquet(cache)
+    return out
+
+
+# ------------------------------------------------------------------ buildings
+
+#: Overture Maps' public bucket: buildings merged from OSM and Microsoft's
+#: footprints learnt from imagery (and others), as GeoParquet with a bbox
+#: column read in place by DuckDB (ODbL / CDLA Permissive 2.0).
+OVERTURE_BUCKET = "overturemaps-us-west-2"
+
+
+def overture_release(session=None):
+    """The latest Overture release in the bucket, e.g. ``"2026-10-21.0"``."""
+    import requests
+
+    from .utils import http_get
+
+    session = session or requests.Session()
+    response = http_get(session, f"https://{OVERTURE_BUCKET}.s3.amazonaws.com/", timeout=60,
+                        params={"list-type": "2", "prefix": "release/", "delimiter": "/"})
+    releases = re.findall(r"<Prefix>release/([^/<]+)/</Prefix>", response.text)
+    if not releases:
+        raise RuntimeError("no Overture release listed")
+    return max(releases)
+
+
+def overture_buildings(area, cache_dir, *, crs=CRETE_CRS, release=None):
+    """
+    Overture's buildings over ``area`` (a polygon in ``crs``): ``building_id``,
+    ``source`` (``OpenStreetMap``, ``Microsoft ML Buildings`` ...), ``class``
+    (``greenhouse``, ``house`` ... as OSM tags it), ``height``,
+    ``num_floors``, ``roof_shape`` and the footprint, in ``crs``; cached per
+    release and area under ``cache_dir`` (a minute for a municipality).
+    """
+    import hashlib
+
+    import duckdb
+    import shapely
+
+    release = release or overture_release()
+    area_ll = gpd.GeoSeries([area], crs=crs).to_crs(4326).iloc[0]
+    digest = hashlib.sha1(f"{release}|{area_ll.wkb_hex}".encode()).hexdigest()[:12]
+    cache = pathlib.Path(cache_dir) / f"overture_buildings_{release}_{digest}.parquet"
+    if cache.exists():
+        return gpd.read_parquet(cache)
+    x0, y0, x1, y1 = area_ll.bounds
+    con = duckdb.connect()
+    con.execute("INSTALL spatial; LOAD spatial; INSTALL httpfs; LOAD httpfs; "
+                "SET s3_region='us-west-2';")
+    frame = con.execute(f"""
+        SELECT id AS building_id, sources[1].dataset AS source, class, height, num_floors,
+               roof_shape, ST_AsWKB(geometry) AS wkb
+        FROM read_parquet('s3://{OVERTURE_BUCKET}/release/{release}/theme=buildings/type=building/*',
+                          hive_partitioning=1)
+        WHERE bbox.xmin <= {x1} AND bbox.xmax >= {x0}
+          AND bbox.ymin <= {y1} AND bbox.ymax >= {y0}""").fetchdf()
+    geometry = shapely.from_wkb(frame.pop("wkb").apply(bytes).to_numpy())
+    out = gpd.GeoDataFrame(frame, geometry=geometry, crs=4326)
+    out = out[out.intersects(area_ll)
+              & out.geometry.geom_type.isin(["Polygon", "MultiPolygon"])].to_crs(crs)
+    out["release"] = release
     out = out.reset_index(drop=True)
     cache.parent.mkdir(parents=True, exist_ok=True)
     out.to_parquet(cache)

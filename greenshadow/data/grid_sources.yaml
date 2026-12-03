@@ -12,21 +12,52 @@ geofabrik:
   ALT: europe/portugal
   CRE: europe/greece
 
+# The pilots' regions. Each region's grid is built once, whole, under
+# {grid_data_dir}/regions/<key>/ (grid_data.regional_grid), and every run
+# clips its own surroundings from it. The boundary is the union of the
+# region's municipalities: Spain's INE provinces, Portugal's district (NUTS III
+# Alto Alentejo is the district of Portalegre, its 15 municipalities), FVG's
+# 215 comuni of the regional WFS, Crete's municipalities in OSM.
+regions:
+  CAT:
+    name: Catalonia
+    country: ES
+    geofabrik: europe/spain/cataluna
+    provinces: ["08", "17", "25", "43"]
+  ALT:
+    name: Alto Alentejo
+    country: PT
+    geofabrik: europe/portugal
+    district: Portalegre
+  FVG:
+    name: Friuli-Venezia Giulia
+    country: IT
+    geofabrik: europe/italy/nord-est
+  CRE:
+    name: Crete
+    country: GR
+    geofabrik: europe/greece
+
 ES:
   # Distributors' capacity files in the normalised format of the CNMC
   # resolution of 2025-04-30 (BOE 2025-05-19): one row per substation and
-  # voltage, 21 columns. `page` lists the monthly files; `file` matches the
-  # one to read, its first group the publication date.
+  # voltage, 21 columns for generation and 19 for demand. `page` lists the
+  # monthly generation files and `file` matches the one to read, its first
+  # group the publication date; `demand_page` and `demand_file` the same for
+  # the demand files (checked 2026-11-24).
   distributors:
     - code: R1-299
       name: e-distribución
       page: https://www.edistribucion.com/es/red-electrica/nodos-capacidad-red/capacidad-generacion.html
       file: '(\d{4}_\d{2}_\d{2})_R1299_generaci(?:ó|%C3%B3|o)n\.csv'
+      demand_page: https://www.edistribucion.com/es/red-electrica/nodos-capacidad-red/capacidad-demanda.html
+      demand_file: '(\d{4}_\d{2}_\d{2})_R1299_demanda\.csv'
   # The CNMC's national map of access capacities ("Capacidades de
   # generación", ArcGIS Experience 0dac803d644f41519fdd11da11ef10ae), built
   # from the same files and updated monthly. Public FeatureServer layers,
-  # checked 2026-11-09; the CNMC states it is not binding. It fills in the
-  # distributors whose file is not read, and gives Red Eléctrica's nodes.
+  # checked 2026-11-09 (the demand layers 2026-11-24); the CNMC states it is
+  # not binding. It fills in the distributors whose file is not read, and
+  # gives Red Eléctrica's nodes, for generation and for demand.
   cnmc:
     service: https://services9.arcgis.com/F9FmuOlj5xjEjPRZ/arcgis/rest/services
     period: Capacidad_Periodo/FeatureServer/10
@@ -34,14 +65,19 @@ ES:
       generation_distribution: Generacion_en_Distribucion/FeatureServer/4
       generation_transmission: Generacion_en_Transporte/FeatureServer/0
       demand_distribution: Demanda_en_Distribucion/FeatureServer/4
+      demand_transmission: Demanda_en_Transporte_v2/FeatureServer/11
 
 PT:
   # E-REDES open data (Opendatasoft, CC BY 4.0), checked 2026-11-10. The
   # capacity is per HV/MV substation, by name and municipality, without
   # coordinates (placed on OSM's substations by name); the transformer
-  # stations and municipalities carry their geometry.
+  # stations and municipalities carry their geometry. The load of each HV/MV
+  # substation (carga-na-subestacao, yearly, winter and summer; checked
+  # 2026-11-24) shares the capacity's installation code: its firm room for
+  # load is the demand capacity.
   eredes:
     service: https://e-redes.opendatasoft.com/api/explore/v2.1/catalog/datasets
     capacity: capacidade-rececao-rnd
+    substation_load: carga-na-subestacao
     transformer_stations: postos-transformacao-distribuicao
     municipalities: municipalities-portugal

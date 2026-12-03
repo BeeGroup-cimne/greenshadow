@@ -228,24 +228,37 @@ class CataloniaMunicipalityPipeline(LidarRoofs, SolarPipeline):
 
         cfg = self.config
         crs = f"EPSG:{cfg.epsg}"
-        area = gpd.GeoSeries([aoi], crs=4326).to_crs(crs).iloc[0]
-        # The municipalities around: to place the capacity files' X/Y (their
-        # UTM zone is not given) and to measure OSM's coverage.
-        municipalities = gd.spanish_municipalities(
-            cfg.hypercadaster_dir, area=area, buffer_m=cfg.grid_buffer_m, crs=crs)
-        with indent("OpenStreetMap power grid"):
-            power = gd.load_subregion_power(
-                gd.osm_subregion(cadastral_code=self.cadastral_code),
-                hc.utils.open_street_dir_(cfg.hypercadaster_dir), crs_out=crs)
-        with indent("Access capacity"):
-            capacity, sources = gd.load_spanish_capacity(
-                cfg.grid_sources, crs=crs, municipalities=municipalities,
-                cache_dir=cfg.grid_data_dir)
-            for source in sources:
-                info(source)
-        return gd.build_grid_data(area, crs=crs, power=power, capacity=capacity,
-                                  buffer_m=cfg.grid_buffer_m, quality_areas=municipalities,
-                                  sources=sources)
+        subregion = gd.osm_subregion(cadastral_code=self.cadastral_code)
+        pilot = gd.region_for_subregion(subregion)
+
+        def build(area):
+            # The municipalities around: to place the capacity files' X/Y
+            # (their UTM zone is not given) and to measure OSM's coverage.
+            municipalities = gd.spanish_municipalities(
+                cfg.hypercadaster_dir, area=area, buffer_m=cfg.grid_buffer_m, crs=crs)
+            with indent("OpenStreetMap power grid"):
+                power = gd.load_subregion_power(
+                    subregion, hc.utils.open_street_dir_(cfg.hypercadaster_dir), crs_out=crs)
+            with indent("Access capacity, generation and demand"):
+                capacity, sources = gd.load_spanish_capacity(
+                    cfg.grid_sources, crs=crs, municipalities=municipalities,
+                    cache_dir=cfg.grid_data_dir)
+                for source in sources:
+                    info(source)
+            return gd.build_grid_data(area, crs=crs, power=power, capacity=capacity,
+                                      buffer_m=cfg.grid_buffer_m, quality_areas=municipalities,
+                                      sources=sources)
+
+        if pilot is None:  # an autonomous community without a region: this site only
+            return build(gpd.GeoSeries([aoi], crs=4326).to_crs(crs).iloc[0])
+
+        def build_region():
+            region = gd.region_municipalities(pilot, crs=crs,
+                                              hypercadaster_dir=cfg.hypercadaster_dir)
+            return build(gd.region_area(region))
+
+        return self.regional_grid(aoi, pilot, build_region,
+                                  inputs={"grid_sources": cfg.grid_sources, "crs": crs})
 
     # ------------------------------------------------------------- terrain
 
@@ -344,6 +357,8 @@ def main(argv=None, prog=None):
     parser.add_argument("--no-parcels", action="store_true")
     parser.add_argument("--no-grid", action="store_true",
                         help="skip the grid data (OSM substations and lines, capacities)")
+    parser.add_argument("--grid-refresh", action="store_true",
+                        help="build the region's grid again, even if it is recent")
     parser.add_argument("--grid-source", action="append",
                         help="capacity source: a distributor code (R1-299), a capacity "
                              "file or URL, or 'cnmc' (repeatable; default: all)")
@@ -384,6 +399,7 @@ def main(argv=None, prog=None):
         **roofs,
         parcels=not args.no_parcels,
         grid=not args.no_grid,
+        grid_refresh=args.grid_refresh,
         grid_sources=args.grid_source,
         grid_assignment=args.grid_assignment,
         grid_capacity_mode=args.grid_capacity_mode,

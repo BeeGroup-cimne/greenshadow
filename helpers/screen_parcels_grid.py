@@ -10,6 +10,9 @@ parcel and grid half.
     python helpers/screen_parcels_grid.py Avis --out /mnt/data/greenshadow/Avis \\
         [--year 2025] [--kwp-per-ha 1000] [--sizing max_production|export_cap]
 
+The grid is clipped from the district's, built whole once under
+--grid-dir/regions/ (grid_data.regional_grid) and shared with the pipelines.
+
 Writes under --out: parcels/ (the fields' cache), grid/ (grid_data's layers),
 screening.gpkg (layers parcels, connection_lines, connection_demand) and
 screening_summary.txt.
@@ -25,8 +28,12 @@ sys.path.insert(0, str(ROOT))
 
 from greenshadow.grid_connection import GridConnector, screen_parcels  # noqa: E402
 from greenshadow.grid_data import (  # noqa: E402
+    clip_grid,
     load_portuguese_grid,
     portuguese_municipalities,
+    portuguese_region,
+    region_area,
+    regional_grid,
     write_grid_data,
 )
 from greenshadow.parcel_sources import PortugalAdapter, agricultural_parcels  # noqa: E402
@@ -43,12 +50,16 @@ def main(argv=None):
     parser.add_argument("--sizing", default="max_production",
                         choices=("max_production", "export_cap"))
     parser.add_argument("--osm-dir", default="/mnt/data/greenshadow/hypercadaster_ES/os_maps")
+    parser.add_argument("--grid-dir", default="/mnt/data/greenshadow/grid_capacity",
+                        help="where the regions' grids and the E-REDES downloads are kept")
+    parser.add_argument("--grid-refresh", action="store_true",
+                        help="build the district's grid again, even if it is recent")
     args = parser.parse_args(argv)
     warnings.simplefilter("ignore")
 
     out = pathlib.Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    cache = out / "grid_capacity"
+    cache = pathlib.Path(args.grid_dir)
     towns = portuguese_municipalities(crs=CRS, cache_dir=cache)
     town = towns[towns["municipality"].str.lower() == args.municipality.lower()]
     if town.empty:
@@ -57,7 +68,13 @@ def main(argv=None):
 
     fields = PortugalAdapter().load(area, args.year, out / "parcels", CRS, area_crs=CRS)
     parcels = agricultural_parcels(fields)
-    grid = load_portuguese_grid(area, crs=CRS, osm_dir=args.osm_dir, cache_dir=cache)
+    key, name, district = portuguese_region(area, towns)
+    region = regional_grid(
+        key, lambda: load_portuguese_grid(region_area(district), crs=CRS, osm_dir=args.osm_dir,
+                                          cache_dir=cache),
+        grid_data_dir=cache, inputs={"buffer_m": 15_000.0, "crs": CRS},
+        refresh=args.grid_refresh, name=name)
+    grid = clip_grid(region, area, 15_000.0, note=f"Clipped from the grid of {name}")
     write_grid_data(grid, out / "grid")
 
     connector = GridConnector(grid, country="PT")

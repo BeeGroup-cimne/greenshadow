@@ -87,10 +87,12 @@ CONNECTION_COLUMNS = (
 )
 
 #: Node attributes some regions publish beside (or instead of) a capacity,
-#: copied to every connection to that node as ``node_<column>``: the share of
-#: the year its HV/MV transformers fed power back up (Italy), and the
-#: primary substation's area of influence.
-NODE_FLAG_COLUMNS = ("reverse_flow_1pct", "reverse_flow_5pct", "cp_area")
+#: copied to every connection to that node as ``node_<column>``: the room
+#: for new load (Spain, Portugal: for a plant with its own consumption, or
+#: storage), the share of the year its HV/MV transformers fed power back up
+#: (Italy), and the primary substation's area of influence.
+NODE_FLAG_COLUMNS = ("demand_available_mw", "reverse_flow_1pct", "reverse_flow_5pct",
+                     "cp_area")
 
 #: Line type of a medium-voltage connection by site: buried in town, on
 #: poles across the fields.

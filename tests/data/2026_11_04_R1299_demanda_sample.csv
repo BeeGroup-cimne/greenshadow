@@ -1,0 +1,4 @@
+﻿Gestor de red;Provincia;Municipio;Coordenada UTM X;Coordenada UTM Y;Subestación;Nivel de Tensión (kV);Capacidad firme disponible (MW);Capacidad comprometida por cuestiones regulatorias;Capacidad de acceso firme de demanda ocupada (MW);Capacidad de acceso firme admitida y no evaluada (MW);Posiciones ocupadas;Posiciones libres;Nudo 0*;Comentarios;Comunidad Autónoma;Nombre Subestación;Provincia;Municipio
+R1-299;25;25120;789265,09;4620607,46;498607;66;12,00;0;3,10;0,00;;;0; ;09 - Catalunya;RAIMAT;Lleida;Lleida
+R1-299;25;25120;789265,09;4620607,46;498607;25;0,00;0;20,62;1,50;;;1; ;09 - Catalunya;RAIMAT;Lleida;Lleida
+R1-299;25;25053;800832,82;4622239,14;4587214;220;5,00;0;0,00;0,00;0;1;0; ;09 - Catalunya;SEGRIA;Lleida;Benavent de Segrià

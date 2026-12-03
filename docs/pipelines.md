@@ -138,6 +138,7 @@ A terrain without a separate surface without vegetation (a bare DEM in both
 | `economics`, `criterion` | `Economics()`, `"npv"` | Parcel scenario valuation and ranking |
 | `roof_pv_options`, `parcel_pv_options` | `{}` | Passed to the planners over the pipeline's defaults |
 | `grid`, `grid_sources`, `grid_buffer_m`, `grid_data_dir` | True, None, 15000, `{wd}/grid_capacity` | Grid data around the area ([grid_data.md](grid_data.md)); the capacity sources (None: the region's defaults) and their download cache |
+| `grid_refresh`, `grid_max_age_days` | False, 31 | The grid is built once for the pilot's whole region in `{grid_data_dir}/regions/<pilot>/` and clipped for each run; it is built again when older than this, when its inputs change, or with `grid_refresh` (`--grid-refresh`) ([grid_data.md](grid_data.md) §1.1) |
 | `crop_assignment`, `declared_crops` | `"declared"`, True | The crop the agrivoltaic scenarios keep - the declared one, or every crop of the catalogue - and whether to read the CAP declarations (FEGA's declared crops in Spain; the land use stands in without them) ([crop_light.md](crop_light.md) §3) |
 | `grid_assignment`, `grid_capacity_mode` | `"least_cost"`, `"sequential"` | How each roof and parcel scenario's connection is precomputed - information, never part of its value: the method that picks the connection point; whether the parcels' best claim capacity in turn, each see all of it, or ignore it (`"unconstrained"`: the demand per node) ([grid_connection.md](grid_connection.md)) |
 | `roof_obstacles` | `ObstacleConfig()` | Roof obstacles, setbacks and usable area ([roof_obstacles.md](roof_obstacles.md)); None skips them and the PV planner uses its own setback |
@@ -213,7 +214,11 @@ python -m greenshadow.qgis_project /mnt/data/greenshadow/Tybakio [more run folde
 
 It opens on the results over the satellite; the opaque rasters start
 hidden. Colour ramps stretch between the 2nd and 98th percentiles of the
-layer.
+layer and hold their end colours out to its min and max, read over every
+pixel, so no pixel is left undrawn and the layer's min and max are the
+data's (classes of integer rasters, too, come from every pixel, not a
+sample). Rasters show the legend's units when clicked: the POA bases are
+VRTs in kWh/m² as well.
 
 Two halves, because PyQGIS lives in QGIS's own Python, not greenshadow's
 venv:
@@ -335,16 +340,16 @@ missing tiles itself (`pt_data.download_dgt_lidar`, into `laz_dir/LAZ/`):
 - **Without the account:** put the tiles in `laz_dir` by hand, or pass
   `--no-lidar-download`.
 
-The files are found by their headers (`pt_data.laz_index`), whatever their
-names. Ervedal (Avis) with its 500 m buffer needs 79 tiles, flown on 11-13
-April 2024: 12 GB, downloaded in 6 minutes.
-
-**Size.** The Alentejo's concelhos are large. Avis is 606 km², fifteen times
 The endpoints and the login were learnt from the community downloader
 [dgtcd_downer](https://github.com/qgispt/dgtcd_downer) (GPL-2.0); none of
 its code is used. The same account gives the orthophotos
 (`orthophoto.dgt_orthophoto`, [data_sources.md](data_sources.md)).
 
+The files are found by their headers (`pt_data.laz_index`), whatever their
+names. Ervedal (Avis) with its 500 m buffer needs 79 tiles, flown on 11-13
+April 2024: 12 GB, downloaded in 6 minutes.
+
+**Size.** The Alentejo's concelhos are large. Avis is 606 km², fifteen times
 Alpicat, so start with a freguesia: Avis's run from 38 km² (Ervedal) to
 151 km² (Benavila e Valongo).
 
@@ -354,7 +359,7 @@ LiDAR. It runs a municipality or a municipal unit:
 ```bash
 python -m greenshadow.pipelines crete Tybakio --wd /mnt/data/greenshadow --year 2023 \
     [--contours isolines.gpkg | --no-contours] [--parcels-file hmu_parcels.gpkg] \
-    [--hedno-csv margins.csv]
+    [--no-cadastre] [--no-buildings] [--hedno-csv margins.csv]
 ```
 
 The pieces:
@@ -377,9 +382,14 @@ The pieces:
     from GLO-30 under it is taken as mislabelled and dropped.
   The buffer is 5 km and the sky view factor searches 1 km, for the
   mountains' horizon.
-- **Parcels:** square cells of 100 m (`--cell`), or HMU's parcels when they
-  come (`--parcels-file`); crops and exclusions by `CreteAdapter`
+- **Parcels:** the Hellenic Cadastre's where it is in operation (from the
+  Region of Crete's WFS; the towns so far), square cells of 100 m (`--cell`)
+  over the rest (`--no-cadastre`: cells everywhere), or HMU's parcels when
+  they come (`--parcels-file`); crops and exclusions by `CreteAdapter`
   ([parcel_sources.md](parcel_sources.md) §6).
+- **Buildings:** Overture's footprints (OSM's and Microsoft's), saved as
+  `parcels/buildings.parquet` and cut out of the parcels (`--no-buildings`
+  to skip).
 - **Grid:** OSM, the partner's transmission lines, HEDNO's margins when an
   export is given ([grid_data.md](grid_data.md) §4d).
 - **Prices:** bidding zone `GR`.
@@ -440,7 +450,6 @@ needed for PV fields on such a region:
   pass `recalculate_digital_models` and `recalculate_solar_exposure`.
 * Roofs are detected over the whole municipality even for a days-only run;
   pass `roofs=False` when only the shadows are wanted.
-* The grid data is rebuilt on every run (seconds, once the OSM extract is
-  parsed and the capacity files downloaded); the capacities in
-  `grid_capacity/` are the month they were downloaded in until a newer
-  file is published.
+* The grid is built once per region (under a minute, once the OSM extract
+  is parsed) and reused for 31 days; its capacities are those of the month
+  it was built in until it is built again (`--grid-refresh`).

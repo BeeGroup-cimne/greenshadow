@@ -1092,8 +1092,6 @@ def _rasterize_agg(
             and class_vals is not None
             and x.size > 0
     ):
-        from reclassify_unclassified import reclassify_unclassified_points
-
         class_vals, reclass_info = reclassify_unclassified_points(
             x, y, z, class_vals,
             unclassified_classes=unclassified_classes,

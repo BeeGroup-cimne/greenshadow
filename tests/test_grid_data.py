@@ -102,6 +102,35 @@ def test_capacity_file(municipalities):
     assert default.loc["UNKNOWN", "geometry"] is not None
 
 
+DEMAND_SAMPLE = DATA / "2026_11_04_R1299_demanda_sample.csv"
+
+
+def test_demand_file_and_attach(municipalities):
+    demand = gd.read_capacity_csv(DEMAND_SAMPLE, crs=CRS, municipalities=municipalities)
+    assert list(demand.columns) == list(gd.NODE_COLUMNS)
+    assert demand["available_mw"].isna().all()          # the demand side only
+    raimat = demand[demand["name"] == "RAIMAT"].set_index("voltage_kv")
+    assert raimat.loc[66.0, "demand_available_mw"] == 12.0
+    assert raimat.loc[25.0, "demand_occupied_mw"] == 20.62
+    assert raimat.loc[25.0, "demand_pending_mw"] == 1.5
+    assert bool(raimat.loc[25.0, "demand_zero_node"])
+    assert (demand["demand_date"] == "2026-11-04").all()
+    assert raimat.loc[66.0, "utm_zone"] == 30
+
+    generation = gd.read_capacity_csv(SAMPLE, crs=CRS, municipalities=municipalities)
+    both = gd.attach_demand(generation, demand)
+    rows = both.set_index("node_id")
+    # The same id and voltage: one node with both sides.
+    assert rows.at["R1-299:498607@66", "available_mw"] == 0.0
+    assert rows.at["R1-299:498607@66", "demand_available_mw"] == 12.0
+    assert rows.at["R1-299:498607@25", "demand_source"] == DEMAND_SAMPLE.name
+    # A generation node without demand, and a demand node without generation.
+    assert np.isnan(rows.at["R1-299:4587214@110", "demand_available_mw"])
+    assert rows.at["R1-299:4587214@220", "demand_available_mw"] == 5.0
+    assert np.isnan(rows.at["R1-299:4587214@220", "available_mw"])
+    assert len(both) == len(generation) + 1
+
+
 def test_capacity_file_needs_its_columns(tmp_path):
     bad = tmp_path / "bad.csv"
     bad.write_text("a;b;c\n1;2;3\n", encoding="utf-8")
@@ -137,6 +166,31 @@ def test_cnmc_nodes():
     both = gd.combine_capacity([edist], pd.concat([dist, edist]), trans)
     assert both["dso_code"].tolist() == ["R1-299", "R1-365", "R1-000"]
     assert both["capacity_source"].tolist()[0] == "cnmc:generation_distribution"
+
+    # Demand: the CNMC's layers, attached by distributor, name and voltage.
+    demand = gd.cnmc_nodes([
+        {"attributes": {"GESTOR_RED": "R1-365", "SUBESTACION": "LLEIDA EST", "NIVEL_TENSION": 25,
+                        "CAP_DISPONIBLE": 12.6, "CAP_OCUPADA": 3.06, "CAP_COMPROMETIDA": 0,
+                        "CAP_ADMITIDA_NO_EVALUADA": 0, "NUDO_0": 0},
+         "geometry": {"x": 0.6677526, "y": 41.6125254}}], "2026-09",
+        layer="demand_distribution", crs=CRS)
+    demand_trans = gd.cnmc_nodes([
+        {"attributes": {"GESTOR_RED": "R1-000", "SUBESTACION": "MANGRANERS", "NIVEL_TENSION": 220,
+                        "CAP_DEMANDA_NOCEP": 108.9, "CAP_DEMANDA_CEP_CAD1": 200.0,
+                        "CAP_OCUPADA": 10.0, "CAP_COMPROMETIDA": 0},
+         "geometry": {"x": 0.6685278, "y": 41.6119805}}], "2026-09",
+        layer="demand_transmission", crs=CRS)
+    assert np.isnan(demand.iloc[0].available_mw)
+    assert demand.iloc[0].demand_available_mw == 12.6
+    assert demand_trans.iloc[0].kind == "transmission_substation"
+    assert demand_trans.iloc[0].demand_available_mw == 108.9   # without the CEP criteria
+    full = gd.combine_capacity([], dist, trans, cnmc_demand_distribution=demand,
+                               cnmc_demand_transmission=demand_trans).set_index("node_id")
+    assert len(full) == 2
+    assert full.at["R1-365:LLEIDA EST@25", "available_mw"] == 16.44
+    assert full.at["R1-365:LLEIDA EST@25", "demand_available_mw"] == 12.6
+    assert full.at["R1-000:MANGRANERS@220", "demand_available_mw"] == 108.9
+    assert full.at["R1-000:MANGRANERS@220", "demand_date"] == "2026-09"
 
 
 # ------------------------------------------------------------------ OSM
@@ -313,6 +367,55 @@ def test_build_and_write(tmp_path, power, municipalities):
     assert set(back.lines.geometry.geom_type) == {"LineString"}
 
 
+def test_regional_grid_and_clip(tmp_path, power):
+    capacity = _capacity([
+        dict(node_id="R1-299:498607@25", dso_code="R1-299", dso_id="498607", name="RAIMAT",
+             voltage_kv=25.0, available_mw=3.0, demand_available_mw=7.0,
+             capacity_source="sample", capacity_date="2026-11-04", geometry=Point(50, 220)),
+        dict(node_id="R1-299:far@25", dso_code="R1-299", dso_id="far", name="FAR",
+             voltage_kv=25.0, available_mw=3.0, geometry=Point(9000, 3000)),
+    ])
+    power = power.assign(osm_extract_date="2026-11-09")
+    areas = gpd.GeoDataFrame({"municipality_code": ["A", "B"]},
+                             geometry=[box(0, -1000, 5000, 4000), box(8000, 0, 9500, 4000)],
+                             crs=CRS)
+    built = []
+
+    def build():
+        built.append(1)
+        return gd.build_grid_data(box(0, 0, 10_000, 5000), crs=CRS, power=power,
+                                  capacity=capacity, buffer_m=1000, quality_areas=areas,
+                                  sources=["sample"])
+
+    region = gd.regional_grid("CAT", build, grid_data_dir=tmp_path, inputs={"buffer_m": 1000})
+    again = gd.regional_grid("CAT", build, grid_data_dir=tmp_path, inputs={"buffer_m": 1000})
+    assert len(built) == 1                       # the second one is read back
+    assert (tmp_path / "regions" / "CAT" / "REGION.json").exists()
+    assert len(again.nodes) == len(region.nodes) and again.sources == ["sample"]
+    assert again.substations is not None and len(again.substations)
+    assert again.osm_extract_date == "2026-11-09"
+    assert isinstance(again.quality, gpd.GeoDataFrame)
+    raimat = again.nodes.set_index("node_id").loc["R1-299:498607@25"]
+    assert raimat["available_mw"] == 3.0 and raimat["demand_available_mw"] == 7.0
+    assert again.nodes["zero_node"].dtype == "boolean"
+    gd.regional_grid("CAT", build, grid_data_dir=tmp_path, inputs={"buffer_m": 2000})
+    assert len(built) == 2                       # other inputs: built again
+    gd.regional_grid("CAT", build, grid_data_dir=tmp_path, inputs={"buffer_m": 2000},
+                     refresh=True)
+    assert len(built) == 3
+
+    # A run near Raimat keeps its surroundings, not the far node or area.
+    run = gd.clip_grid(again, box(0, 0, 100, 100), 2000, note="clipped")
+    assert "R1-299:498607@25" in set(run.nodes["node_id"])
+    assert "R1-299:far@25" not in set(run.nodes["node_id"])
+    assert run.quality["municipality_code"].tolist() == ["A"]
+    assert run.match_report["name"].tolist() == ["RAIMAT"]
+    assert run.sources == ["sample", "clipped"]
+    assert len(run.lines) and len(run.lines) <= len(again.lines)
+    gd.write_grid_data(run, tmp_path / "run")
+    assert (tmp_path / "run" / "osm_quality.gpkg").exists()
+
+
 def test_sources_file():
     sources = gd.load_grid_sources()
     assert sources["geofabrik"] == {"FVG": "europe/italy/nord-est", "ALT": "europe/portugal",
@@ -325,7 +428,15 @@ def test_sources_file():
     assert re.search(edist["file"], "/x/202611/2026_11_04_R1299_generación.csv").group(1) == \
         "2026_11_04"
     assert set(sources["ES"]["cnmc"]["layers"]) >= {"generation_distribution",
-                                                    "generation_transmission"}
+                                                    "generation_transmission",
+                                                    "demand_distribution", "demand_transmission"}
+    assert re.search(edist["demand_file"], "/x/202611/2026_11_04_R1299_demanda.csv").group(1) \
+        == "2026_11_04"
+    assert set(sources["regions"]) == {"CAT", "ALT", "FVG", "CRE"}
+    assert gd.region_for_subregion("europe/spain/cataluna") == "CAT"
+    assert gd.region_for_subregion("europe/spain/aragon") is None
+    assert gd.region_name("ALT") == "Alto Alentejo" and gd.region_name("PT-EVORA") == "PT-EVORA"
+    assert sources["regions"]["CAT"]["provinces"] == ["08", "17", "25", "43"]
 
 
 CATALONIA_CACHE = pathlib.Path("/mnt/data/greenshadow/hypercadaster_ES/os_maps/pbf_power/"

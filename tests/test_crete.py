@@ -233,3 +233,72 @@ def test_crete_default_contours(tmp_path):
     assert CreteConfig(wd=str(tmp_path), year=2023).contours_path.endswith(
         f"crete_files/{crete_data.CONTOURS_NAME}")
     assert CreteConfig(wd=str(tmp_path), year=2023, contours_path="").contours_path == ""
+
+
+class _Session:
+    """Answers GET with what ``reply(url, params)`` returns, recording the calls."""
+
+    def __init__(self, reply):
+        self.reply, self.calls = reply, []
+
+    def get(self, url, params=None, timeout=None):
+        import requests
+
+        self.calls.append(dict(params or {}))
+        response = requests.Response()
+        response.status_code = 200
+        response._content = self.reply(url, params or {}).encode()
+        return response
+
+
+def test_crete_cadastre(tmp_path):
+    """The Region's WFS read page by page, cached."""
+    plots = _frame([box(X0 + 20 * i, Y0, X0 + 20 * i + 20, Y0 + 20) for i in range(5)],
+                   kaek=[f"17063505001{i}" for i in range(5)], gid=list(range(5)))
+    session = _Session(lambda url, p: plots.iloc[p["startIndex"]:p["startIndex"] + p["count"]]
+                       .to_json())
+    frame = crete_data.crete_cadastre(tmp_path, page=2, session=session)
+    assert [c["startIndex"] for c in session.calls] == [0, 2, 4]
+    assert session.calls[0]["typeNames"] == crete_data.CADASTRE_LAYER
+    assert list(frame["kaek"]) == list(plots["kaek"]) and frame.crs == CRS
+    again = crete_data.crete_cadastre(tmp_path, page=2, session=_Session(None))
+    assert len(again) == 5                                   # from the cache
+
+
+def test_overture_release():
+    listing = ("<ListBucketResult><CommonPrefixes><Prefix>release/2026-09-23.1/</Prefix>"
+               "</CommonPrefixes><CommonPrefixes><Prefix>release/2026-10-21.0/</Prefix>"
+               "</CommonPrefixes></ListBucketResult>")
+    assert crete_data.overture_release(_Session(lambda u, p: listing)) == "2026-10-21.0"
+
+
+def test_crete_cadastre_cells_and_buildings():
+    """The cadastre's parcels where it runs, cells over the rest, buildings cut out."""
+    area = box(X0, Y0, X0 + 300, Y0 + 100)
+    cadastre = _frame([box(X0, Y0, X0 + 60, Y0 + 100), box(X0 + 60, Y0, X0 + 100, Y0 + 100)],
+                      kaek=["170635050013", "170635050014"])
+    adapter = parcel_sources.CreteAdapter()
+    parcels = adapter._parcels(area, CRS, None, cadastre)
+    assert list(parcels["parcel_source"]) == ["hellenic_cadastre"] * 2 + ["grid_100m"] * 2
+    assert parcels["parcel_id"].iloc[0] == "KAEK-170635050013"
+    assert parcels.area.sum() == pytest.approx(area.area)    # no gap, no overlap
+    parcels["pv_excluded"] = False
+    parcels["exclusion_reason"] = None
+    buildings = _frame([box(X0 + 5, Y0 + 5, X0 + 55, Y0 + 95),     # most of the first plot
+                        box(X0 + 150, Y0 + 40, X0 + 170, Y0 + 60)])  # a house in a cell
+    out = adapter._buildings(parcels, buildings).set_index("parcel_id")
+    assert out.loc["KAEK-170635050013", "exclusion_reason"] == "buildings"
+    cell = out.loc[f"CRE-{int(X0 // 100) + 1}_{int(Y0 // 100)}"]
+    assert cell["building_share"] == pytest.approx(0.04)
+    assert not cell["pv_excluded"] and cell.geometry.area == pytest.approx(9_600.0)
+    assert out.loc["KAEK-170635050014", "building_share"] == 0.0
+
+
+def test_share_of_invalid_polygons():
+    """A polygon crossing itself still counts."""
+    from shapely.geometry import Polygon
+
+    bowtie = Polygon([(X0, Y0), (X0 + 100, Y0 + 100), (X0 + 100, Y0), (X0, Y0 + 100)])
+    assert not bowtie.is_valid
+    cells = _frame([box(X0, Y0, X0 + 100, Y0 + 100)], parcel_id=["A"])
+    assert parcel_sources._share(cells, _frame([bowtie]))[0] == pytest.approx(0.5)

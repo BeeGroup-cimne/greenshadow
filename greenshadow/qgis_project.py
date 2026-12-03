@@ -80,10 +80,58 @@ def qgis_python() -> Optional[str]:
     return None
 
 
+def _valid(values, nodata, positive):
+    ok = np.isfinite(values)
+    if nodata is not None:
+        ok &= values != nodata
+    if positive:
+        ok &= values > 0
+    return values[ok]
+
+
+def _exact_range(path, band, positive, integer, rows=1024, max_values=64):
+    """
+    The band's min and max over every pixel and, for an integer band, its
+    values while there are at most ``max_values``: read in strips on
+    threads (3 s for 10⁹ pixels), since a sample misses the extremes and the
+    rare classes, which QGIS would then leave out.
+    """
+    import rasterio
+    from concurrent.futures import ThreadPoolExecutor
+    from rasterio.windows import Window
+
+    with rasterio.open(path) as src:
+        height, width, nodata = src.height, src.width, src.nodata
+
+    def strip(row):
+        with rasterio.open(path) as src:
+            values = src.read(band, window=Window(0, row, width, min(rows, height - row)))
+        values = _valid(values, nodata, positive)
+        if not len(values):
+            return None
+        unique = np.unique(values) if integer else None
+        return values.min(), values.max(), unique
+
+    lo, hi, unique = np.inf, -np.inf, set()
+    with ThreadPoolExecutor(min(16, os.cpu_count() or 1)) as pool:
+        for part in pool.map(strip, range(0, height, rows)):
+            if part is None:
+                continue
+            lo, hi = min(lo, part[0]), max(hi, part[1])
+            if integer and unique is not None:
+                unique.update(int(v) for v in part[2])
+                if len(unique) > max_values:
+                    unique = None
+    if not np.isfinite(lo):
+        return None
+    return float(lo), float(hi), sorted(unique) if integer and unique is not None else None
+
+
 def _raster_stats(path, band=1, max_width=1000, positive=False):
     """
-    p2, p98, pixel area and, for few integer values, the values; over the
-    positive values only when ``positive`` (irradiation is 0 outside the area).
+    min, max, p2, p98, pixel area and, for few integer values, the values;
+    over the positive values only when ``positive`` (irradiation is 0
+    outside the area). The percentiles come from a sample, the rest is exact.
     """
     import rasterio
 
@@ -95,21 +143,22 @@ def _raster_stats(path, band=1, max_width=1000, positive=False):
         dtype = src.dtypes[band - 1]
         area = abs(src.transform.a * src.transform.e)
         descriptions = list(src.descriptions)
-    ok = np.isfinite(values)
-    if nodata is not None:
-        ok &= values != nodata
-    if positive:
-        ok &= values > 0
-    values = values[ok]
+    values = _valid(values, nodata, positive)
     stats = {"pixel_area_m2": area, "descriptions": descriptions}
+    exact = _exact_range(path, band, positive, dtype.startswith(("uint", "int")))
+    if exact is None:
+        return stats
+    stats["min"], stats["max"], unique = exact
     if len(values):
-        stats["p2"], stats["p98"] = (float(v) for v in np.percentile(values, [2, 98]))
-        if stats["p98"] <= stats["p2"]:
-            stats["p98"] = stats["p2"] + 1.0
-        if dtype.startswith(("uint", "int")):
-            unique = np.unique(values)
-            if len(unique) <= 64:
-                stats["values"] = [int(v) for v in unique]
+        p2, p98 = (float(v) for v in np.percentile(values, [2, 98]))
+    else:
+        p2, p98 = stats["min"], stats["max"]
+    stats["p2"] = min(max(p2, stats["min"]), stats["max"])
+    stats["p98"] = max(min(p98, stats["max"]), stats["p2"])
+    if stats["p98"] <= stats["p2"]:
+        stats["p98"] = stats["p2"] + 1.0
+    if unique is not None:
+        stats["values"] = unique
     return stats
 
 
@@ -183,6 +232,22 @@ def irradiation_vrt(total_path, out_path, *, per_day=False):
                   f'</NoDataValue>\n' + _source(src, band, vrt_dir, scale, nodata)
                   + '  </VRTRasterBand>\n')
     out_path.write_text(_vrt_header(info_, bands))
+    return out_path
+
+
+def scaled_vrt(path, band, scale, out_path, description=""):
+    """One band of a raster times ``scale``, as a VRT: the values QGIS
+    shows when a pixel is clicked are those of the legend."""
+    info_ = _raster_info(path)
+    nodata = info_["nodata"] if info_["nodata"] is not None else -9999.0
+    out_path = pathlib.Path(out_path)
+    vrt_dir = os.path.dirname(os.path.abspath(out_path))
+    out_path.write_text(_vrt_header(info_, (
+        f'  <VRTRasterBand dataType="Float32" band="1">\n'
+        f'    <Description>{_xml(description)}</Description>'
+        f'<NoDataValue>{nodata!r}</NoDataValue>\n'
+        + _source(os.path.abspath(path), band, vrt_dir, scale, nodata)
+        + '  </VRTRasterBand>\n')))
     return out_path
 
 
@@ -321,12 +386,15 @@ def _irradiation_groups(out_dir, qgis_dir):
             descriptions = _raster_info(path)["descriptions"]
             band = next((i + 1 for i, d in enumerate(descriptions)
                          if d and d.split()[0] == band_name), 1)
-            stats = _raster_stats(path, band, positive=True)
-            scale = 1e-3 if per_m2 else 1e-3 / stats["pixel_area_m2"]
+            transform = _raster_info(path)["transform"]
+            area = abs(transform.a * transform.e)
+            vrt = scaled_vrt(path, band, 1e-3 if per_m2 else 1e-3 / area,
+                             qgis_dir / f"{folder.name}_{path.stem}_{band_name}.vrt",
+                             f"{label}, kWh/m²")
             what = "" if vegetation else ", without vegetation"
-            layers.append(_raster(f"{label.capitalize()} ({mode} basis){what}, kWh/m²", path,
-                                  "irradiation",
-                                  dict(stats, band=band, unit="kWh/m²", label_scale=scale)))
+            layers.append(_raster(f"{label.capitalize()} ({mode} basis){what}, kWh/m²", vrt,
+                                  "irradiation", dict(_raster_stats(vrt, positive=True),
+                                                      unit="kWh/m²")))
         for shades in sorted(p for p in folder.iterdir()
                              if p.is_dir() and p.name.startswith("hillshades")):
             built = hillshade_stack_vrt(shades, qgis_dir / f"{folder.name}_{shades.name}.vrt")
@@ -498,6 +566,9 @@ def _parcels_group(out_dir, store):
         if stem.startswith("corine"):
             out.append(_vector("CORINE Land Cover 2018", source, layer, "corine",
                                dict(labels=corine_labels), opacity=0.7))
+        elif stem == "buildings":
+            out.append(_vector("Buildings (Overture), by source", source, layer, "buildings",
+                               visible=True))
         elif stem.startswith("cadastre"):
             out.append(_vector("Cadastral parcels", source, layer, "outline",
                                dict(colour="#5c4033", width=0.2, label='"label"',
@@ -509,6 +580,10 @@ def _parcels_group(out_dir, store):
             import geopandas as gpd
 
             frame = None
+            if _has_column(path, "parcel_source"):
+                frame = gpd.read_parquet(path)
+                if frame["parcel_source"].nunique() > 1:
+                    out.append(_vector("Parcels: source", source, layer, "parcel_source"))
             if _has_column(path, "exclusion_reason"):
                 frame = gpd.read_parquet(path)
                 excluded = frame[frame["exclusion_reason"].notna()]

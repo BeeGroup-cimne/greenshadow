@@ -113,11 +113,22 @@ cierra las preguntas 3 y 4 (§12) y añade F8–F10. El manual está en
 
 **Desviaciones respecto al plan (F10):**
 
-* **Parcelas: celdas de 100 m.** HMU no ha entregado parcelas ni cultivos, y
-  en Grecia no hay capa abierta (el catastro y el SIGPAC de OPEKEPE solo se
-  ven). `parcel_sources.grid_cells` las sustituye; un fichero de HMU entra
-  con `--parcels-file`. Una celda no es una explotación: su VAN es lo que
-  ganaría una planta en esa hectárea.
+* **Parcelas: catastro donde existe, celdas de 100 m en el resto.** HMU no
+  ha entregado parcelas ni cultivos. El WFS de la Región de Creta
+  (`gis.crete.gov.gr`) republica las parcelas del Catastro Helénico (KAEK,
+  mayo de 2024), pero solo donde el catastro está en funcionamiento: los
+  cascos de Heraklion, Chania, Rethymno y Agios Nikolaos y Gavdos, 378 km²
+  de 8.300; Tybakio no tiene ninguna. Los servicios INSPIRE del propio
+  catastro (`gis.ktimanet.gr`) devuelven 404 y el SIGPAC de OPEKEPE solo se
+  ve. `crete_data.crete_cadastre` las lee; `parcel_sources.grid_cells`
+  cubre el resto; un fichero de HMU entra con `--parcels-file`. Una celda
+  no es una explotación: su VAN es lo que ganaría una planta en esa
+  hectárea.
+* **Edificios: Overture, no previsto.** Las huellas de OSM y las de
+  Microsoft (aprendidas de imágenes), por caja desde el bucket S3 de
+  Overture con DuckDB (`crete_data.overture_buildings`). Se recortan de las
+  parcelas para que los trazados guarden su retranqueo; una parcela
+  construida en su mitad o más se excluye.
 * **Cultivo: CORINE 2018, no previsto.** EUCROPMAP pone los olivares en su
   clase 300 con el matorral, y en Creta casi todo es olivar. CORINE (clase
   223) se lee del servicio de mapas público de la EEA y cubre donde
@@ -1742,9 +1753,10 @@ permitido, o pedir la exportación. Así queda pendiente de autorización. El
 - **Área:** municipios y unidades municipales de OSM (`crete_data.crete_area`).
 - **Terreno:** `pipelines/dem_terrain.py`, un DEM como DSM y DEM: GLO-30 de
   Copernicus a 10 m, o las curvas de nivel del socio con GLO-30 de relleno.
-- **Parcelas:** celdas de 100 m hasta que HMU entregue las suyas
-  (`--parcels-file`); cultivo de EUCROPMAP, CORINE 2018 y OSM
-  (`parcel_sources.CreteAdapter`).
+- **Parcelas:** las del catastro donde existe (WFS de la Región de Creta),
+  celdas de 100 m en el resto, hasta que HMU entregue las suyas
+  (`--parcels-file`); edificios de Overture recortados; cultivo de
+  EUCROPMAP, CORINE 2018 y OSM (`parcel_sources.CreteAdapter`).
 - **Exclusiones y banderas:** invernaderos (OSM), yacimientos
   arqueológicos, lagos y aguas de transición excluyen; Natura 2000, áreas
   protegidas, corredores, zonas inundables y hábitats se informan

@@ -188,10 +188,28 @@ def _ramp_items(lo, hi, ramp, n=6, label=None):
     return items
 
 
+def _stretch_items(p, ramp, n=6, label=None, lo=None, hi=None):
+    """
+    The ramp stretched between the 2nd and 98th percentiles, held at its end
+    colours out to the data's min and max: every pixel is drawn, and the
+    layer's min and max are the data's.
+    """
+    lo = p.get("p2", 0.0) if lo is None else lo
+    hi = p.get("p98", 1.0) if hi is None else hi
+    items = _ramp_items(lo, hi, ramp, n, label)
+    gradient = _ramp(ramp)
+    fmt = label or (lambda v: f"{v:,.4g}")
+    if p.get("min") is not None and p["min"] < lo:
+        items.insert(0, QgsColorRampShader.ColorRampItem(p["min"], gradient.color(0.0),
+                                                         fmt(p["min"])))
+    if p.get("max") is not None and p["max"] > hi:
+        items.append(QgsColorRampShader.ColorRampItem(p["max"], gradient.color(1.0),
+                                                      fmt(p["max"])))
+    return items
+
+
 def style_elevation(layer, p):
-    lo, hi = p.get("p2", 0.0), p.get("p98", 1.0)
-    _pseudocolor(layer, 1, _ramp_items(lo, hi, "elevation", 8,
-                                       lambda v: f"{v:,.0f} m"))
+    _pseudocolor(layer, 1, _stretch_items(p, "elevation", 8, lambda v: f"{v:,.0f} m"))
 
 
 def style_hillshade_of(layer, p):
@@ -207,6 +225,9 @@ def style_slope(layer, p):
     degrees = [0, 3, 8, 15, 25, 45]
     items = [QgsColorRampShader.ColorRampItem(math.radians(d), _ramp("slope").color(i / 5),
                                               f"{d}°") for i, d in enumerate(degrees)]
+    if p.get("max", 0.0) > items[-1].value:           # cliffs and walls, in the end colour
+        items.append(QgsColorRampShader.ColorRampItem(
+            p["max"], _ramp("slope").color(1.0), f"{math.degrees(p['max']):.0f}°"))
     _pseudocolor(layer, 1, items)
 
 
@@ -231,15 +252,15 @@ def style_lidar_class(layer, p):
 
 def style_svf(layer, p):
     lo = min(p.get("p2", 0.5), 0.95)
-    _pseudocolor(layer, 1, _ramp_items(lo, 1.0, "viridis", 5, lambda v: f"{v:.2f}"))
+    _pseudocolor(layer, 1, _stretch_items(p, "viridis", 5, lambda v: f"{v:.2f}", lo=lo,
+                                          hi=max(p.get("max", 1.0), lo + 0.01)))
 
 
 def style_irradiation(layer, p):
+    # Clipped: 0 outside the area stays transparent, below the data's min.
     unit = p.get("unit", "kWh/m²")
-    lo, hi = p.get("p2", 0.0), p.get("p98", 1.0)
-    scale = p.get("label_scale", 1.0)
-    _pseudocolor(layer, p.get("band", 1), _ramp_items(
-        lo, hi, "magma", 6, lambda v: f"{v * scale:,.0f} {unit}"))
+    _pseudocolor(layer, p.get("band", 1), _stretch_items(
+        p, "magma", 6, lambda v: f"{v:,.0f} {unit}"))
 
 
 def style_shade(layer, p):
@@ -568,6 +589,37 @@ def style_contours(layer, p):
     settings = layer.labeling().settings()
     settings.placement = QgsPalLayerSettings.Line
     layer.setLabeling(QgsVectorLayerSimpleLabeling(settings))
+
+
+def style_parcel_source(layer, p):
+    # Outlines only, to lie over the crops: the cadastre's parcels, the cells.
+    field = "parcel_source"
+    if not _has(layer, field):
+        return layer.setRenderer(QgsSingleSymbolRenderer(_outline("#5c4033", 0.2)))
+    _categorized(layer, field, {"hellenic_cadastre": "#7b3294"},
+                 {"hellenic_cadastre": "Hellenic Cadastre (KAEK)"}, other="#6c757d",
+                 symbol=lambda c: _outline(c, 0.3))
+
+
+def style_buildings(layer, p):
+    # Greenhouses apart; OSM's footprints and those learnt from imagery. Each
+    # feature draws every rule it matches: the rules exclude each other.
+    root = QgsRuleBasedRenderer.Rule(None)
+    house = "coalesce(\"class\", '') <> 'greenhouse' AND " if _has(layer, "class") else ""
+    rules = [("\"class\" = 'greenhouse'", "greenhouses", "#bde0fe", "#5fa8d3"),
+             (house + "\"source\" = 'OpenStreetMap'", "OpenStreetMap", "#c9184a", "#800f2f"),
+             (house + "\"source\" LIKE 'Microsoft%'", "Microsoft, from imagery", "#f4a261",
+              "#b5651d"),
+             ("ELSE", "other", "#adb5bd", "#6c757d")]
+    for expression, label, fill, outline in rules:
+        rule = QgsRuleBasedRenderer.Rule(_fill(fill, 220, outline=outline, width=0.1), 0, 0,
+                                         None if expression == "ELSE" else expression, label)
+        if expression == "ELSE":
+            rule.setIsElse(True)
+        root.appendChild(rule)
+    if not _has(layer, "class"):
+        root.removeChildAt(0)
+    layer.setRenderer(QgsRuleBasedRenderer(root))
 
 
 def style_roof_planes(layer, p):

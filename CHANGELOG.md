@@ -5,6 +5,39 @@ What changed in greenshadow, newest first. Dates are those of the commits;
 documents in [docs/](docs/README.md) describe the current behaviour in
 detail.
 
+## Unreleased
+
+### Added
+- **The grid by region, with demand capacity.** Each pilot's grid is built
+  once for its whole region (Catalonia, Alto Alentejo, FVG, Crete, and 15 km
+  around) in `{grid_data_dir}/regions/<pilot>/`
+  (`grid_data.regional_grid`, with `REGION.json`) and each run clips its own
+  (`clip_grid`); it is built again after `grid_max_age_days` (31), when its
+  inputs change, or with `--grid-refresh`. A Portuguese run outside Alto
+  Alentejo gets its own district. Capacity is matched to OSM once for the
+  region: in FVG 36 of the 39 listed substations instead of 8 around
+  Pradamano. Nodes carry the room for new load beside the generation's
+  (`DEMAND_COLUMNS`): e-distribución's demand files and the CNMC's
+  `Demanda_en_Distribucion` and `Demanda_en_Transporte_v2`, attached to the
+  generation nodes (`attach_demand`); E-REDES's substation load
+  (`carga-na-subestacao`); E-REDES's transformer stations with their rating,
+  use band, contracted load and connected generation. Connections carry
+  `node_demand_available_mw`. `osm_quality` runs in one pass and keeps each
+  area's polygon (`osm_quality.gpkg`).
+- **Data sources by pilot** (`docs/pilot_data_sources.md`): each source's
+  provider, connection, description and access, the files to put in the
+  working directory by hand, and the credentials.
+
+### Fixed
+- **`setup.py` lists every library the package imports.** Added to the
+  requirements: beautifulsoup4, duckdb, imageio, numba, opencv-python,
+  psutil, pvlib, pyarrow, pyogrio, pytz, scikit-image, threadpoolctl. New
+  `satellite` extra (pystac-client, planetary-computer, odc-stac,
+  rioxarray) and `all`; polars and cdsapi in `weather`, astropy in
+  `solar`, pyvista in `viz3d`.
+- `dsm_dem_estimation`: `reclassify_unclassified=True` imported its own
+  function from a module that does not exist.
+
 ## 1.2.0 - 2026-11-26 - PV catalogue and costs, grid, pilots in Portugal, FVG and Crete, ICAEN rooftops
 
 ### Added
@@ -168,8 +201,17 @@ detail.
     of contour lines to a GeoPackage through Aspose.CAD for Python, mapping
     its free tier's page-scaled DXF back onto the DWG's coordinates with an
     affine fit it checks is exact.
-  - **Parcels:** 100 m cells (`parcel_sources.grid_cells`) until HMU's
-    parcels come (`--parcels-file`).
+  - **Parcels:** the Hellenic Cadastre's where it is in operation
+    (`crete_data.crete_cadastre`: the Region of Crete's WFS, 158,842
+    parcels, the towns and Gavdos; `parcel_id` `KAEK-<kaek>`), 100 m cells
+    (`parcel_sources.grid_cells`) over the rest, until HMU's parcels come
+    (`--parcels-file`; `--no-cadastre`).
+  - **Buildings:** Overture's footprints, OSM's and Microsoft's
+    (`crete_data.overture_buildings`, DuckDB over its S3 bucket), saved as
+    `parcels/buildings.parquet`; `building_share` per parcel, a parcel at
+    least half built excluded, the footprints cut out of the rest
+    (`--no-buildings`). Styled in the QGIS project by source, greenhouses
+    apart.
   - **Crops:** the EU crop map, then CORINE Land Cover 2018 from the EEA's
     map service where the map sees scrub - Crete's olive groves
     (`corine_land_cover`, `corine_crops`, `crop_mappings/corine.csv`) - then

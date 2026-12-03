@@ -42,6 +42,7 @@ from typing import Dict, Optional, Sequence, Union
 import geopandas as gpd
 
 from .. import pt_data
+from .. import grid_data as gd
 from ..grid_data import load_portuguese_grid
 from ..logging_utils import info, section_context, success, warning
 from ..orthophoto import dgt_orthophoto
@@ -225,9 +226,18 @@ class PortugalAreaPipeline(LidarRoofs, SolarPipeline):
     # ------------------------------------------------------------- grid
 
     def load_grid(self, aoi):
+        # Built whole for the district: Alto Alentejo (Portalegre) for the
+        # pilot, the district the area is in elsewhere.
         cfg = self.config
-        return load_portuguese_grid(self._area, crs=f"EPSG:{cfg.epsg}", osm_dir=cfg.osm_dir,
-                                    cache_dir=cfg.grid_data_dir, buffer_m=cfg.grid_buffer_m)
+        crs = f"EPSG:{cfg.epsg}"
+        towns = gd.portuguese_municipalities(crs=crs, cache_dir=cfg.grid_data_dir)
+        key, name, district = gd.portuguese_region(self._area, towns)
+
+        def build():
+            return load_portuguese_grid(gd.region_area(district), crs=crs, osm_dir=cfg.osm_dir,
+                                        cache_dir=cfg.grid_data_dir, buffer_m=cfg.grid_buffer_m)
+
+        return self.regional_grid(aoi, key, build, inputs={"crs": crs}, name=name)
 
 
 def run_portugal_areas(
@@ -270,6 +280,8 @@ def main(argv=None, prog=None):
     add_roof_arguments(parser)
     parser.add_argument("--no-parcels", action="store_true")
     parser.add_argument("--no-grid", action="store_true")
+    parser.add_argument("--grid-refresh", action="store_true",
+                        help="build the region's grid again, even if it is recent")
     parser.add_argument("--price", type=float, default=Economics.electricity_price_eur_mwh,
                         help="fixed electricity price, EUR/MWh (default: %(default)s)")
     parser.add_argument("--price-mode", default="fixed", choices=("fixed", "capture"))
@@ -295,6 +307,7 @@ def main(argv=None, prog=None):
         **roofs,
         parcels=not args.no_parcels,
         grid=not args.no_grid,
+        grid_refresh=args.grid_refresh,
         economics=Economics(electricity_price_eur_mwh=args.price, price_mode=args.price_mode),
         price_csv=args.price_csv,
         include_weather=not args.no_weather,

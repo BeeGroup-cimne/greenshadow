@@ -149,16 +149,71 @@ parcels of a municipality from four open sources. The FVG pipeline calls it
 builds the parcels of a Cretan area. The Cretan pipeline calls it
 ([pipelines.md](pipelines.md) §5).
 
-**Parcels: square cells, until HMU's arrive.**
-- **Why cells:** no parcel layer of Greece is open. The cadastre
-  (Ktimatologio) and OPEKEPE's LPIS are view-only, and HMU has not sent
-  its parcels yet.
-- **The cells** ([`grid_cells`](../greenshadow/parcel_sources.py)): 100 m
-  squares aligned to multiples of 100 m in the Greek Grid (EPSG:2100),
-  clipped to the area; slivers under 0.2 ha are dropped. `parcel_id` is
-  `CRE-<column>_<row>` from the lower-left corner, in hundreds of metres.
-- **HMU's parcels** replace them when given as a file (`parcels_path`, any
-  polygons; `parcel_id` kept if present). `parcel_source` says which.
+**Parcels: the cadastre's where it runs, square cells over the rest, until
+HMU's arrive.**
+- **The cadastre's parcels** ([`crete_data.crete_cadastre`](../greenshadow/crete_data.py)):
+  the Hellenic Cadastre's parcels as the Region of Crete republishes them on
+  its GeoServer (`gis.crete.gov.gr`, WFS layer
+  `gisvec:tsp_pol_kaek_geotemachia_202405`, May 2024), no access
+  constraints or fees declared.
+  - **Read:** the whole island once, in pages of 40,000 (158,842 parcels,
+    15 s), cached as `crete_data/crete_cadastre_<layer>.parquet`.
+  - **Coverage:** only where the cadastre is in operation, 378 km² of the
+    island's 8,300: Gavdos whole, and the towns of Heraklion (59 % of its
+    municipal unit), Rethymno (35 % of the municipality), Chania (27 %) and
+    Agios Nikolaos (14 % of its unit). The farmland of the Messara, Tybakio
+    included, has none yet.
+  - **`parcel_id`:** `KAEK-<kaek>`, the 12-digit cadastral code; a parcel
+    in pieces keeps one id per piece.
+  - **Caveats:** the Region's abstract says the parcels have no legal force
+    and may lag the live cadastre. The cadastre's own INSPIRE services
+    (`gis.ktimanet.gr/inspire/...`, WFS, ATOM and WMS) answered 404 in
+    November 2026, though the national catalogues still list them. OPEKEPE's
+    LPIS stays view-only.
+- **The cells** ([`grid_cells`](../greenshadow/parcel_sources.py)), over the
+  rest of the area: 100 m squares aligned to multiples of 100 m in the
+  Greek Grid (EPSG:2100), clipped to the area; slivers under 0.2 ha are
+  dropped. `parcel_id` is `CRE-<column>_<row>` from the lower-left corner,
+  in hundreds of metres.
+- **HMU's parcels** replace both when given as a file (`parcels_path`, any
+  polygons; `parcel_id` kept if present). `parcel_source` says which
+  (`hellenic_cadastre`, `grid_100m` or the file's name); `cadastre=False`
+  (`--no-cadastre`) makes cells everywhere.
+
+**Buildings: Overture's footprints, cut out of the parcels.**
+- **Source** ([`crete_data.overture_buildings`](../greenshadow/crete_data.py)):
+  the buildings theme of Overture Maps, read in place from its public S3
+  bucket with DuckDB by bounding box (the latest release unless
+  `overture_release` names one), cached per release and area. It merges
+  OSM's footprints with those Microsoft learnt from Bing imagery, without
+  duplicates. Over Tybakio: 32,369 buildings, 14,988 from OSM (3,396 of them
+  greenhouses) and 17,381 from Microsoft, in a minute. Licences: ODbL (OSM),
+  CDLA Permissive 2.0 (Microsoft).
+- **Columns:** `building_id`, `source`, `class` (OSM's tag: `greenhouse`,
+  `house` ...), `height`, `num_floors`, `roof_shape` (rarely filled in
+  Crete) and `release`; written with the run as `parcels/buildings.parquet`.
+- **On the parcels:** `building_share`, the share of each parcel under
+  them. A parcel at least half built is excluded (`exclusion_reason`
+  `"buildings"`); from the rest the footprints are cut out, so the layouts
+  keep their setback from them and the parcel's area, the 40 % rule's
+  included, is the open ground. `buildings=False` (`--no-buildings`) skips
+  them.
+- **Why Overture, not the Region's:** the Region publishes only its own
+  buildings and a few Copernicus emergency maps; the cadastre has no open
+  building layer.
+
+**Heraklion municipal unit** (`crete Heraklion --admin-level 8`, 2023), where
+the cadastre runs:
+- **Parcels:** 48,616 of the cadastre's on 6,147 ha (median 273 m²) and
+  4,723 cells on the hills around; they follow the field boundaries on the
+  orthophoto.
+- **Buildings:** 37,970 (OSM 22,608, Microsoft 15,362); 16,912 parcels left
+  out as mostly built, 3,825 on archaeological sites (Knossos).
+- **Agricultural:** 16,313 parcels on 7,141 ha, 12,474 of them the
+  cadastre's; olive 7,661, vineyard 3,188, unknown 5,382.
+- **Laid out:** 8,825 (most cadastral plots are under the layouts' 0.2 ha
+  minimum), 8,573 with a positive NPV, 4,794 of them cadastral: 7,033 MWp,
+  10,082 GWh/year; 4,849 keep 60 % of the crop.
 
 **Crop: three sources, finest last.**
 1. **The EU crop map** (`eucropmap_crops`, §5): the arable crops at 10 m.

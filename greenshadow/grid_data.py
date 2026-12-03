@@ -16,12 +16,19 @@ secondary substations (MV/LV transformers); ``osm_quality`` measures it per
 municipality.
 
 Capacity comes, in Spain, from the distributors' files in the format the CNMC
-standardised in 2025 (``read_capacity_csv``, one reader for every distributor)
-and from the CNMC's national map (``fetch_cnmc_capacity``), which also has Red
-Eléctrica's transmission nodes. Each capacity node is matched to its OSM
-substation (``match_capacity_to_osm``). The published capacities are
-indicative, neither additive nor simultaneous, and expire monthly: every node
-keeps its ``capacity_source`` and ``capacity_date``.
+standardised in 2025 (``read_capacity_csv``, one reader for every distributor,
+generation and demand) and from the CNMC's national map
+(``fetch_cnmc_capacity``), which also has Red Eléctrica's transmission nodes;
+the demand side is attached to the generation's node (``attach_demand``). In
+Portugal from E-REDES (reception capacity, substation load, transformer
+stations); in Italy and Greece no capacity per node is published. Each
+capacity node is matched to its OSM substation (``match_capacity_to_osm``).
+The published capacities are indicative, neither additive nor simultaneous,
+and expire monthly: every node keeps its ``capacity_source`` and
+``capacity_date`` (``demand_source``, ``demand_date``).
+
+The grid is built once for a pilot's whole region (``regional_grid``, the
+regions in ``grid_sources.yaml``) and each run clips its own (``clip_grid``).
 
 The sources are listed in ``greenshadow/data/grid_sources.yaml``. Map data
 © OpenStreetMap contributors, ODbL 1.0.
@@ -77,15 +84,34 @@ SECONDARY_MAX_AREA_M2 = 400.0
 #: ETRS89 / UTM zones a Spanish capacity file's X/Y may be in.
 SPANISH_UTM_ZONES = {28: 25828, 29: 25829, 30: 25830, 31: 25831}
 
-#: The grid nodes, whatever their source.
+#: The demand side of a node: the room for new load, as published, beside
+#: the generation's ``available_mw`` (``attach_demand``).
+DEMAND_COLUMNS = ("demand_available_mw", "demand_occupied_mw", "demand_pending_mw",
+                  "demand_reserved_node", "demand_zero_node", "demand_source", "demand_date")
+
+#: The grid nodes, whatever their source. ``available_mw`` and the columns
+#: beside it are for generation, ``demand_*`` for load; ``rating_mva`` to
+#: ``n_customers`` describe the transformers where the operator publishes
+#: them (E-REDES).
 NODE_COLUMNS = (
     "node_id", "kind", "voltage_kv", "voltage_level", "name", "operator",
     "available_mw", "occupied_mw", "admitted_pending_mw", "reserved_node",
     "occupied_positions", "free_positions", "zero_node", "scc_limited", "transmission_node",
+    *DEMAND_COLUMNS,
+    "rating_mva", "utilisation", "contracted_mw", "generation_mw", "n_customers",
     "dso_code", "dso_id", "municipality_code", "municipality",
     "capacity_source", "capacity_date", "coord_suspect", "utm_zone",
     "osm_id", "match_distance_m", "match_score", "geometry",
 )
+#: Numeric node columns: NaN where unknown.
+_NUMERIC_NODE_COLUMNS = ("available_mw", "occupied_mw", "admitted_pending_mw",
+                         "occupied_positions", "free_positions", "demand_available_mw",
+                         "demand_occupied_mw", "demand_pending_mw", "rating_mva",
+                         "contracted_mw", "generation_mw", "match_distance_m", "match_score")
+#: Flags: True, False or unknown.
+BOOLEAN_NODE_COLUMNS = ("reserved_node", "zero_node", "scc_limited", "coord_suspect",
+                        "demand_reserved_node", "demand_zero_node",
+                        "reverse_flow_1pct", "reverse_flow_5pct")
 LINE_COLUMNS = ("line_id", "power", "voltage_kv", "voltages", "voltage_level", "location",
                 "circuits", "cables", "name", "operator", "length_m", "geometry")
 
@@ -95,6 +121,13 @@ CAPACITY_CSV_COLUMNS = (
     "dso_code", "province", "municipality_code", "utm_x", "utm_y", "dso_id", "voltage_kv",
     "available_mw", "reserved_node", "occupied_mw", "admitted_pending_mw",
     "occupied_positions", "free_positions", "transmission_node", "scc_limited", "zero_node",
+    "comments", "autonomous_community", "name", "province_name", "municipality",
+)
+#: The same for the demand files: 19 columns, no transmission node or Scc flag.
+DEMAND_CSV_COLUMNS = (
+    "dso_code", "province", "municipality_code", "utm_x", "utm_y", "dso_id", "voltage_kv",
+    "demand_available_mw", "demand_reserved_node", "demand_occupied_mw", "demand_pending_mw",
+    "occupied_positions", "free_positions", "demand_zero_node",
     "comments", "autonomous_community", "name", "province_name", "municipality",
 )
 
@@ -416,8 +449,7 @@ def _osm_node(row, kind, kv, point):
         "name": row["name"], "operator": row["operator"],
         "capacity_source": None, "osm_id": row["osm_id"], "geometry": point,
     })
-    for column in ("available_mw", "occupied_mw", "admitted_pending_mw",
-                   "match_distance_m", "match_score"):
+    for column in _NUMERIC_NODE_COLUMNS:
         node[column] = np.nan
     return node
 
@@ -425,6 +457,17 @@ def _osm_node(row, kind, kv, point):
 def _empty_nodes(crs):
     return gpd.GeoDataFrame({c: [] for c in NODE_COLUMNS if c != "geometry"},
                             geometry=[], crs=crs)
+
+
+def _with_node_columns(frame):
+    """``frame`` with every ``NODE_COLUMNS`` (missing ones unknown), in that order first."""
+    frame = frame.copy()
+    for column in NODE_COLUMNS:
+        if column not in frame:
+            frame[column] = np.nan if column in _NUMERIC_NODE_COLUMNS else None
+    extra = [c for c in frame.columns if c not in NODE_COLUMNS]
+    return gpd.GeoDataFrame(frame[list(NODE_COLUMNS) + extra], geometry="geometry",
+                            crs=frame.crs)
 
 
 def osm_quality(nodes, lines, areas, *, area_id="municipality_code",
@@ -439,33 +482,47 @@ def osm_quality(nodes, lines, areas, *, area_id="municipality_code",
     * ``n_primary``, ``n_secondary``: substations and transformers;
     * ``mv_topology_incomplete``: ``mv_km_per_km2`` below ``min_mv_km_per_km2``.
       There an MV connection is routed to a substation, not to a line.
+
+    One row per area, with its polygon: a whole region's municipalities are
+    measured in one pass.
     """
-    rows = []
-    for _, area in areas.iterrows():
-        geom = area.geometry
-        km2 = geom.area / 1e6
-        clipped = gpd.clip(lines, geom) if len(lines) else lines
-        length = clipped.geometry.length.values if len(clipped) else np.zeros(0)
-        levels = clipped["voltage_level"].values if len(clipped) else np.zeros(0, dtype=object)
-        mv_km = length[np.isin(levels, ["MV", "MV/LV"])].sum() / 1000.0
-        total = length.sum()
-        tagged = length[clipped["voltage_kv"].notna().values].sum() if len(clipped) else 0.0
-        inside = nodes[nodes.geometry.within(geom)] if len(nodes) else nodes
-        sites = inside.drop_duplicates("osm_id") if len(inside) else inside
-        density = mv_km / km2 if km2 > 0 else np.nan
-        rows.append({
-            area_id: area[area_id],
-            "area_km2": km2,
-            "line_km": total / 1000.0,
-            "mv_line_km": mv_km,
-            "mv_km_per_km2": density,
-            "voltage_tagged_share": tagged / total if total > 0 else np.nan,
-            "n_transmission": int((sites["kind"] == "transmission_substation").sum()) if len(sites) else 0,
-            "n_primary": int((sites["kind"] == "primary_substation").sum()) if len(sites) else 0,
-            "n_secondary": int((sites["kind"] == "secondary_substation").sum()) if len(sites) else 0,
-            "mv_topology_incomplete": bool(not density >= min_mv_km_per_km2),
-        })
-    return pd.DataFrame(rows)
+    areas = areas.reset_index(drop=True)
+    shapes = areas.geometry.values
+    n = len(areas)
+    km2 = shapely.area(shapes) / 1e6
+    total = mv = tagged = np.zeros(n)
+    if lines is not None and len(lines):
+        geoms = lines.geometry.values
+        area_i, line_i = shapely.STRtree(geoms).query(shapes, predicate="intersects")
+        length = shapely.length(shapely.intersection(geoms[line_i], shapes[area_i]))
+        is_mv = np.isin(lines["voltage_level"].to_numpy(dtype=object)[line_i], ["MV", "MV/LV"])
+        has_kv = lines["voltage_kv"].notna().to_numpy()[line_i]
+        total = np.bincount(area_i, weights=length, minlength=n)
+        mv = np.bincount(area_i, weights=length * is_mv, minlength=n)
+        tagged = np.bincount(area_i, weights=length * has_kv, minlength=n)
+    counts = {kind: np.zeros(n, dtype=int) for kind in
+              ("transmission_substation", "primary_substation", "secondary_substation")}
+    if nodes is not None and len(nodes):
+        sites = nodes.drop_duplicates("osm_id") if "osm_id" in nodes else nodes
+        node_i, area_i = shapely.STRtree(shapes).query(sites.geometry.values, predicate="within")
+        kinds = sites["kind"].to_numpy(dtype=object)[node_i]
+        for kind, count in counts.items():
+            np.add.at(count, area_i[kinds == kind], 1)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        density = np.where(km2 > 0, mv / 1000.0 / km2, np.nan)
+        share = np.where(total > 0, tagged / total, np.nan)
+    return gpd.GeoDataFrame({
+        area_id: areas[area_id].to_numpy(),
+        "area_km2": km2,
+        "line_km": total / 1000.0,
+        "mv_line_km": mv / 1000.0,
+        "mv_km_per_km2": density,
+        "voltage_tagged_share": share,
+        "n_transmission": counts["transmission_substation"],
+        "n_primary": counts["primary_substation"],
+        "n_secondary": counts["secondary_substation"],
+        "mv_topology_incomplete": ~(density >= min_mv_km_per_km2),
+    }, geometry=shapes, crs=areas.crs)
 
 
 # ------------------------------------------------------------------ capacity: files
@@ -502,14 +559,22 @@ def _read_table(path):
     raise ValueError(f"cannot decode {path}")
 
 
+def _capacity_kind(table):
+    """``"demand"`` for a demand file (its header speaks of demand), else ``"generation"``."""
+    header = " ".join(str(c) for c in table.columns).lower()
+    return "demand" if "demanda" in header else "generation"
+
+
 def read_capacity_csv(source, *, crs="EPSG:25831", municipalities=None, default_zone=None,
-                      capacity_date=None, cache_dir=None, tolerance_m=1000.0):
+                      capacity_date=None, cache_dir=None, tolerance_m=1000.0, kind=None):
     """
-    Generation access capacity from a Spanish distributor's file in the CNMC
-    normalised format (2025): ``;``-separated, decimal commas, 21 columns read
-    by position (``CAPACITY_CSV_COLUMNS``), one row per substation and
-    voltage above 1 kV. ``source`` is a local file (CSV or XLSX) or a URL,
-    downloaded into ``cache_dir``.
+    Access capacity from a Spanish distributor's file in the CNMC normalised
+    format (2025): ``;``-separated, decimal commas, one row per substation
+    and voltage above 1 kV, read by position. A generation file has 21
+    columns (``CAPACITY_CSV_COLUMNS``), a demand file 19
+    (``DEMAND_CSV_COLUMNS``); ``kind`` (``"generation"``, ``"demand"``) is
+    told by the header when not given. ``source`` is a local file (CSV or
+    XLSX) or a URL, downloaded into ``cache_dir``.
 
     The file gives UTM X/Y without their zone. Each row is tried in ETRS89
     zones 28 to 31 and placed in the one that falls in its declared
@@ -519,16 +584,19 @@ def read_capacity_csv(source, *, crs="EPSG:25831", municipalities=None, default_
     geometry); one that falls more than ``tolerance_m`` from its municipality
     in every zone is placed in the nearest and flagged ``coord_suspect``.
 
-    Returns the nodes (``NODE_COLUMNS``) in ``crs``; ``capacity_date`` is the
-    date in the file name unless given.
+    Returns the nodes (``NODE_COLUMNS``) in ``crs``, with the generation
+    columns (``available_mw`` ...) or the demand ones (``DEMAND_COLUMNS``)
+    filled; ``capacity_date`` is the date in the file name unless given.
     """
     path = _fetch(source, cache_dir) if _is_url(source) else str(source)
     table = _read_table(path)
-    if table.shape[1] < len(CAPACITY_CSV_COLUMNS) - 2:
-        raise ValueError(f"{path}: {table.shape[1]} columns, expected the 21 of the "
-                         "normalised capacity format")
-    table = table.iloc[:, :len(CAPACITY_CSV_COLUMNS)]
-    table.columns = list(CAPACITY_CSV_COLUMNS[:table.shape[1]])
+    kind = kind or _capacity_kind(table)
+    columns = DEMAND_CSV_COLUMNS if kind == "demand" else CAPACITY_CSV_COLUMNS
+    if table.shape[1] < len(columns) - 2:
+        raise ValueError(f"{path}: {table.shape[1]} columns, expected the {len(columns)} of the "
+                         f"normalised {kind} capacity format")
+    table = table.iloc[:, :len(columns)]
+    table.columns = list(columns[:table.shape[1]])
     table = table[table["dso_code"].astype(str).str.strip() != ""].reset_index(drop=True)
 
     x, y = _number(table["utm_x"]).values, _number(table["utm_y"]).values
@@ -543,6 +611,7 @@ def read_capacity_csv(source, *, crs="EPSG:25831", municipalities=None, default_
                                               default_zone=default_zone,
                                               tolerance_m=tolerance_m)
     kv = _number(table["voltage_kv"]).values
+    date = capacity_date or _file_date(os.path.basename(path))
     nodes = pd.DataFrame({
         "node_id": [_capacity_node_id(d, i, n, v) for d, i, n, v in
                     zip(table["dso_code"], table["dso_id"], table["name"], kv)],
@@ -551,28 +620,34 @@ def read_capacity_csv(source, *, crs="EPSG:25831", municipalities=None, default_
         "voltage_level": [voltage_level(v) for v in kv],
         "name": table["name"].replace("", None).fillna(table["dso_id"]).values,
         "operator": table["dso_code"].values,
-        "available_mw": _number(table["available_mw"]).values,
-        "occupied_mw": _number(table["occupied_mw"]).values,
-        "admitted_pending_mw": _number(table["admitted_pending_mw"]).values,
-        "reserved_node": _flag(table["reserved_node"]).values,
         "occupied_positions": _number(table["occupied_positions"]).values,
         "free_positions": _number(table["free_positions"]).values,
-        "zero_node": _flag(table["zero_node"]).values,
-        "scc_limited": _flag(table["scc_limited"]).values,
-        "transmission_node": table["transmission_node"].replace("", None).values,
         "dso_code": table["dso_code"].str.strip().values,
         "dso_id": table["dso_id"].str.strip().values,
         "municipality_code": code.values,
         "municipality": names.values,
-        "capacity_source": os.path.basename(path),
-        "capacity_date": capacity_date or _file_date(os.path.basename(path)),
         "coord_suspect": suspect,
         "utm_zone": zone,
-        "osm_id": None,
-        "match_distance_m": np.nan,
-        "match_score": np.nan,
     })
-    return gpd.GeoDataFrame(nodes, geometry=geometry, crs=crs)
+    if kind == "demand":
+        nodes = nodes.assign(
+            demand_available_mw=_number(table["demand_available_mw"]).values,
+            demand_occupied_mw=_number(table["demand_occupied_mw"]).values,
+            demand_pending_mw=_number(table["demand_pending_mw"]).values,
+            demand_reserved_node=_flag(table["demand_reserved_node"]).values,
+            demand_zero_node=_flag(table["demand_zero_node"]).values,
+            demand_source=os.path.basename(path), demand_date=date)
+    else:
+        nodes = nodes.assign(
+            available_mw=_number(table["available_mw"]).values,
+            occupied_mw=_number(table["occupied_mw"]).values,
+            admitted_pending_mw=_number(table["admitted_pending_mw"]).values,
+            reserved_node=_flag(table["reserved_node"]).values,
+            zero_node=_flag(table["zero_node"]).values,
+            scc_limited=_flag(table["scc_limited"]).values,
+            transmission_node=table["transmission_node"].replace("", None).values,
+            capacity_source=os.path.basename(path), capacity_date=date)
+    return _with_node_columns(gpd.GeoDataFrame(nodes, geometry=geometry, crs=crs))
 
 
 def _capacity_node_id(dso, dso_id, name, kv):
@@ -625,15 +700,20 @@ def infer_utm_zones(x, y, municipality_codes, *, crs, municipalities=None, defau
     return zone, geometry, suspect
 
 
-def spanish_municipalities(hypercadaster_dir, *, area=None, buffer_m=0.0, crs="EPSG:25831"):
+def spanish_municipalities(hypercadaster_dir, *, area=None, buffer_m=0.0, crs="EPSG:25831",
+                           provinces=None):
     """
     Municipal boundaries of Spain from the INE census tracts hypercadaster_ES
     downloads (``municipality_code``, ``municipality``, geometry in ``crs``),
-    only those within ``buffer_m`` of ``area`` (in ``crs``) when given.
+    only those within ``buffer_m`` of ``area`` (in ``crs``) when given, and
+    only those of the INE ``provinces`` (``"25"`` ...) when given.
     """
     hc = _hypercadaster()
     census = hc.mergers.get_census_gdf(
         census_tract_dir=hc.utils.census_tracts_dir_(str(hypercadaster_dir)))
+    if provinces is not None:
+        codes = census["ine_municipality_code"].astype(str).str.zfill(5)
+        census = census[codes.str[:2].isin([str(p).zfill(2) for p in provinces])]
     census = census.to_crs(crs)
     if area is not None:
         zone = shapely.buffer(area, buffer_m)
@@ -667,26 +747,29 @@ def _fetch(url, cache_dir, *, refresh=False):
     return str(path)
 
 
-def latest_dso_file(distributor, *, cache_dir=None):
+def latest_dso_file(distributor, *, cache_dir=None, kind="generation"):
     """
     The newest capacity file a distributor publishes (an entry of
-    ``grid_sources.yaml``: its ``page`` and the ``file`` pattern), downloaded
+    ``grid_sources.yaml``: its ``page`` and the ``file`` pattern, or for
+    ``kind="demand"`` its ``demand_page`` and ``demand_file``), downloaded
     into ``cache_dir``. Some servers only answer a browser: then download
     the file by hand and pass it to ``read_capacity_csv``.
     """
     import requests
 
-    response = requests.get(distributor["page"], timeout=60,
+    prefix = "demand_" if kind == "demand" else ""
+    page = distributor[f"{prefix}page"]
+    response = requests.get(page, timeout=60,
                             headers={"User-Agent": "Mozilla/5.0 (greenshadow)"})
     response.raise_for_status()
-    pattern = re.compile(distributor["file"])
+    pattern = re.compile(distributor[f"{prefix}file"])
     found = {}
     for href in re.findall(r'href="([^"]+)"', response.text):
         match = pattern.search(href) or pattern.search(urllib.parse.unquote(href))
         if match:
-            found[match.group(1)] = urllib.parse.urljoin(distributor["page"], href)
+            found[match.group(1)] = urllib.parse.urljoin(page, href)
     if not found:
-        raise RuntimeError(f"no capacity file of {distributor['code']} on {distributor['page']}")
+        raise RuntimeError(f"no {kind} capacity file of {distributor['code']} on {page}")
     return _fetch(found[max(found)], cache_dir)
 
 
@@ -752,47 +835,65 @@ def fetch_cnmc_features(layer="generation_distribution", *, cache_dir=None, sour
 
 
 def cnmc_nodes(features, period, *, layer="generation_distribution", crs="EPSG:25831"):
-    """The CNMC map's features (``fetch_cnmc_features``) as grid nodes."""
-    transmission = layer == "generation_transmission"
+    """
+    The CNMC map's features (``fetch_cnmc_features``) as grid nodes: the
+    generation columns for a ``generation_*`` layer, the demand ones for a
+    ``demand_*`` layer. Red Eléctrica's room for generation is the one for
+    power-park modules (``CAP_DISPONIBLE_MPE``), for demand the one without
+    the CEP criteria (``CAP_DEMANDA_NOCEP``).
+    """
+    transmission = layer.endswith("_transmission")
+    demand = layer.startswith("demand_")
     rows, points = [], []
     for feature in features:
         a = feature["attributes"]
         g = feature.get("geometry") or {}
         kv = float(a.get("NIVEL_TENSION")) if a.get("NIVEL_TENSION") is not None else np.nan
-        available = a.get("CAP_DISPONIBLE_MPE" if transmission else "CAP_DISPONIBLE")
-        rows.append({
+        row = {
             "node_id": _capacity_node_id(a.get("GESTOR_RED"), "", a.get("SUBESTACION"), kv),
             "kind": "transmission_substation" if transmission else "primary_substation",
             "voltage_kv": kv,
             "voltage_level": voltage_level(kv),
             "name": a.get("SUBESTACION"),
             "operator": a.get("DESCRIPCION"),
-            "available_mw": available,
-            "occupied_mw": a.get("CAP_OCUPADA"),
-            "admitted_pending_mw": a.get("CAP_ADMITIDA_NO_RESUELTA"),
-            "reserved_node": bool(a.get("CAP_COMPROMETIDA") or 0),
             "occupied_positions": a.get("POSICIONES_OCUPADAS"),
             "free_positions": a.get("POSICIONES_LIBRES"),
-            "zero_node": bool(a.get("NUDO_0") or 0),
-            "scc_limited": bool(a.get("NUDO_LIMITADO_SCC") or 0),
-            "transmission_node": a.get("NUDO_AFECCION_RDT"),
             "dso_code": a.get("GESTOR_RED"),
             "dso_id": None,
             "municipality_code": None,
             "municipality": a.get("MUNICIPIO"),
-            "capacity_source": f"cnmc:{layer}",
-            "capacity_date": period,
             "coord_suspect": not g,
             "utm_zone": np.nan,
             "osm_id": None,
-            "match_distance_m": np.nan,
-            "match_score": np.nan,
-        })
+        }
+        if demand:
+            row.update({
+                "demand_available_mw": a.get("CAP_DEMANDA_NOCEP" if transmission
+                                             else "CAP_DISPONIBLE"),
+                "demand_occupied_mw": a.get("CAP_OCUPADA"),
+                "demand_pending_mw": a.get("CAP_ADMITIDA_NO_EVALUADA"),
+                "demand_reserved_node": bool(a.get("CAP_COMPROMETIDA") or 0),
+                "demand_zero_node": bool(a.get("NUDO_0") or 0),
+                "demand_source": f"cnmc:{layer}",
+                "demand_date": period,
+            })
+        else:
+            row.update({
+                "available_mw": a.get("CAP_DISPONIBLE_MPE" if transmission else "CAP_DISPONIBLE"),
+                "occupied_mw": a.get("CAP_OCUPADA"),
+                "admitted_pending_mw": a.get("CAP_ADMITIDA_NO_RESUELTA"),
+                "reserved_node": bool(a.get("CAP_COMPROMETIDA") or 0),
+                "zero_node": bool(a.get("NUDO_0") or 0),
+                "scc_limited": bool(a.get("NUDO_LIMITADO_SCC") or 0),
+                "transmission_node": a.get("NUDO_AFECCION_RDT"),
+                "capacity_source": f"cnmc:{layer}",
+                "capacity_date": period,
+            })
+        rows.append(row)
         points.append(shapely.Point(g["x"], g["y"]) if g else None)
     frame = gpd.GeoDataFrame(pd.DataFrame(rows, columns=list(NODE_COLUMNS[:-1])),
                              geometry=points, crs="EPSG:4326")
-    for column in ("available_mw", "occupied_mw", "admitted_pending_mw",
-                   "occupied_positions", "free_positions"):
+    for column in _NUMERIC_NODE_COLUMNS:
         frame[column] = pd.to_numeric(frame[column], errors="coerce")
     return frame.to_crs(crs)
 
@@ -805,33 +906,107 @@ def fetch_cnmc_capacity(layer="generation_distribution", *, crs="EPSG:25831", ca
     return cnmc_nodes(features, period, layer=layer, crs=crs)
 
 
-def combine_capacity(dso_files=(), cnmc_distribution=None, cnmc_transmission=None):
+def _node_keys(frame):
+    """Two keys per row: distributor, its own id and kV; distributor, name and kV."""
+    dso = frame["dso_code"].astype(str).str.strip().to_numpy()
+    kv = [f"{v:g}" if np.isfinite(v) else "" for v in
+          pd.to_numeric(frame["voltage_kv"], errors="coerce").to_numpy(dtype=float)]
+    ids = [str(i).strip() if isinstance(i, str) and i.strip() else None for i in frame["dso_id"]]
+    by_id = [f"{d}|{i}|{v}" if i else None for d, i, v in zip(dso, ids, kv)]
+    by_name = [f"{d}|{normalise_name(n)}|{v}" for d, n, v in zip(dso, frame["name"], kv)]
+    return by_id, by_name
+
+
+def attach_demand(generation, demand):
     """
-    One capacity table: the distributors' own files first; the CNMC map's
-    distribution nodes for the distributors without a file; Red Eléctrica's
-    transmission nodes from the CNMC map.
+    The nodes of ``generation`` with the ``DEMAND_COLUMNS`` of the same
+    node in ``demand``: the same distributor and voltage, and the same id
+    of the distributor's (its files) or, without one, the same name (the
+    CNMC map). The demand nodes without a generation counterpart are kept
+    as nodes of their own, their generation capacity unknown.
     """
-    frames = [f for f in dso_files if f is not None and len(f)]
+    if demand is None or not len(demand):
+        return generation
+    if generation is None or not len(generation):
+        return _with_node_columns(demand)
+    generation = _with_node_columns(generation)
+    demand = _with_node_columns(demand.to_crs(generation.crs)).reset_index(drop=True)
+    d_id, d_name = _node_keys(demand)
+    by_id, by_name = {}, {}
+    for j, (ki, kn) in enumerate(zip(d_id, d_name)):
+        if ki:
+            by_id.setdefault(ki, j)
+        by_name.setdefault(kn, j)
+    used, rows, picks = set(), [], []
+    for r, (ki, kn) in enumerate(zip(*_node_keys(generation))):
+        j = by_id.get(ki) if ki else None
+        if j is None or j in used:
+            j = by_name.get(kn)
+        if j is None or j in used:
+            continue
+        used.add(j)
+        rows.append(r)
+        picks.append(j)
+    out = generation.reset_index(drop=True)
+    for column in DEMAND_COLUMNS:
+        values = out[column].to_numpy(dtype=object)
+        values[rows] = demand[column].to_numpy(dtype=object)[picks]
+        out[column] = values
+    for column in ("demand_available_mw", "demand_occupied_mw", "demand_pending_mw"):
+        out[column] = pd.to_numeric(out[column], errors="coerce")
+    alone = demand.drop(index=sorted(used))
+    if len(alone):
+        out = gpd.GeoDataFrame(pd.concat([out, alone], ignore_index=True), geometry="geometry",
+                               crs=generation.crs)
+    return out
+
+
+def _prefer_files(files, cnmc):
+    """The distributors' own files, and the CNMC map's nodes of the distributors without one."""
+    frames = [f for f in files if f is not None and len(f)]
     covered = set().union(*(set(f["dso_code"]) for f in frames)) if frames else set()
-    if cnmc_distribution is not None and len(cnmc_distribution):
-        frames.append(cnmc_distribution[~cnmc_distribution["dso_code"].isin(covered)])
-    if cnmc_transmission is not None and len(cnmc_transmission):
-        frames.append(cnmc_transmission)
+    if cnmc is not None and len(cnmc):
+        frames.append(cnmc[~cnmc["dso_code"].isin(covered)])
+    return frames
+
+
+def _concat_nodes(frames):
+    frames = [f for f in frames if f is not None and len(f)]
     if not frames:
         return None
     crs = frames[0].crs
-    return gpd.GeoDataFrame(pd.concat([f.to_crs(crs) for f in frames], ignore_index=True),
-                            crs=crs)
+    return gpd.GeoDataFrame(pd.concat([_with_node_columns(f.to_crs(crs)) for f in frames],
+                                      ignore_index=True), geometry="geometry", crs=crs)
+
+
+def combine_capacity(dso_files=(), cnmc_distribution=None, cnmc_transmission=None, *,
+                     dso_demand=(), cnmc_demand_distribution=None,
+                     cnmc_demand_transmission=None):
+    """
+    One capacity table: the distributors' own files first; the CNMC map's
+    distribution nodes for the distributors without a file; Red Eléctrica's
+    transmission nodes from the CNMC map. The same for demand, attached to
+    the generation nodes (``attach_demand``).
+    """
+    generation = _concat_nodes(_prefer_files(dso_files, cnmc_distribution)
+                               + [cnmc_transmission])
+    demand = _concat_nodes(_prefer_files(dso_demand, cnmc_demand_distribution)
+                           + [cnmc_demand_transmission])
+    if generation is None and demand is None:
+        return None
+    return attach_demand(generation, demand)
 
 
 def load_spanish_capacity(grid_sources=None, *, crs="EPSG:25831", municipalities=None,
                           cache_dir=None, sources=None):
     """
-    The generation capacity of Spain from ``grid_sources``, a list of: a
-    distributor's code in ``grid_sources.yaml`` (``"R1-299"``: its newest
-    file), a capacity file or URL (``read_capacity_csv``), or ``"cnmc"`` (the
-    CNMC map: distribution nodes of the distributors without a file, and
-    Red Eléctrica's). None: every distributor in the YAML, then the CNMC.
+    The generation and demand capacity of Spain from ``grid_sources``, a
+    list of: a distributor's code in ``grid_sources.yaml`` (``"R1-299"``: its
+    newest generation file, and its newest demand file where the YAML has
+    its page), a capacity file or URL (``read_capacity_csv``, generation or
+    demand by its header), or ``"cnmc"`` (the CNMC map: distribution nodes
+    of the distributors without a file, and Red Eléctrica's, for generation
+    and for demand). None: every distributor in the YAML, then the CNMC.
 
     A source that cannot be read is skipped with a warning. Returns
     ``(capacity, labels)``, the labels naming each source read and its date.
@@ -841,26 +1016,47 @@ def load_spanish_capacity(grid_sources=None, *, crs="EPSG:25831", municipalities
     sources = sources or load_grid_sources()
     distributors = {d["code"]: d for d in sources["ES"]["distributors"]}
     wanted = list(grid_sources) if grid_sources is not None else list(distributors) + ["cnmc"]
-    files, labels, cnmc = [], [], (None, None)
+    files = {"generation": [], "demand": []}
+    labels, cnmc = [], {}
     for source in wanted:
-        try:
-            if source == "cnmc":
-                cnmc = tuple(fetch_cnmc_capacity(layer, crs=crs, cache_dir=cache_dir,
-                                                 sources=sources)
-                             for layer in ("generation_distribution", "generation_transmission"))
+        if source == "cnmc":
+            for layer in ("generation_distribution", "generation_transmission",
+                          "demand_distribution", "demand_transmission"):
+                try:
+                    cnmc[layer] = fetch_cnmc_capacity(layer, crs=crs, cache_dir=cache_dir,
+                                                      sources=sources)
+                except Exception as exc:  # network: the other layers still count
+                    warnings.warn(f"CNMC capacity layer {layer!r} skipped: {exc}")
+            if cnmc:
+                first = next(iter(cnmc.values()))
+                date = first["capacity_date"].dropna().tolist() or \
+                    first["demand_date"].dropna().tolist()
                 labels.append(f"CNMC capacity map ({sources['ES']['cnmc']['service']}), "
-                              f"{cnmc[0]['capacity_date'].iloc[0]}")
-                continue
-            path = latest_dso_file(distributors[source], cache_dir=cache_dir) \
-                if source in distributors else source
-            frame = read_capacity_csv(path, crs=crs, municipalities=municipalities,
-                                      cache_dir=cache_dir)
-            files.append(frame)
-            labels.append(f"{', '.join(sorted(set(frame['dso_code'])))}: "
-                          f"{frame['capacity_source'].iloc[0]}, {frame['capacity_date'].iloc[0]}")
-        except Exception as exc:  # network, format: the others still count
-            warnings.warn(f"grid capacity source {source!r} skipped: {exc}")
-    return combine_capacity(files, *cnmc), labels
+                              f"{date[0] if date else '?'}: {', '.join(cnmc)}")
+            continue
+        kinds = ["generation", "demand"] if source in distributors and \
+            "demand_page" in distributors[source] else ["generation"]
+        for kind in kinds:
+            try:
+                path = latest_dso_file(distributors[source], cache_dir=cache_dir, kind=kind) \
+                    if source in distributors else source
+                frame = read_capacity_csv(path, crs=crs, municipalities=municipalities,
+                                          cache_dir=cache_dir,
+                                          kind=kind if source in distributors else None)
+                read = "demand" if frame["demand_source"].notna().any() else "generation"
+                files[read].append(frame)
+                column = "demand" if read == "demand" else "capacity"
+                labels.append(f"{', '.join(sorted(set(frame['dso_code'])))} ({read}): "
+                              f"{frame[f'{column}_source'].iloc[0]}, "
+                              f"{frame[f'{column}_date'].iloc[0]}")
+            except Exception as exc:  # network, format: the others still count
+                warnings.warn(f"grid capacity source {source!r} ({kind}) skipped: {exc}")
+    capacity = combine_capacity(
+        files["generation"], cnmc.get("generation_distribution"),
+        cnmc.get("generation_transmission"), dso_demand=files["demand"],
+        cnmc_demand_distribution=cnmc.get("demand_distribution"),
+        cnmc_demand_transmission=cnmc.get("demand_transmission"))
+    return capacity, labels
 
 
 # ------------------------------------------------------------------ OSM <-> capacity
@@ -1048,7 +1244,7 @@ def portuguese_municipalities(*, crs="EPSG:3763", cache_dir=None, sources=None):
     """Portugal's municipalities (concelhos) as E-REDES publishes them, with ``municipality``."""
     records = _eredes_export(_eredes_api(sources)["municipalities"], cache_dir=cache_dir,
                              sources=sources)
-    shapes, names, codes = [], [], []
+    shapes, names, codes, districts = [], [], [], []
     for record in records:
         shape = record.get("geo_shape") or {}
         geometry = shape.get("geometry", shape)
@@ -1057,12 +1253,49 @@ def portuguese_municipalities(*, crs="EPSG:3763", cache_dir=None, sources=None):
         shapes.append(shapely.geometry.shape(geometry))
         names.append(record.get("con_name"))
         codes.append(record.get("con_code"))
-    return gpd.GeoDataFrame({"municipality_code": codes, "municipality": names},
-                            geometry=shapes, crs=4326).to_crs(crs)
+        districts.append(record.get("dis_name"))
+    return gpd.GeoDataFrame({"municipality_code": codes, "municipality": names,
+                             "district": districts}, geometry=shapes, crs=4326).to_crs(crs)
+
+
+def eredes_substation_load(records):
+    """
+    E-REDES's load of each HV/MV substation (``carga-na-subestacao``), by
+    installation code: of the latest year, the worse of winter and summer -
+    the firm room left for load (``disponibilidade``, the guaranteed power
+    less the natural load, MVA) as ``demand_available_mw``, the natural load
+    as ``demand_occupied_mw`` - the installed transformation as
+    ``rating_mva``, and the medium voltages (``mv_kv``) of its transformers
+    (``"60/30/15"`` -> 30, 15).
+    """
+    if not records:
+        return {}
+    year = max(str(r.get("ano")) for r in records)
+    out = {}
+    for record in records:
+        if str(record.get("ano")) != year:
+            continue
+        code = record.get("codigo_da_instalacao")
+        entry = out.setdefault(code, {"demand_available_mw": np.inf, "demand_occupied_mw": 0.0,
+                                      "rating_mva": 0.0, "mv_kv": set(), "demand_date": year})
+        entry["demand_available_mw"] = min(entry["demand_available_mw"],
+                                           _eredes_number(record.get("disponibilidade")))
+        entry["demand_occupied_mw"] = max(entry["demand_occupied_mw"],
+                                          _eredes_number(record.get("carga_natural")))
+        entry["rating_mva"] = max(entry["rating_mva"],
+                                  _eredes_number(record.get("potencia_instalada")))
+        kvs = [float(v) for v in str(record.get("tensao") or "").split("/")[1:]
+               if re.fullmatch(r"\d+(?:\.\d+)?", v)]
+        entry["mv_kv"].update(v for v in kvs if v <= HV_MIN_KV)
+    for entry in out.values():
+        entry["mv_kv"] = tuple(sorted(entry["mv_kv"], reverse=True))
+        if not np.isfinite(entry["demand_available_mw"]):
+            entry["demand_available_mw"] = np.nan
+    return out
 
 
 def eredes_capacity_nodes(records, substations, municipalities, *, search_m=5000.0,
-                          min_name_similarity=0.75):
+                          min_name_similarity=0.75, load=None):
     """
     E-REDES's reception capacity (``capacidade-rececao-rnd``) as grid nodes.
 
@@ -1074,6 +1307,12 @@ def eredes_capacity_nodes(records, substations, municipalities, *, search_m=5000
     the 30, 15 and 10 kV busbars and the HV side, each with its room in
     MVA taken as MW (unit power factor) - the latest quarter's, the yearly
     report's (RARI) where the quarter is blank.
+
+    ``load`` (``eredes_substation_load``) gives the substation's room for
+    load, on each of its MV busbars: it is the transformers', shared by the
+    busbars, not one per busbar. A medium voltage the load names but the
+    capacity does not ("-") gets a node of its own, its generation room
+    unknown.
 
     Returns ``(nodes, report)``.
     """
@@ -1122,23 +1361,36 @@ def eredes_capacity_nodes(records, substations, municipalities, *, search_m=5000
                     ("capacidade_de_recepcao_mt_15kv_mva", 15.0),
                     ("capacidade_de_recepcao_mt_10kv_mva", 10.0),
                     ("capacidade_de_recepcao_at_mva", 60.0))
-        for field, kv in voltages:
-            room = pick(field)
-            if not np.isfinite(room):
-                continue
+        demand = (load or {}).get(record.get("codigo"))
+        rooms = {kv: pick(field) for field, kv in voltages}
+        rooms = {kv: room for kv, room in rooms.items() if np.isfinite(room)}
+        for kv in (demand["mv_kv"] if demand else ()):
+            rooms.setdefault(kv, np.nan)
+        for kv, room in rooms.items():
             node = dict.fromkeys(NODE_COLUMNS)
             node.update(
                 node_id=f"EREDES:{record.get('codigo')}@{kv:g}", kind="primary_substation",
                 voltage_kv=kv, voltage_level=voltage_level(kv), name=name,
                 operator="E-REDES", available_mw=room, occupied_mw=connected,
-                admitted_pending_mw=pending, zero_node=bool(room <= 0), dso_code="E-REDES",
+                admitted_pending_mw=pending,
+                zero_node=bool(room <= 0) if np.isfinite(room) else None, dso_code="E-REDES",
                 dso_id=record.get("codigo"), municipality=town,
-                capacity_source="e-redes:capacidade-rececao-rnd", capacity_date=date,
+                capacity_source="e-redes:capacidade-rececao-rnd" if np.isfinite(room) else None,
+                capacity_date=date if np.isfinite(room) else None,
                 osm_id=osm["osm_id"], match_distance_m=0.0, match_score=similarity,
                 geometry=osm.geometry.centroid)
+            if demand and kv <= HV_MIN_KV:
+                node.update(demand_available_mw=demand["demand_available_mw"],
+                            demand_occupied_mw=demand["demand_occupied_mw"],
+                            demand_zero_node=bool(demand["demand_available_mw"] <= 0),
+                            rating_mva=demand["rating_mva"],
+                            demand_source="e-redes:carga-na-subestacao",
+                            demand_date=demand["demand_date"])
             rows.append(node)
     nodes = gpd.GeoDataFrame(rows, columns=list(NODE_COLUMNS), crs=municipalities.crs) \
         if rows else _empty_nodes(municipalities.crs)
+    for column in _NUMERIC_NODE_COLUMNS:
+        nodes[column] = pd.to_numeric(nodes[column], errors="coerce")
     return nodes, pd.DataFrame(report)
 
 
@@ -1146,8 +1398,13 @@ def eredes_secondary_nodes(area, *, crs="EPSG:3763", buffer_m=0.0, cache_dir=Non
                            sources=None):
     """
     E-REDES's MV/LV transformer stations (``postos-transformacao-distribuicao``)
-    within ``buffer_m`` of ``area`` (in ``crs``): secondary-substation nodes
-    with their rating (``transformer_kva``); OSM maps few of them.
+    within ``buffer_m`` of ``area`` (in ``crs``): secondary-substation nodes;
+    OSM maps few of them. No room is published for them, but what is
+    connected is: the transformer's ``rating_mva``, its use as a band of its
+    rating (``utilisation``, ``"20%-39%"``), the load contracted below it
+    (``contracted_mw``, kVA taken as kW), the generation connected
+    (``generation_mw``) and the customers (``n_customers``, ``"<20"`` where
+    E-REDES withholds the count). "N/D" is unknown.
     """
     zone = gpd.GeoSeries([area.buffer(buffer_m) if buffer_m else area], crs=crs).to_crs(4326)
     x0, y0, x1, y1 = zone.total_bounds
@@ -1161,23 +1418,47 @@ def eredes_secondary_nodes(area, *, crs="EPSG:3763", buffer_m=0.0, cache_dir=Non
         if "lon" not in point:
             continue
         node = dict.fromkeys(NODE_COLUMNS)
+        node.update({column: np.nan for column in _NUMERIC_NODE_COLUMNS})
         node.update(node_id=f"EREDES:{record.get('cod_instalacao')}",
                     kind="secondary_substation", voltage_kv=np.nan, voltage_level="MV/LV",
                     name=record.get("cod_instalacao"), operator="E-REDES",
                     municipality=record.get("con_name"),
+                    rating_mva=_eredes_number(record.get("potencia_transformacao_kva")) / 1000.0,
+                    utilisation=record.get("nivel_utilizacao"),
+                    contracted_mw=_eredes_number(record.get("potencia_contratada")) / 1000.0,
+                    generation_mw=_eredes_number(record.get("potencia_geracao")) / 1000.0,
+                    n_customers=record.get("num_clientes"),
                     capacity_source="e-redes:postos-transformacao-distribuicao",
                     geometry=shapely.Point(point["lon"], point["lat"]))
-        node["transformer_kva"] = _eredes_number(record.get("potencia_transformacao_kva"))
         rows.append(node)
     if not rows:
         return _empty_nodes(crs)
-    nodes = gpd.GeoDataFrame(rows, crs=4326).to_crs(crs)
+    nodes = gpd.GeoDataFrame(rows, columns=list(NODE_COLUMNS), crs=4326).to_crs(crs)
     return nodes[nodes.intersects(zone.to_crs(crs).iloc[0])].reset_index(drop=True)
 
 
 def _hash_tag(text):
     import hashlib
     return hashlib.sha1(text.encode()).hexdigest()[:10]
+
+
+def portuguese_region(area, municipalities, sources=None):
+    """
+    The region whose grid a Portuguese ``area`` (a polygon in the
+    municipalities' CRS) is clipped from: Alto Alentejo (``"ALT"``, the
+    district of Portalegre) for the pilot, else the district the area is in,
+    as ``"PT-<district>"``. Returns ``(key, name, district municipalities)``.
+    """
+    pilot = region_definition("ALT", sources)
+    inside = municipalities[municipalities.intersects(area.representative_point())]
+    district = inside["district"].iloc[0] if len(inside) else pilot["district"]
+    if normalise_name(district) == normalise_name(pilot["district"]):
+        key, name, district = "ALT", pilot["name"], pilot["district"]
+    else:
+        key, name = f"PT-{normalise_name(district).replace(' ', '_')}", district
+    towns = municipalities[municipalities["district"].map(normalise_name)
+                           == normalise_name(district)]
+    return key, name, towns.reset_index(drop=True)
 
 
 def load_portuguese_grid(area, *, crs="EPSG:3763", osm_dir, cache_dir=None, buffer_m=15_000.0,
@@ -1198,7 +1479,14 @@ def load_portuguese_grid(area, *, crs="EPSG:3763", osm_dir, cache_dir=None, buff
     near = clip_to_area(municipalities, area, buffer_m)
     records = _eredes_export(_eredes_api(sources)["capacity"], cache_dir=cache_dir,
                              sources=sources)
-    capacity, report = eredes_capacity_nodes(records, substations, municipalities)
+    load = {}
+    try:
+        load = eredes_substation_load(_eredes_export(
+            _eredes_api(sources)["substation_load"], cache_dir=cache_dir, sources=sources))
+    except Exception as exc:  # network: the generation side still counts
+        import warnings
+        warnings.warn(f"E-REDES substation load skipped: {exc}")
+    capacity, report = eredes_capacity_nodes(records, substations, municipalities, load=load)
     capacity = clip_to_area(capacity, area, buffer_m)
     nodes = merge_nodes(osm_nodes, capacity, substations)
     secondary = eredes_secondary_nodes(area, crs=crs, buffer_m=buffer_m, cache_dir=cache_dir,
@@ -1212,10 +1500,14 @@ def load_portuguese_grid(area, *, crs="EPSG:3763", osm_dir, cache_dir=None, buff
         if len(near) else None
     extract = power["osm_extract_date"].iloc[0] if "osm_extract_date" in power and len(power) \
         else None
+    year = next(iter(load.values()))["demand_date"] if load else None
     labels = [f"E-REDES capacidade-rececao-rnd ({_quarter(records[0].get('data_ultimo_trimestre'))}"
               f", CC BY 4.0), placed on OSM substations by name" if records else "E-REDES: none",
-              f"E-REDES postos-transformacao-distribuicao: {len(secondary)} within "
-              f"{buffer_m / 1000:g} km"]
+              f"E-REDES carga-na-subestacao ({year}): firm room for load per HV/MV substation"
+              if load else "E-REDES substation load: none",
+              f"E-REDES postos-transformacao-distribuicao: {len(secondary)} in the area and "
+              f"{buffer_m / 1000:g} km around, with rating, use, contracted load and "
+              f"generation"]
     nodes = nodes.sort_values(["kind", "node_id"]).reset_index(drop=True)
     return GridData(nodes=nodes, lines=lines.reset_index(drop=True), substations=substations,
                     solar=solar, quality=quality, match_report=report,
@@ -1354,8 +1646,9 @@ def read_node_capacity_csv(path, *, crs, operator, lon="lon", lat="lat", source_
     """
     Access capacity per substation from a plain table (CSV or XLSX) with
     ``name``, ``voltage_kv``, ``available_mw`` and coordinates (``lon`` /
-    ``lat`` in ``source_crs``), optionally ``occupied_mw`` and
-    ``capacity_date``: the nodes (``NODE_COLUMNS``) of ``operator``, in
+    ``lat`` in ``source_crs``), optionally ``occupied_mw``,
+    ``demand_available_mw``, ``demand_occupied_mw`` and ``capacity_date``:
+    the nodes (``NODE_COLUMNS``) of ``operator``, in
     ``crs``, ready for ``match_capacity_to_osm``. For the margins a
     distributor gives as an export (HEDNO's in Crete).
     """
@@ -1382,6 +1675,13 @@ def read_node_capacity_csv(path, *, crs, operator, lon="lon", lat="lat", source_
         capacity_date=(table["capacity_date"].astype(str).values if "capacity_date" in table
                        else _file_date(os.path.basename(str(path)))),
         coord_suspect=False, match_distance_m=nan, match_score=nan)
+    for column in ("demand_available_mw", "demand_occupied_mw"):
+        nodes[column] = _number(table[column]).values if column in table else nan
+    if "demand_available_mw" in table:
+        nodes["demand_source"] = nodes["capacity_source"]
+        nodes["demand_date"] = nodes["capacity_date"]
+    for column in _NUMERIC_NODE_COLUMNS:
+        nodes[column] = pd.to_numeric(nodes[column], errors="coerce")
     geometry = gpd.points_from_xy(_number(table[lon]), _number(table[lat]), crs=source_crs)
     return gpd.GeoDataFrame(nodes, geometry=geometry).to_crs(crs)
 
@@ -1447,8 +1747,9 @@ def load_crete_grid(area, *, crs="EPSG:2100", osm_dir, cache_dir=None, buffer_m=
         if added is not None and len(added):
             lines = gpd.GeoDataFrame(pd.concat([lines, added], ignore_index=True),
                                      geometry="geometry", crs=crs)
-        labels.append(f"Partner transmission lines (ΠΠΧΣΑΑ Κρήτης): {len(near)} within "
-                      f"{buffer_m / 1000:g} km, {0 if added is None else len(added)} not in OSM")
+        labels.append(f"Partner transmission lines (ΠΠΧΣΑΑ Κρήτης): {len(near)} in the area "
+                      f"and {buffer_m / 1000:g} km around, "
+                      f"{0 if added is None else len(added)} not in OSM")
 
     report = None
     nodes = osm_nodes
@@ -1494,6 +1795,8 @@ class GridData:
         return {
             "nodes": len(nodes),
             "nodes with capacity": int(with_capacity.sum()),
+            "nodes with demand capacity": int(nodes["demand_available_mw"].notna().sum())
+            if "demand_available_mw" in nodes else 0,
             "substations matched to OSM": int(self.match_report["matched"].sum())
             if self.match_report is not None and len(self.match_report) else 0,
             "lines km": round(float(self.lines.geometry.length.sum()) / 1000.0, 1),
@@ -1545,18 +1848,25 @@ def build_grid_data(area, *, crs, power=None, capacity=None, buffer_m=15_000.0,
                     sources=list(sources))
 
 
+def _boolean_columns(frame):
+    for column in BOOLEAN_NODE_COLUMNS:
+        if column in frame:
+            frame[column] = frame[column].astype(object).where(frame[column].notna(), None) \
+                .astype("boolean")
+    return frame
+
+
 def write_grid_data(grid, out_dir):
     """
     Write ``grid`` under ``out_dir``: ``grid_nodes.gpkg``, ``grid_lines.gpkg``,
     ``osm_power.gpkg`` (substation footprints, lines and existing solar, with
-    the extract's date), ``capacity_match_report.csv``, ``osm_quality.csv`` and
-    ``SOURCES.txt`` with the sources and the OSM attribution.
+    the extract's date), ``capacity_match_report.csv``, ``osm_quality.csv``
+    (and ``osm_quality.gpkg``, with each area's polygon) and ``SOURCES.txt``
+    with the sources and the OSM attribution.
     """
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    nodes = grid.nodes.copy()
-    for column in ("reserved_node", "zero_node", "scc_limited", "coord_suspect"):
-        nodes[column] = nodes[column].astype("boolean")
+    nodes = _boolean_columns(grid.nodes.copy())
     nodes.to_file(out / "grid_nodes.gpkg", layer="grid_nodes", driver="GPKG")
     grid.lines.to_file(out / "grid_lines.gpkg", layer="grid_lines", driver="GPKG")
     osm = out / "osm_power.gpkg"
@@ -1570,8 +1880,15 @@ def write_grid_data(grid, out_dir):
             frame.to_file(osm, layer=name, driver="GPKG")
     if grid.match_report is not None:
         grid.match_report.to_csv(out / "capacity_match_report.csv", index=False)
+    quality_gpkg = out / "osm_quality.gpkg"
+    if quality_gpkg.exists():
+        quality_gpkg.unlink()
     if grid.quality is not None:
-        grid.quality.to_csv(out / "osm_quality.csv", index=False)
+        quality = grid.quality
+        if isinstance(quality, gpd.GeoDataFrame) and len(quality):
+            quality.to_file(quality_gpkg, layer="osm_quality", driver="GPKG")
+            quality = pd.DataFrame(quality.drop(columns=quality.geometry.name))
+        quality.to_csv(out / "osm_quality.csv", index=False)
     lines = [f"Grid data written {dt.date.today().isoformat()}", "",
              f"Topology: OpenStreetMap, Geofabrik extract of {grid.osm_extract_date}. "
              f"Map data {OSM_ATTRIBUTION}.", ""]
@@ -1581,17 +1898,197 @@ def write_grid_data(grid, out_dir):
 
 
 def read_grid_data(out_dir):
-    """The nodes and lines ``write_grid_data`` wrote, as a ``GridData``."""
+    """What ``write_grid_data`` wrote, as a ``GridData`` (without its sources)."""
     out = Path(out_dir)
     report = out / "capacity_match_report.csv"
     quality = out / "osm_quality.csv"
-    nodes = gpd.read_file(out / "grid_nodes.gpkg")
-    for column in ("reserved_node", "zero_node", "scc_limited", "coord_suspect"):
-        nodes[column] = nodes[column].astype("boolean")
+    nodes = _boolean_columns(gpd.read_file(out / "grid_nodes.gpkg"))
+    for column in ("municipality_code", "dso_id", "capacity_date", "demand_date"):
+        if column in nodes:
+            nodes[column] = nodes[column].astype(object).where(nodes[column].notna(), None)
+    osm = out / "osm_power.gpkg"
+    layers = {}
+    if osm.exists():
+        import pyogrio
+        names = {name for name, _ in pyogrio.list_layers(osm)}
+        layers = {name: gpd.read_file(osm, layer=name) for name in ("substations", "solar")
+                  if name in names}
+    extract = None
+    if "substations" in layers and "osm_extract_date" in layers["substations"] \
+            and len(layers["substations"]):
+        extract = layers["substations"]["osm_extract_date"].iloc[0]
+    if (out / "osm_quality.gpkg").exists():
+        quality = gpd.read_file(out / "osm_quality.gpkg")
+        if "municipality_code" in quality:
+            quality["municipality_code"] = quality["municipality_code"].astype(str)
+    elif quality.exists():
+        quality = pd.read_csv(quality, dtype={"municipality_code": str})
+    else:
+        quality = None
     return GridData(
         nodes=nodes,
         lines=gpd.read_file(out / "grid_lines.gpkg"),
+        substations=layers.get("substations"),
+        solar=layers.get("solar"),
         match_report=pd.read_csv(report) if report.exists() else None,
-        quality=pd.read_csv(quality, dtype={"municipality_code": str})
-        if quality.exists() else None,
+        quality=quality,
+        osm_extract_date=extract,
     )
+
+
+# ------------------------------------------------------------------ regions
+
+#: The manifest of a regional grid: when and from what it was built.
+REGION_MANIFEST = "REGION.json"
+
+
+def region_definition(pilot, sources=None):
+    """A region of ``grid_sources.yaml`` (``"CAT"``, ``"ALT"``, ``"FVG"``, ``"CRE"``)."""
+    regions = (sources or load_grid_sources())["regions"]
+    if pilot not in regions:
+        raise KeyError(f"no grid region {pilot!r}; known: {sorted(regions)}")
+    return regions[pilot]
+
+
+def region_name(pilot, sources=None):
+    """The name of a region of ``grid_sources.yaml``; the key itself for any other."""
+    return (sources or load_grid_sources())["regions"].get(pilot, {}).get("name", pilot)
+
+
+def region_for_subregion(subregion_slug, sources=None):
+    """The region whose Geofabrik extract is ``subregion_slug``, or None."""
+    for key, region in (sources or load_grid_sources())["regions"].items():
+        if region.get("geofabrik") == subregion_slug:
+            return key
+    return None
+
+
+def region_municipalities(pilot, *, crs, hypercadaster_dir=None, cache_dir=None, osm_dir=None,
+                          crete_data_dir=None, sources=None):
+    """
+    The municipalities of a pilot's region (``municipality_code``,
+    ``municipality``, geometry in ``crs``): Spain's by INE province (the
+    census tracts of hypercadaster_ES), Portugal's by district (E-REDES),
+    FVG's comuni (the regional WFS), Crete's municipalities (OSM). Their
+    union is the region.
+    """
+    region = region_definition(pilot, sources)
+    if region["country"] == "ES":
+        return spanish_municipalities(hypercadaster_dir, crs=crs, provinces=region["provinces"])
+    if region["country"] == "PT":
+        towns = portuguese_municipalities(crs=crs, cache_dir=cache_dir, sources=sources)
+        towns = towns[towns["district"].map(normalise_name) == normalise_name(region["district"])]
+        return towns[["municipality_code", "municipality", "geometry"]].reset_index(drop=True)
+    if region["country"] == "IT":
+        from . import fvg_data
+        towns = fvg_data.fvg_critical_municipalities(cache_dir=cache_dir).to_crs(crs)
+        return gpd.GeoDataFrame({"municipality_code": towns["municipality"].to_numpy(),
+                                 "municipality": towns["municipality"].to_numpy()},
+                                geometry=towns.geometry.to_numpy(), crs=crs)
+    if region["country"] == "GR":
+        from . import crete_data
+        units = crete_data.crete_boundaries(osm_dir, crete_data_dir)
+        units = units[units["admin_level"] == 7].to_crs(crs)
+        return gpd.GeoDataFrame({"municipality_code": units["name"].to_numpy(),
+                                 "municipality": units["name"].to_numpy()},
+                                geometry=units.geometry.to_numpy(), crs=crs)
+    raise KeyError(f"no municipalities for the region {pilot!r}")
+
+
+def region_area(municipalities):
+    """The region as one polygon: its municipalities' union."""
+    return shapely.union_all(shapely.make_valid(municipalities.geometry.values))
+
+
+def region_grid_dir(grid_data_dir, pilot):
+    """Where a region's grid is kept: ``{grid_data_dir}/regions/<pilot>``."""
+    return Path(grid_data_dir) / "regions" / pilot
+
+
+def regional_grid(pilot, build, *, grid_data_dir, inputs=None, refresh=False,
+                  max_age_days=31, name=None):
+    """
+    A pilot's grid for its whole region, built once by ``build()`` (which
+    returns the ``GridData`` of the region, its buffer included) and kept in
+    ``region_grid_dir`` with a manifest (``REGION.json``: when it was built,
+    from what ``inputs``, its sources). It is built again when ``refresh``,
+    when it is older than ``max_age_days`` (the capacities are published
+    monthly) or when ``inputs`` (any JSON-able description of what it was
+    built from: the buffer, the capacity sources, a file given by hand)
+    differ. Each run clips its surroundings from it (``clip_grid``).
+    ``pilot`` is a region of ``grid_sources.yaml`` or any other key, then
+    named ``name``.
+    """
+    out = region_grid_dir(grid_data_dir, pilot)
+    manifest = out / REGION_MANIFEST
+    inputs = json.loads(json.dumps(inputs or {}, default=str))
+    reason = "none built yet"
+    if manifest.exists() and not refresh:
+        meta = json.loads(manifest.read_text(encoding="utf-8"))
+        age = (dt.date.today() - dt.date.fromisoformat(meta["built"])).days
+        if meta.get("inputs") != inputs:
+            reason = "built from other inputs"
+        elif age > max_age_days:
+            reason = f"{age} days old"
+        else:
+            grid = read_grid_data(out)
+            grid.sources = list(meta.get("sources", []))
+            grid.osm_extract_date = meta.get("osm_extract_date") or grid.osm_extract_date
+            return grid
+    elif refresh:
+        reason = "refresh asked"
+    name = name or region_name(pilot)
+    sys.stderr.write(f"Building the grid of {name}, whole ({reason})...\n")
+    grid = build()
+    write_grid_data(grid, out)
+    meta = {"pilot": pilot, "name": name, "built": dt.date.today().isoformat(),
+            "inputs": inputs, "osm_extract_date": grid.osm_extract_date,
+            "sources": list(grid.sources), "summary": grid.summary()}
+    manifest.write_text(json.dumps(meta, ensure_ascii=False, indent=2, default=str),
+                        encoding="utf-8")
+    return grid
+
+
+def clip_grid(grid, area, buffer_m=0.0, *, note=None):
+    """
+    The part of ``grid`` (a region's) within ``buffer_m`` of ``area`` (a
+    polygon in the grid's CRS): its nodes, the lines, substations and solar
+    plants touching that zone, the quality of the areas touching it, and the
+    match report's rows of the substations kept (unmatched ones by name or
+    municipality). The capacities are the region's: matched once for it.
+    """
+    crs = grid.nodes.crs
+    zone = shapely.buffer(area, buffer_m) if buffer_m else area
+
+    def clip(frame):
+        if frame is None or not len(frame):
+            return frame
+        return clip_to_area(frame.to_crs(crs) if frame.crs != crs else frame,
+                            zone).reset_index(drop=True)
+
+    nodes = clip(grid.nodes)
+    quality = grid.quality
+    if isinstance(quality, gpd.GeoDataFrame) and len(quality):
+        quality = clip(quality)
+    report = grid.match_report
+    if report is not None and len(report):
+        keep = np.zeros(len(report), dtype=bool)
+        if "osm_id" in report:
+            keep |= report["osm_id"].isin(set(nodes["osm_id"].dropna())).to_numpy()
+        if "node_id" in report:
+            keep |= report["node_id"].isin(set(nodes["node_id"])).to_numpy()
+        unmatched = ~report["matched"].astype(bool).to_numpy() if "matched" in report \
+            else np.zeros(len(report), dtype=bool)
+        names = {normalise_name(n) for n in nodes["name"].dropna()}
+        towns = {normalise_name(n) for n in nodes["municipality"].dropna()}
+        if isinstance(quality, pd.DataFrame) and quality is not None and "municipality" in quality:
+            towns |= {normalise_name(n) for n in quality["municipality"].dropna()}
+        for column, known in (("name", names), ("municipality", towns)):
+            if column in report:
+                keep |= unmatched & report[column].map(normalise_name).isin(known).to_numpy()
+        report = report[keep].reset_index(drop=True)
+    sources = list(grid.sources) + ([note] if note else [])
+    return GridData(nodes=nodes.sort_values(["kind", "node_id"]).reset_index(drop=True),
+                    lines=clip(grid.lines), substations=clip(grid.substations),
+                    solar=clip(grid.solar), quality=quality, match_report=report,
+                    osm_extract_date=grid.osm_extract_date, sources=sources)

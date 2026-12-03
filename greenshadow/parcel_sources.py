@@ -724,6 +724,13 @@ def _share(parcels, polygons):
         return np.zeros(len(parcels))
     polygons = polygons.to_crs(parcels.crs)
     polygons = polygons[polygons.geometry.geom_type.isin(["Polygon", "MultiPolygon"])]
+    # A polygon crossing itself makes GEOS fail on the clip ("side location
+    # conflict"); repaired, with only its areas kept.
+    invalid = ~polygons.geometry.is_valid
+    if invalid.any():
+        polygons = polygons.copy()
+        polygons.loc[invalid, "geometry"] = shapely.make_valid(
+            polygons.geometry[invalid].to_numpy(), method="structure", keep_collapsed=False)
     polygons = gpd.clip(polygons, shapely.box(*parcels.total_bounds))
     return overlap_share(parcels, polygons)
 
@@ -733,9 +740,16 @@ class CreteAdapter(CropSourceAdapter):
     Crete: parcels and what grows on them, with the partner's protections.
 
     * Parcels: HMU's, when given as a file (``parcels_path``, any polygons;
-      ``parcel_id`` kept if present), or square cells of ``cell_m``
-      (``grid_cells``) - no parcel layer of Greece is open (the cadastre's
-      and OPEKEPE's LPIS are view-only).
+      ``parcel_id`` kept if present); else the cadastre's where it is in
+      operation (``cadastre``, a frame of ``crete_data.crete_cadastre``;
+      ``parcel_id`` ``KAEK-<kaek>``) and square cells of ``cell_m``
+      (``grid_cells``) over the rest - OPEKEPE's LPIS is view-only, and the
+      cadastre covers the towns more than the farmland.
+    * Buildings (``buildings``, ``crete_data.overture_buildings``):
+      ``building_share`` of each parcel; a parcel mostly under them is
+      ``pv_excluded`` (``"buildings"``), and their footprints are cut out of
+      the rest, so that the layouts keep their setback from them and the
+      parcel's area is the open ground.
     * Crop: the EU crop map (``eucropmap_crops``) for the arable crops; where
       it sees no farming or no crop, CORINE Land Cover 2018
       (``corine_crops``) - the map puts olive groves with the scrub in its
@@ -765,7 +779,7 @@ class CreteAdapter(CropSourceAdapter):
         self.excluding_layers = tuple(excluding_layers)
         self.flag_layers = tuple(flag_layers)
 
-    def _parcels(self, area, crs, parcels_path):
+    def _parcels(self, area, crs, parcels_path, cadastre=None):
         if parcels_path:
             parcels = gpd.read_file(parcels_path).to_crs(crs)
             parcels = parcels[parcels.geometry.notna() & ~parcels.geometry.is_empty]
@@ -775,17 +789,36 @@ class CreteAdapter(CropSourceAdapter):
                 parcels["parcel_id"] = [f"HMU-{i}" for i in range(len(parcels))]
             parcels["parcel_source"] = pathlib.Path(parcels_path).name
             return parcels
-        parcels = grid_cells(area, cell_m=self.cell_m, crs=crs, prefix="CRE")
-        parcels["parcel_source"] = f"grid_{self.cell_m:g}m"
-        return parcels
+        frames = []
+        if cadastre is not None and len(cadastre):
+            cadastre = cadastre.to_crs(crs)
+            cadastre = cadastre[cadastre.intersects(area)]
+        if cadastre is not None and len(cadastre):
+            plots = gpd.clip(cadastre, area).explode(index_parts=False)
+            plots = plots[plots.geometry.geom_type == "Polygon"]
+            plots = gpd.GeoDataFrame({"parcel_id": "KAEK-" + plots["kaek"].astype(str)},
+                                     geometry=plots.geometry, crs=crs)
+            dup = plots["parcel_id"].duplicated(keep=False)
+            plots.loc[dup, "parcel_id"] = (plots.loc[dup, "parcel_id"] + "-" + plots[dup]
+                                           .groupby("parcel_id").cumcount().astype(str))
+            plots["parcel_source"] = "hellenic_cadastre"
+            frames.append(plots)
+            area = area.difference(plots.union_all())
+        if not area.is_empty:
+            cells = grid_cells(area, cell_m=self.cell_m, crs=crs, prefix="CRE")
+            cells["parcel_source"] = f"grid_{self.cell_m:g}m"
+            frames.append(cells)
+        return gpd.GeoDataFrame(pd.concat(frames, ignore_index=True), geometry="geometry",
+                                crs=crs)
 
     def load(self, area, year, workdir, crs="EPSG:2100", *, partner_zip=None, osm_dir=None,
-             crete_data_dir=None, parcels_path=None, area_crs="EPSG:2100"):
+             crete_data_dir=None, parcels_path=None, area_crs="EPSG:2100", cadastre=None,
+             buildings=None):
         from . import crete_data
 
         workdir = pathlib.Path(workdir)
         area = gpd.GeoSeries([area], crs=area_crs).to_crs(crete_data.CRETE_CRS).iloc[0]
-        parcels = self._parcels(area, crete_data.CRETE_CRS, parcels_path)
+        parcels = self._parcels(area, crete_data.CRETE_CRS, parcels_path, cadastre)
 
         crops = eucropmap_crops(parcels, year=self.crop_map_year,
                                 cache_path=workdir / f"eucropmap_{self.crop_map_year}.tif")
@@ -821,10 +854,34 @@ class CreteAdapter(CropSourceAdapter):
         if partner_zip is not None:
             self._partner(parcels, partner_zip)
 
+        if buildings is not None:
+            parcels = self._buildings(parcels, buildings)
+
         parcels["year"] = year
         parcels["hcat_code"] = np.nan
         parcels["irrigated"] = pd.array([pd.NA] * len(parcels), dtype="boolean")
         return parcels.to_crs(crs)
+
+    def _buildings(self, parcels, buildings):
+        """``building_share``; excluded when mostly built, else the footprints cut out."""
+        parcels["building_share"] = _share(parcels, buildings)
+        built = (parcels["building_share"].to_numpy() >= self.min_overlap) \
+            & ~parcels["pv_excluded"].to_numpy()
+        parcels.loc[built, "pv_excluded"] = True
+        parcels.loc[built, "exclusion_reason"] = "buildings"
+        some = (parcels["building_share"].to_numpy() > 0) & ~built
+        if some.any():
+            footprints = buildings.to_crs(parcels.crs).geometry.to_numpy()
+            tree = shapely.STRtree(footprints)
+            geometry = parcels.geometry.to_numpy().copy()
+            for i in np.flatnonzero(some):
+                hits = tree.query(geometry[i], predicate="intersects")
+                if len(hits):
+                    geometry[i] = shapely.difference(geometry[i],
+                                                     shapely.union_all(footprints[hits]))
+            parcels = parcels.set_geometry(gpd.GeoSeries(geometry, index=parcels.index,
+                                                         crs=parcels.crs))
+        return parcels
 
     def _osm_crops(self, parcels, landuse):
         landuse = gpd.clip(landuse.to_crs(parcels.crs), shapely.box(*parcels.total_bounds))

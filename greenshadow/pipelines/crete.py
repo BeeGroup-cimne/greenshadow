@@ -13,7 +13,9 @@ A municipality or municipal unit of Crete, end to end: phase F10 of
   GLO-30 filling in - or GLO-30 alone
   (``dem_terrain``). A bare elevation model: no vegetation, crop rows or
   roofs.
-* Parcels: HMU's when given (``parcels_path``), else square cells; crops from
+* Parcels: HMU's when given (``parcels_path``), else the cadastre's where it
+  is in operation (``crete_data.crete_cadastre``) and square cells over the
+  rest; Overture's building footprints cut out of them; crops from
   the EU crop map and OSM's orchards, vineyards and greenhouses; the
   partner's protected areas excluding or flagged
   (``parcel_sources.CreteAdapter``).
@@ -37,7 +39,7 @@ from typing import Dict, Optional, Sequence, Union
 import geopandas as gpd
 
 from .. import crete_data
-from ..grid_data import load_crete_grid
+from ..grid_data import load_crete_grid, region_area, region_municipalities
 from ..logging_utils import info, warning
 from ..parcel_pv import Economics
 from ..parcel_sources import CreteAdapter
@@ -72,9 +74,16 @@ class CreteConfig(PipelineConfig):
     # Any polygon file to use as the area instead of OSM's boundary.
     area_path: Optional[str] = None
     admin_level: Optional[int] = None           # 7 municipality, 8 municipal unit
-    # HMU's parcels, when they come; square cells of cell_m otherwise.
+    # HMU's parcels, when they come; else the cadastre's where it runs
+    # (crete_data.crete_cadastre, from the Region's WFS) and square cells of
+    # cell_m over the rest.
     parcels_path: Optional[str] = None
+    cadastre: bool = True
     cell_m: float = 100.0
+    # Overture's building footprints (OSM and Microsoft's), cut out of the
+    # parcels; overture_release None takes the latest.
+    buildings: bool = True
+    overture_release: Optional[str] = None
     crop_map_year: int = 2022
     parcels_year: int = 2025
     # HEDNO's margins for renewables, exported (grid_data.read_node_capacity_csv).
@@ -170,11 +179,30 @@ class CreteAreaPipeline(SolarPipeline):
         except FileNotFoundError as exc:
             warning(f"{exc}: no protected areas or roads")
             partner = None
+        cadastre = buildings = None
+        if cfg.cadastre and not cfg.parcels_path:
+            try:
+                cadastre = crete_data.crete_cadastre(cfg.crete_data_dir)
+            except Exception as exc:
+                warning(f"No cadastral parcels ({exc}): square cells everywhere")
+        if cfg.buildings:
+            try:
+                buildings = crete_data.overture_buildings(
+                    self._area, cfg.crete_data_dir, crs=crs, release=cfg.overture_release)
+                os.makedirs(self.path("parcels"), exist_ok=True)
+                buildings.to_parquet(self.path("parcels", "buildings.parquet"))
+                info(f"{len(buildings)} buildings from Overture: " + ", ".join(
+                    f"{k} {v}" for k, v in buildings["source"].value_counts().items()))
+            except Exception as exc:
+                warning(f"No buildings ({exc}): the layouts may cross them")
         parcels = CreteAdapter(crop_map_year=cfg.crop_map_year, cell_m=cfg.cell_m).load(
             self._area, cfg.parcels_year, self.path("parcels"), crs, partner_zip=partner,
             osm_dir=cfg.osm_dir, crete_data_dir=cfg.crete_data_dir,
-            parcels_path=cfg.parcels_path, area_crs=crs)
-        info(f"{len(parcels)} parcels ({parcels['parcel_source'].iloc[0]}); crops: "
+            parcels_path=cfg.parcels_path, area_crs=crs, cadastre=cadastre,
+            buildings=buildings)
+        info(f"{len(parcels)} parcels ("
+             + ", ".join(f"{k} {v}" for k, v in parcels["parcel_source"].value_counts().items())
+             + "); crops: "
              + ", ".join(f"{k} {v}" for k, v in
                          parcels["crop_source"].fillna("unknown").value_counts().items()))
         for reason, count in parcels["exclusion_reason"].dropna().value_counts().items():
@@ -194,10 +222,21 @@ class CreteAreaPipeline(SolarPipeline):
             warning(f"No partner transmission lines: {exc}")
         units = crete_data.crete_boundaries(cfg.osm_dir, cfg.crete_data_dir)
         units = units[units["admin_level"] == 8].rename(columns={"name": "municipality_code"})
-        return load_crete_grid(self._area, crs=crs, osm_dir=cfg.osm_dir,
-                               cache_dir=cfg.grid_data_dir, buffer_m=cfg.grid_buffer_m,
-                               partner_lines=lines, capacity_csv=cfg.hedno_capacity_csv,
-                               quality_areas=units)
+
+        def build():
+            # Built whole for the island; quality per municipal unit.
+            region = region_municipalities("CRE", crs=crs, osm_dir=cfg.osm_dir,
+                                           crete_data_dir=cfg.crete_data_dir)
+            return load_crete_grid(region_area(region), crs=crs, osm_dir=cfg.osm_dir,
+                                   cache_dir=cfg.grid_data_dir, buffer_m=cfg.grid_buffer_m,
+                                   partner_lines=lines, capacity_csv=cfg.hedno_capacity_csv,
+                                   quality_areas=units)
+
+        hedno = cfg.hedno_capacity_csv
+        return self.regional_grid(aoi, "CRE", build, inputs={
+            "crs": crs, "partner_lines": lines is not None and len(lines) > 0,
+            "hedno_csv": hedno and {"path": os.path.abspath(hedno),
+                                    "mtime": os.path.getmtime(hedno)}})
 
     # ------------------------------------------------------------- QGIS
 
@@ -359,7 +398,12 @@ def main(argv=None, prog=None):
                         help="the DEM from GLO-30 alone")
     parser.add_argument("--contours-field", help="the contours' height attribute (default: "
                                                  "Z, or the first of elevation/height/...)")
-    parser.add_argument("--parcels-file", help="parcels to use instead of square cells (HMU)")
+    parser.add_argument("--parcels-file", help="parcels to use instead of the cadastre's and "
+                                                "square cells (HMU)")
+    parser.add_argument("--no-cadastre", action="store_true",
+                        help="square cells everywhere, not the cadastre's parcels")
+    parser.add_argument("--no-buildings", action="store_true",
+                        help="leave Overture's building footprints out")
     parser.add_argument("--cell", type=float, default=100.0,
                         help="side of the square cells, metres (default 100)")
     parser.add_argument("--partner-zip", help="the partner's GIS package (default: "
@@ -368,6 +412,8 @@ def main(argv=None, prog=None):
     parser.add_argument("--resolution", type=float, default=10.0, help="metres (default 10)")
     parser.add_argument("--no-parcels", action="store_true")
     parser.add_argument("--no-grid", action="store_true")
+    parser.add_argument("--grid-refresh", action="store_true",
+                        help="build the region's grid again, even if it is recent")
     parser.add_argument("--price", type=float, default=Economics.electricity_price_eur_mwh,
                         help="fixed electricity price, EUR/MWh (default: %(default)s)")
     parser.add_argument("--price-mode", default="fixed", choices=("fixed", "capture"))
@@ -391,12 +437,15 @@ def main(argv=None, prog=None):
         contours_elevation_field=args.contours_field,
         parcels_path=args.parcels_file,
         cell_m=args.cell,
+        cadastre=not args.no_cadastre,
+        buildings=not args.no_buildings,
         partner_zip=args.partner_zip,
         hedno_capacity_csv=args.hedno_csv,
         resolution=args.resolution,
         roof_obstacles=None,
         parcels=not args.no_parcels,
         grid=not args.no_grid,
+        grid_refresh=args.grid_refresh,
         economics=Economics(electricity_price_eur_mwh=args.price, price_mode=args.price_mode),
         price_csv=args.price_csv,
         include_weather=not args.no_weather,

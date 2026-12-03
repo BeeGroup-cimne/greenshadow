@@ -68,6 +68,7 @@ box above is also a public function that can be called on its own.
 | [pipelines.md](pipelines.md) | The chain in one call; its outputs and the styled QGIS project of each run; adding a region | `greenshadow/pipelines/`, `qgis_project` |
 | [example_run_alpicat.md](example_run_alpicat.md) | A full run on one municipality: execution time of each stage, outputs, disk use | `greenshadow/pipelines/` |
 | [data_sources.md](data_sources.md) | ICGC LiDAR and orthophoto, cadastre, SIGPAC, protected areas, ERA5, satellite | `lidar`, `orthophoto`, `rural_parcels`, `weather`, `satellite` |
+| [pilot_data_sources.md](pilot_data_sources.md) | Every source of each pilot: provider, how it is fetched, what it gives, who may fetch it; what to put in the working directory by hand; credentials | all the region modules |
 | [digital_models.md](digital_models.md) | DSM / DEM from LiDAR: classification correction, cranes, gap filling, smoothing, tiling | `dsm_dem_estimation` |
 | [hillshades_and_sky_view.md](hillshades_and_sky_view.md) | Sun tables, cast-shadow hillshades (CPU / CUDA), elevated shadows, videos, sky view factor | `shader` |
 | [vegetation_canopy.md](vegetation_canopy.md) | Trees as a semi-transparent medium, tree crowns, growth since the flight | `shader` |
@@ -78,7 +79,7 @@ box above is also a public function that can be called on its own.
 | [roof_obstacles.md](roof_obstacles.md) | Chimneys, parapets, skylights, existing PV, walkable terraces ... from the LiDAR returns, the sky view factor and SAM 3 on the registered orthophoto; the usable area of each plane; validation against labels, debug figures | `roof_obstacles`, `orthophoto`, `sam3_worker`, `roof_obstacles_validation` |
 | [rooftop_pv.md](rooftop_pv.md) | Modules and strings on the roof planes, per-building scenarios, their costs and LCOE | `dimensionate`, `rooftop_economics` |
 | [crop_rows.md](crop_rows.md) | Plantation rows and working axes of the rural parcels | `crop_rows` |
-| [grid_data.md](grid_data.md) | The grid around a site: OSM substations and lines, the distributors' and the CNMC's access capacities, matched; OSM's coverage | `grid_data` |
+| [grid_data.md](grid_data.md) | The grid of each pilot's region, built once and clipped per run: OSM substations and lines, the published access capacities for generation and demand, matched; OSM's coverage | `grid_data` |
 | [grid_connection.md](grid_connection.md) | Where each roof and parcel connects: level by AC power, connection point (least cost, nearest, Voronoi, service area, feeder), cost, line loss, published capacity independent and sequential | `grid_connection` |
 | [crop_light.md](crop_light.md) | Light on the crop traced across the rows, crop catalogue and declared crop, the 40 % rule, agrivoltaic frameworks, the best scenario that keeps the farm | `crop_light` |
 | [parcel_sources.md](parcel_sources.md) | Parcels from any region in one schema: SIGPAC with FEGA's declarations, fiboa/HCAT (Portugal's IFAP); the Portuguese parcels-and-grid screening | `parcel_sources` |

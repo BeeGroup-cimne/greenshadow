@@ -43,7 +43,7 @@ from typing import Dict, Mapping, Optional, Sequence, Union
 import geopandas as gpd
 
 from .. import fvg_data
-from ..grid_data import load_fvg_grid
+from ..grid_data import load_fvg_grid, region_area, region_municipalities
 from ..logging_utils import info, section_context, success
 from ..parcel_pv import Economics
 from ..parcel_sources import FVGAdapter
@@ -233,11 +233,17 @@ class FVGMunicipalityPipeline(LidarRoofs, SolarPipeline):
     # ------------------------------------------------------------- grid
 
     def load_grid(self, aoi):
+        # Built whole for FVG: every primary substation, the reverse flow
+        # matched once for the region.
         cfg = self.config
         crs = f"EPSG:{cfg.epsg}"
-        area = gpd.GeoSeries([self._area_6708], crs=fvg_data.FVG_CRS).to_crs(crs).iloc[0]
-        return load_fvg_grid(area, crs=crs, osm_dir=cfg.osm_dir, cache_dir=cfg.fvg_data_dir,
-                             buffer_m=cfg.grid_buffer_m)
+
+        def build():
+            region = region_municipalities("FVG", crs=crs, cache_dir=cfg.fvg_data_dir)
+            return load_fvg_grid(region_area(region), crs=crs, osm_dir=cfg.osm_dir,
+                                 cache_dir=cfg.fvg_data_dir, buffer_m=cfg.grid_buffer_m)
+
+        return self.regional_grid(aoi, "FVG", build, inputs={"crs": crs})
 
 
 def run_fvg_municipalities(
@@ -279,6 +285,8 @@ def main(argv=None, prog=None):
     add_roof_arguments(parser, imagery=False)
     parser.add_argument("--no-parcels", action="store_true")
     parser.add_argument("--no-grid", action="store_true")
+    parser.add_argument("--grid-refresh", action="store_true",
+                        help="build the region's grid again, even if it is recent")
     parser.add_argument("--price", type=float, default=Economics.electricity_price_eur_mwh,
                         help="fixed electricity price, EUR/MWh (default: %(default)s)")
     parser.add_argument("--price-mode", default="fixed", choices=("fixed", "capture"))
@@ -300,6 +308,7 @@ def main(argv=None, prog=None):
         **roofs,
         parcels=not args.no_parcels,
         grid=not args.no_grid,
+        grid_refresh=args.grid_refresh,
         economics=Economics(electricity_price_eur_mwh=args.price, price_mode=args.price_mode),
         price_csv=args.price_csv,
         include_weather=not args.no_weather,

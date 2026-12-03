@@ -157,13 +157,19 @@ class PipelineConfig:
 
     # Grid data (greenshadow.grid_data): OSM's substations and lines within
     # grid_buffer_m of the AOI, and the published access capacity of the
-    # nodes. grid_sources are the capacity sources the region understands
-    # (in Spain: a distributor's code, a capacity file or URL, "cnmc"); None
-    # takes the region's defaults. Downloads are kept in grid_data_dir.
+    # nodes, for generation and for demand. grid_sources are the capacity
+    # sources the region understands (in Spain: a distributor's code, a
+    # capacity file or URL, "cnmc"); None takes the region's defaults.
+    # Downloads are kept in grid_data_dir. The grid is built once for the
+    # pilot's whole region, under {grid_data_dir}/regions/<pilot>, and each run
+    # clips its own from it; it is built again after grid_max_age_days (the
+    # capacities are monthly), when its inputs change, or with grid_refresh.
     grid: bool = True
     grid_sources: Optional[Sequence[str]] = None
     grid_buffer_m: float = 15_000.0
     grid_data_dir: Optional[str] = None         # default: {wd}/grid_capacity
+    grid_refresh: bool = False
+    grid_max_age_days: int = 31
     # How each roof and parcel scenario's connection is precomputed (greenshadow.
     # grid_connection) - information beside the scenarios, never part of their
     # value: the method that picks the connection point; and whether the
@@ -534,6 +540,27 @@ class SolarPipeline:
                                extra_groups=self.qgis_groups())
         except Exception as exc:
             warning(f"No QGIS project: {exc}")
+
+    def regional_grid(self, aoi, pilot, build, *, inputs=None, name=None):
+        """
+        The grid around ``aoi``, clipped from the grid of the pilot's whole
+        region (``grid_data.regional_grid``), which ``build()`` builds when
+        it is missing, stale or from other ``inputs``. For ``load_grid``.
+        """
+        from .. import grid_data as gd
+
+        cfg = self.config
+        inputs = {"buffer_m": cfg.grid_buffer_m, **(inputs or {})}
+        grid = gd.regional_grid(pilot, build, grid_data_dir=cfg.grid_data_dir, inputs=inputs,
+                                refresh=cfg.grid_refresh, max_age_days=cfg.grid_max_age_days,
+                                name=name)
+        area = gpd.GeoSeries([aoi], crs=4326).to_crs(grid.nodes.crs).iloc[0]
+        region = name or gd.region_name(pilot)
+        info(f"Clipped from the grid of {region} "
+             f"({gd.region_grid_dir(cfg.grid_data_dir, pilot)})")
+        return gd.clip_grid(grid, area, cfg.grid_buffer_m,
+                            note=f"Clipped from the grid of {region}, built whole and matched "
+                                 f"once: {gd.region_grid_dir(cfg.grid_data_dir, pilot)}")
 
     def _grid(self, aoi):
         """The region's grid data, written under ``grid/``; None when it fails."""

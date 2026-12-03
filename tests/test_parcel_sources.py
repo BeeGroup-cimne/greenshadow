@@ -10,7 +10,8 @@ from shapely.geometry import Point, box
 from greenshadow.crop_light import load_crop_catalogue
 from greenshadow.grid_connection import GridConnector, screen_parcels
 from greenshadow.grid_data import (GridData, LINE_COLUMNS, NODE_COLUMNS, _quarter,
-                                   eredes_capacity_nodes, name_similarity)
+                                   eredes_capacity_nodes, eredes_substation_load,
+                                   name_similarity)
 from greenshadow.parcel_pv import _declared_crop
 from greenshadow.parcel_sources import (FiboaAdapter, PARCEL_COLUMNS, agricultural_parcels,
                                         hcat_crop)
@@ -143,6 +144,38 @@ def test_eredes_nodes_are_placed_by_name():
     assert rows.at["EREDES:C-AVIS@15", "capacity_date"] == "2026-Q3"
     assert "EREDES:C-AVIS@30" not in rows.index   # "-": no 30 kV busbar
     assert rows.at["EREDES:C-MARANHÃO@30", "geometry"].equals(Point(25, 25))
+
+
+def test_eredes_substation_load():
+    load = eredes_substation_load([
+        {"ano": "2024", "codigo_da_instalacao": "C-MARANHÃO", "tensao": "60/30",
+         "disponibilidade": 9.0, "carga_natural": 1.0, "potencia_instalada": 20.0},
+        {"ano": "2025", "codigo_da_instalacao": "C-MARANHÃO", "tensao": "60/30",
+         "inverno_verao": "Inverno", "disponibilidade": 1.5, "carga_natural": 16.4,
+         "potencia_instalada": 20.0},
+        {"ano": "2025", "codigo_da_instalacao": "C-MARANHÃO", "tensao": "60/30",
+         "inverno_verao": "Verão", "disponibilidade": 0.0, "carga_natural": 17.9,
+         "potencia_instalada": 20.0},
+        {"ano": "2025", "codigo_da_instalacao": "C-AVIS", "tensao": "60/30/15",
+         "inverno_verao": "Inverno", "disponibilidade": 3.0, "carga_natural": 6.0,
+         "potencia_instalada": 10.0},
+    ])
+    # The latest year, the worse season.
+    assert load["C-MARANHÃO"]["demand_available_mw"] == 0.0
+    assert load["C-MARANHÃO"]["demand_occupied_mw"] == 17.9
+    assert load["C-MARANHÃO"]["mv_kv"] == (30.0,) and load["C-AVIS"]["mv_kv"] == (30.0, 15.0)
+
+    records = [_record("MARANHÃO", mt30="4", at="6.9"), _record("AVIS", mt15="0")]
+    nodes, _ = eredes_capacity_nodes(records, _substations(), _municipalities(), load=load)
+    rows = nodes.set_index("node_id")
+    assert rows.at["EREDES:C-MARANHÃO@30", "demand_available_mw"] == 0.0
+    assert rows.at["EREDES:C-MARANHÃO@30", "rating_mva"] == 20.0
+    assert rows.at["EREDES:C-MARANHÃO@30", "demand_date"] == "2025"
+    assert np.isnan(rows.at["EREDES:C-MARANHÃO@60", "demand_available_mw"])   # HV side
+    # Avis publishes no 30 kV room ("-"), but its transformers feed 30 kV.
+    assert np.isnan(rows.at["EREDES:C-AVIS@30", "available_mw"])
+    assert rows.at["EREDES:C-AVIS@30", "demand_available_mw"] == 3.0
+    assert rows.at["EREDES:C-AVIS@15", "demand_available_mw"] == 3.0
 
 
 def test_quarter_and_names():

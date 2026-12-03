@@ -1896,18 +1896,34 @@ def table_crete_tybakio(ctx):
     crops = farmed["crop_group"].fillna("unknown").value_counts()
     sources = parcels["crop_source"].fillna("none").value_counts()
     excluded = parcels["exclusion_reason"].dropna().value_counts()
+    # Their area before the buildings were cut out of them.
+    net = parcels.geometry.area
+    share = parcels.get("building_share", pd.Series(0.0, index=parcels.index)).fillna(0)
+    cut = (share > 0) & (parcels["exclusion_reason"] != "buildings")
+    gross = net.where(~cut, net / (1 - share.clip(upper=0.99)))
+    kinds = {"hellenic_cadastre": "the cadastre's", "grid_100m": "cells of 100 m"}
+    by_source = parcels["parcel_source"].value_counts()
     rows = [
-        ("Area", f"Tympaki municipal unit (Δημοτική Ενότητα Τυμπακίου), "
-                 f"{parcels.geometry.area.sum() / 1e4:,.0f} ha in cells"),
-        ("Parcels", f"{len(parcels):,} cells of 100 m"),
+        ("Area", "Tympaki municipal unit (Δημοτική Ενότητα Τυμπακίου), "
+                 f"{gross.sum() / 1e4:,.0f} ha"),
+        ("Parcels", ", ".join(f"{v:,} {kinds.get(k, k)}" for k, v in by_source.items())
+         + ("; no cadastre there yet" if "hellenic_cadastre" not in by_source else "")),
         ("Crop from", ", ".join(f"{k} {v:,}" for k, v in sources.items())),
-        ("Agricultural cells", f"{len(farmed):,} on {farmed.geometry.area.sum() / 1e4:,.0f} ha"),
+        ("Agricultural parcels", f"{len(farmed):,} on {farmed.geometry.area.sum() / 1e4:,.0f} ha"),
         ("By crop", ", ".join(f"{k} {v:,}" for k, v in crops.items())),
         ("Left out", ", ".join(f"{k.replace('_', ' ')} {v:,}" for k, v in excluded.items())),
         ("Mostly in Natura 2000 / flood zones",
          f"{int((parcels['natura2000_share'] >= 0.5).sum()):,} / "
          f"{int((parcels['flood_zones_share'] >= 0.5).sum()):,}"),
     ]
+    buildings_path = run / "parcels" / "buildings.parquet"
+    if buildings_path.exists() and "building_share" in parcels:
+        buildings = gpd.read_parquet(buildings_path)
+        sources = buildings["source"].replace({"Microsoft ML Buildings": "Microsoft"})
+        rows.append(("Buildings (Overture)", f"{len(buildings):,} ("
+                     + ", ".join(f"{k} {v:,}" for k, v in sources.value_counts().items())
+                     + f"); cut out of {int(cut.sum()):,} parcels "
+                     f"({(gross - net).sum() / 1e4:,.0f} ha)"))
     dem = run / "dem.tif"
     if dem.exists():
         with rasterio.open(dem) as src:
