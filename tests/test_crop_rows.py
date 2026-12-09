@@ -39,7 +39,8 @@ def test_common_schema(tmp_path):
         "pv_excluded": [False, True, False, False],
     }, geometry=[box(10, 10, 190, 90), box(10, 110, 90, 190), box(110, 110, 190, 190),
                  box(100, 100, 105, 105)], crs="EPSG:6708")
-    lines, out = detect_crop_rows(parcels, **paths)
+    saved = str(tmp_path / "crop_rows.gpkg")
+    lines, out = detect_crop_rows(parcels, output_path=saved, **paths)
     assert sorted(out["parcel_id"]) == ["IT-G969.1", "IT-G969.3"]
     assert "uso_sigpac" not in out
     vineyard = out.set_index("parcel_id").loc["IT-G969.1"]
@@ -47,6 +48,10 @@ def test_common_schema(tmp_path):
     assert vineyard["row_spacing_m"] == pytest.approx(4.0, abs=0.15)
     assert min(vineyard["row_azimuth_deg"] % 180, 180 - vineyard["row_azimuth_deg"] % 180) < 2
     assert set(lines["parcel_id"]) == {"IT-G969.1"}
+    # The next run reads the GeoPackage back, without SIGPAC's uses to filter on.
+    cached_lines, cached = detect_crop_rows(parcels, output_path=saved, **paths)
+    assert sorted(cached["parcel_id"]) == ["IT-G969.1", "IT-G969.3"]
+    assert len(cached_lines) == len(lines)
 
 
 def test_crop_group_priors():

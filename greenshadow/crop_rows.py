@@ -2869,8 +2869,13 @@ def _read_crop_rows(output_path, parcel_id_column):
 
     # A file written before non-agricultural parcels were dropped still holds
     # them; filtering on the way out keeps the answer the same either way.
+    # SIGPAC's uses in Spain, the common parcel schema elsewhere.
+    try:
+        from .parcel_sources import agricultural_parcels
+    except ImportError:
+        from greenshadow.parcel_sources import agricultural_parcels
     id_column = parcel_id_column or "parcel_id"
-    parcels_out = filter_agricultural_parcels(parcels_out)
+    parcels_out = agricultural_parcels(parcels_out)
     rows_gdf = rows_gdf[rows_gdf[id_column].isin(parcels_out[id_column])]
 
     return rows_gdf, parcels_out
