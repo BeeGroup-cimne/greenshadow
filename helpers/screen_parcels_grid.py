@@ -7,7 +7,7 @@ nominal plant would connect (greenshadow.grid_connection.screen_parcels).
 Irradiation needs terrain this region has no pipeline for yet; this is the
 parcel and grid half.
 
-    python helpers/screen_parcels_grid.py Avis --out /mnt/data/greenshadow/Avis \\
+    python helpers/screen_parcels_grid.py Avis --out /mnt/data2/greenshadow/Avis \\
         [--year 2025] [--kwp-per-ha 1000] [--sizing max_production|export_cap]
 
 The grid is clipped from the district's, built whole once under
@@ -49,8 +49,8 @@ def main(argv=None):
     parser.add_argument("--kwp-per-ha", type=float, default=1000.0)
     parser.add_argument("--sizing", default="max_production",
                         choices=("max_production", "export_cap"))
-    parser.add_argument("--osm-dir", default="/mnt/data/greenshadow/hypercadaster_ES/os_maps")
-    parser.add_argument("--grid-dir", default="/mnt/data/greenshadow/grid_capacity",
+    parser.add_argument("--osm-dir", default="/mnt/data2/greenshadow/hypercadaster_ES/os_maps")
+    parser.add_argument("--grid-dir", default="/mnt/data2/greenshadow/grid_capacity",
                         help="where the regions' grids and the E-REDES downloads are kept")
     parser.add_argument("--grid-refresh", action="store_true",
                         help="build the district's grid again, even if it is recent")

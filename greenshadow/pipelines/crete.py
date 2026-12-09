@@ -23,7 +23,7 @@ A municipality or municipal unit of Crete, end to end: phase F10 of
   export of them is given (``grid_data.load_crete_grid``).
 * Prices: bidding zone ``GR``.
 
-    python -m greenshadow.pipelines crete Tympaki --wd /mnt/data/greenshadow --year 2023
+    python -m greenshadow.pipelines crete Tympaki --wd /mnt/data2/greenshadow --year 2023
 """
 
 from __future__ import annotations
@@ -369,7 +369,7 @@ def run_crete_areas(
     Run the Cretan pipeline over ``places``: municipality or municipal unit
     names. Settings are a ``CreteConfig`` or its fields as keyword arguments::
 
-        run_crete_areas("Tympaki", wd="/mnt/data/greenshadow", year=2023)
+        run_crete_areas("Tympaki", wd="/mnt/data2/greenshadow", year=2023)
     """
     if config is None:
         config = CreteConfig(**config_options)

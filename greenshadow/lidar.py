@@ -508,7 +508,7 @@ def icgc_lidar_metadata(
         DENSITAT, CLASSES and the tile geometry.
 
     Example:
-        >>> meta = icgc_lidar_metadata("/mnt/data/greenshadow/icgc")
+        >>> meta = icgc_lidar_metadata("/mnt/data2/greenshadow/icgc")
         >>> meta[["CODI_UNIT", "DATA_INICI", "DATA_FI", "DENSITAT"]].head(2)
     """
     import zipfile
@@ -571,7 +571,7 @@ def icgc_lidar_acquisition_date(
         A pandas Timestamp, or None when no tile intersects the AOI.
 
     Example:
-        >>> flown = icgc_lidar_acquisition_date(aoi, "/mnt/data/greenshadow/icgc")
+        >>> flown = icgc_lidar_acquisition_date(aoi, "/mnt/data2/greenshadow/icgc")
         >>> growth = gs.shader.vegetation_growth(flown, 2030)
     """
     meta = icgc_lidar_metadata(cache_dir, **kwargs)

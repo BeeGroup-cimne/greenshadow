@@ -35,7 +35,7 @@
   - SAM 3: the PV filters (roof fraction 0.8, brightness 0.55) were set on Alpicat with little margin;
     check them on another municipality's debug figures. Small vents stay below score 0.4; roof 977's
     arrays mostly missed. The cache key hashes the pixels, so a cached rerun still reads every window.
-  - Labels: a human pass over the 38 provisional ones (/mnt/data/greenshadow_obstacles_test/Alpicat/
+  - Labels: a human pass over the 38 provisional ones (/mnt/data2/greenshadow_obstacles_test/Alpicat/
     validation/roof_obstacle_labels_alpicat.gpkg) and more roofs, ideally with existing PV and skylights.
   - PNOA has no scriptable CNIG download: sheets are fetched by hand (local_orthophoto).
   - Co-registration is a translation per roof; a tall building's lean grows up its walls.

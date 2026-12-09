@@ -26,7 +26,7 @@ from greenshadow.site_factors import (
 )
 
 LLEIDA = (41.67, 0.57)
-ALPICAT_WEATHER = ("/mnt/data/greenshadow/weather/"
+ALPICAT_WEATHER = ("/mnt/data2/greenshadow/weather/"
                    "weather_2023-01-01 00:00:00~2023-12-31 00:00:00_42.0_0.0_41.0_1.0_ts.parquet")
 
 

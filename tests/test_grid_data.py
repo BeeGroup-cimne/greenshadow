@@ -439,7 +439,7 @@ def test_sources_file():
     assert sources["regions"]["CAT"]["provinces"] == ["08", "17", "25", "43"]
 
 
-CATALONIA_CACHE = pathlib.Path("/mnt/data/greenshadow/hypercadaster_ES/os_maps/pbf_power/"
+CATALONIA_CACHE = pathlib.Path("/mnt/data2/greenshadow/hypercadaster_ES/os_maps/pbf_power/"
                                "cataluna.parquet")
 
 

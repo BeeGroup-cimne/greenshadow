@@ -17,7 +17,7 @@ Every product is cached under {wd}/{municipality}, so a second run only
 computes what is missing. The same is available from the shell:
 
     python -m greenshadow.pipelines catalonia 25023 --name Alpicat \\
-        --wd /mnt/data/greenshadow --year 2023 --day 2023-12-22
+        --wd /mnt/data2/greenshadow --year 2023 --day 2023-12-22
 
 The tuned parameters of each step (DSM classes, roof detection, SVF ...) live
 in greenshadow/pipelines/catalonia.py; subclass CataloniaMunicipalityPipeline
@@ -34,7 +34,7 @@ municipal_codes = {
 }
 
 config = gs.CataloniaConfig(
-    wd="/mnt/data/greenshadow",
+    wd="/mnt/data2/greenshadow",
     # Annual analysis: aggregated shades and irradiation of the year, and the
     # PV layouts on roofs and parcels. Daily analysis: shades, videos and
     # irradiation of specific days, e.g. the solstices. Either or both.

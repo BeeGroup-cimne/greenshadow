@@ -26,7 +26,7 @@ A concelho of the Alentejo is large (Avis: 606 km², fifteen times Alpicat):
 start with a freguesia.
 
     python -m greenshadow.pipelines portugal Avis --freguesia Ervedal \\
-        --wd /mnt/data/greenshadow --year 2023
+        --wd /mnt/data2/greenshadow --year 2023
 """
 
 from __future__ import annotations
@@ -250,7 +250,7 @@ def run_portugal_areas(
     pairs, the freguesia None for a whole concelho. Settings are a
     ``PortugalConfig`` or its fields as keyword arguments::
 
-        run_portugal_areas([("Avis", "Ervedal")], wd="/mnt/data/greenshadow", year=2023)
+        run_portugal_areas([("Avis", "Ervedal")], wd="/mnt/data2/greenshadow", year=2023)
     """
     if config is None:
         config = PortugalConfig(**config_options)

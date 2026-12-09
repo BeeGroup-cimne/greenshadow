@@ -7,7 +7,7 @@ tile cache, and crops read onto any grid of the project CRS, optionally
 displaced to undo the per-building misregistration found by
 ``roof_obstacles.coregister_orthophoto``.
 
-    ortho = icgc_orthophoto(planes.geometry, "/mnt/data/greenshadow/icgc_orthophoto",
+    ortho = icgc_orthophoto(planes.geometry, "/mnt/data2/greenshadow/icgc_orthophoto",
                             year=2022)
     image, transform = read_orthophoto(ortho, bounds, crs=planes.crs)
 

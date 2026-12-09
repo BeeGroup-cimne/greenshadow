@@ -6,7 +6,7 @@ where the energy flowed back to the HV grid for at least 1 % and 5 % of the
 year's hours), to the CSV ``greenshadow/data/grid/it_reverse_flow_<year>.csv``
 that ``grid_data.italian_reverse_flow`` reads.
 
-    python helpers/extract_reverse_flow.py /mnt/data/greenshadow/fvg_folder/Inversioni_di_flusso_2025_FVG.pdf \\
+    python helpers/extract_reverse_flow.py /mnt/data2/greenshadow/fvg_folder/Inversioni_di_flusso_2025_FVG.pdf \\
         --year 2025
 
 Needs ``pdftotext`` (poppler). The list covers all of Italy, despite the

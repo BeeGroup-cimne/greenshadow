@@ -95,7 +95,7 @@ cosine can exceed it. Without the ERA5 columns, `"era5"` falls back to
 
 ```bash
 python eval_irradiance_pvgis.py --lat 41.66 --lon 0.55 --year 2023 \
-    --weather-dir /mnt/data/greenshadow/weather --out lleida2023
+    --weather-dir /mnt/data2/greenshadow/weather --out lleida2023
 ```
 
 * **Reference.** PVGIS 5.3, database PVGIS-SARAH3, hourly, terrain horizon

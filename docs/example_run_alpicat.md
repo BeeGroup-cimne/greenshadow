@@ -19,7 +19,7 @@ as shipped:
 
 ```python
 config = gs.CataloniaConfig(
-    wd="/mnt/data/greenshadow",
+    wd="/mnt/data2/greenshadow",
     year=2023,
     days=[dt.date(2023, 12, 22), dt.date(2023, 6, 21)],
     rural_parcels_year=2025,

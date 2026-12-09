@@ -2,7 +2,7 @@
 
 What each pilot reads, from whom, how it is fetched, who may fetch it, and
 what has to be put in the working directory by hand. `{wd}` is the working
-directory of the runs (`--wd`, `/mnt/data/greenshadow` here). Everything not
+directory of the runs (`--wd`, `/mnt/data2/greenshadow` here). Everything not
 listed in §6 is downloaded on first use and cached under `{wd}`.
 
 How a source is fetched (column **Connection**):

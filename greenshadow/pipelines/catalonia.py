@@ -12,7 +12,7 @@ the access capacities from e-distribución's monthly file and the CNMC map.
 
     gs.pipelines.run_catalonia_municipalities(
         {"Alpicat": "25023"},
-        wd="/mnt/data/greenshadow",
+        wd="/mnt/data2/greenshadow",
         year=2023,
         days=[dt.date(2023, 12, 22)],
     )
@@ -20,7 +20,7 @@ the access capacities from e-distribución's monthly file and the CNMC map.
 or from the shell::
 
     python -m greenshadow.pipelines catalonia 25023 --name Alpicat \\
-        --wd /mnt/data/greenshadow --year 2023 --day 2023-12-22
+        --wd /mnt/data2/greenshadow --year 2023 --day 2023-12-22
 """
 
 from __future__ import annotations
@@ -326,7 +326,7 @@ def run_catalonia_municipalities(
     ``CataloniaConfig`` or its fields as keyword arguments::
 
         run_catalonia_municipalities({"Alpicat": "25023"},
-                                     wd="/mnt/data/greenshadow", year=2023)
+                                     wd="/mnt/data2/greenshadow", year=2023)
     """
     if config is None:
         config = CataloniaConfig(**config_options)

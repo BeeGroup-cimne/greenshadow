@@ -53,7 +53,7 @@ The same table serves any fiboa or EuroCrops country.
 Portugal has no terrain pipeline yet: the DGT LiDAR, or a DEM pipeline for regions without one, is deferred. Its parcels cannot be laid out on irradiation rasters. Their parcel and grid half runs end to end in the meantime:
 
 ```
-python helpers/screen_parcels_grid.py Avis --out /mnt/data/greenshadow/Avis
+python helpers/screen_parcels_grid.py Avis --out /mnt/data2/greenshadow/Avis
 ```
 
 It runs four steps:

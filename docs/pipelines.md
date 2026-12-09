@@ -10,7 +10,7 @@ import greenshadow as gs
 
 results = gs.run_catalonia_municipalities(
     {"Alpicat": "25023"},                 # output name: cadastral code
-    wd="/mnt/data/greenshadow",
+    wd="/mnt/data2/greenshadow",
     year=2023,                            # annual irradiation + PV layouts
     days=[dt.date(2023, 12, 22)],         # daily shadows, videos, irradiation
 )
@@ -23,7 +23,7 @@ From the shell:
 
 ```bash
 python -m greenshadow.pipelines catalonia 25023 --name Alpicat \
-    --wd /mnt/data/greenshadow --year 2023 --day 2023-12-22
+    --wd /mnt/data2/greenshadow --year 2023 --day 2023-12-22
 ```
 
 `--no-roofs`, `--no-roof-obstacles`, `--lidar-obstacles`, `--roof-imagery`, `--no-sam3`,
@@ -198,7 +198,7 @@ folder can be moved. `PipelineConfig.qgis_project=False` skips it; for a run
 already on disk:
 
 ```bash
-python -m greenshadow.qgis_project /mnt/data/greenshadow/Tybakio [more run folders]
+python -m greenshadow.qgis_project /mnt/data2/greenshadow/Tybakio [more run folders]
 ```
 
 | Group | Layers and their colouring |
@@ -247,7 +247,7 @@ A region adds its own layers by overriding `SolarPipeline.qgis_groups()`
 with LiDAR:
 
 ```bash
-python -m greenshadow.pipelines fvg Pradamano --wd /mnt/data/greenshadow --year 2023
+python -m greenshadow.pipelines fvg Pradamano --wd /mnt/data2/greenshadow --year 2023
 ```
 
 The pieces:
@@ -304,7 +304,7 @@ or a whole concelho:
 ```bash
 export DGT_CDD_USERNAME=me@mail.pt DGT_CDD_PASSWORD=...
 python -m greenshadow.pipelines portugal Avis --freguesia "Alcórrego e Maranhão" \
-    --wd /mnt/data/greenshadow --year 2023
+    --wd /mnt/data2/greenshadow --year 2023
 ```
 
 The pieces:
@@ -357,7 +357,7 @@ Alpicat, so start with a freguesia: Avis's run from 38 km² (Ervedal) to
 LiDAR. It runs a municipality or a municipal unit:
 
 ```bash
-python -m greenshadow.pipelines crete Tybakio --wd /mnt/data/greenshadow --year 2023 \
+python -m greenshadow.pipelines crete Tybakio --wd /mnt/data2/greenshadow --year 2023 \
     [--contours isolines.gpkg | --no-contours] [--parcels-file hmu_parcels.gpkg] \
     [--no-cadastre] [--no-buildings] [--hedno-csv margins.csv]
 ```

@@ -28,7 +28,7 @@ A municipality of Friuli-Venezia Giulia, end to end: phase F9 of
   OSM tags one. No roof imagery: the region's true orthophoto (10 cm,
   2017-2020) is served as a WMS only.
 
-    python -m greenshadow.pipelines fvg Pradamano --wd /mnt/data/greenshadow --year 2023
+    python -m greenshadow.pipelines fvg Pradamano --wd /mnt/data2/greenshadow --year 2023
 """
 
 from __future__ import annotations
@@ -256,7 +256,7 @@ def run_fvg_municipalities(
     codes, or ``{output name: municipality}``. Settings are an ``FVGConfig``
     or its fields as keyword arguments::
 
-        run_fvg_municipalities("Pradamano", wd="/mnt/data/greenshadow", year=2023)
+        run_fvg_municipalities("Pradamano", wd="/mnt/data2/greenshadow", year=2023)
     """
     if config is None:
         config = FVGConfig(**config_options)

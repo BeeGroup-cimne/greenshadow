@@ -17,7 +17,7 @@ import datetime as dt
 import greenshadow as gs
 
 config = gs.CataloniaConfig(
-    wd="/mnt/data/greenshadow",
+    wd="/mnt/data2/greenshadow",
     year=2023,                          # annual irradiation and PV layouts
     days=[dt.date(2023, 12, 22)],       # winter solstice: shadows and video
     rural_parcels_year=2025,

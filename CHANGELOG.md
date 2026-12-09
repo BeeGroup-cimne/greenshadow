@@ -5,6 +5,19 @@ What changed in greenshadow, newest first. Dates are those of the commits;
 documents in [docs/](docs/README.md) describe the current behaviour in
 detail.
 
+## Unreleased
+
+### Fixed
+- **Crop rows read back outside Spain.** A second run over a municipality
+  whose `crop_rows.gpkg` was already there filtered its parcels by SIGPAC's
+  `uso_sigpac` and stopped (FVG, Portugal); the parcels of the common schema
+  are now filtered by `is_agricultural` and `pv_excluded`, as on detection
+  (`parcel_sources.agricultural_parcels`).
+
+### Changed
+- The working directory of the examples and defaults is
+  `/mnt/data2/greenshadow`.
+
 ## 1.2.2 - 2026-12-03 - Published on PyPI
 
 ### Added

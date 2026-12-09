@@ -23,7 +23,7 @@ Two halves:
 The pipelines write it at the end of every run (``PipelineConfig.qgis_project``);
 for a run already on disk::
 
-    python -m greenshadow.qgis_project /mnt/data/greenshadow/Tybakio
+    python -m greenshadow.qgis_project /mnt/data2/greenshadow/Tybakio
 """
 
 from __future__ import annotations

@@ -8,7 +8,7 @@ buildings and Microsoft's machine-learnt ones where OSM has none, read
 straight from the release's GeoParquet on S3 (``OVERTURE_BUCKET``) with
 DuckDB, only the row groups whose bounding box meets the area.
 
-    buildings = overture_buildings(area, "/mnt/data/greenshadow/pt_data", crs="EPSG:3763")
+    buildings = overture_buildings(area, "/mnt/data2/greenshadow/pt_data", crs="EPSG:3763")
     buildings["building_use"] = overture_building_uses(buildings)
 
 ``overture_building_uses`` turns the OSM tags into the use classes of the
