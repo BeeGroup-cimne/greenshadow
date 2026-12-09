@@ -173,13 +173,34 @@ aligned and the global split into beam and diffuse is
 
 ## 6. Satellite indices (`greenshadow.satellite`)
 
-Optional (`pystac-client`, `planetary-computer`, `odc-stac`, `rioxarray`):
+Optional (`pip install greenshadow[satellite]`: `pystac-client`,
+`planetary-computer`, `odc-stac`, `rioxarray`). Everything is read from the
+Planetary Computer STAC; no account is needed.
 
-* `get_ndvi(polygon, start_date, end_date, composition="median" | "best_scene")`
-  from Sentinel-2 L2A at 10 m, with the post-2022-01-25 reflectance offset.
-* `get_lst(...)` from Landsat 8/9 band 10, single-channel algorithm of
-  Jiménez-Muñoz & Sobrino (2014).
-* `get_vegetation_surface_indices` returns both;
-  `search_sentinel2_scenes` / `search_landsat_scenes` list scenes.
+* `get_ndvi(polygon, start_date, end_date, composition, resolution=10,
+  crs="utm")` from Sentinel-2 L2A. Clouds and shadows are masked per pixel
+  with the scene classification (kept: vegetation, bare soil, water,
+  unclassified, snow). The −1000 reflectance offset is applied per scene
+  from its processing baseline (04.00 and later, from 2022-01-25), so a date
+  range across that day is right; `l2a_offset` forces one.
+* `get_lst(polygon, start_date, end_date, composition, resolution=30,
+  crs="utm")` from the Landsat 8/9 Collection 2 Level-2 surface temperature
+  (`lwir11`, ST_B10), which USGS already corrects for the atmosphere
+  (MODTRAN profiles) and emissivity (ASTER GED). Fill, cloud, dilated cloud,
+  cirrus and cloud shadow are masked per pixel with `qa_pixel`. TIRS samples
+  at 100 m; the product is on a 30 m grid and finer resolutions are
+  resampled bilinearly. In °C.
+* `composition="median"` is the per-pixel median of the clear observations;
+  `"best_scene"` the day with the most clear pixels over the area, ties
+  broken by the lower scene cloud cover.
+* `get_vegetation_surface_indices` returns one `xarray.Dataset` with `ndvi`
+  and `lst` on the same grid (`crs`, `resolution`), NaN where there is no
+  clear observation or outside the polygon, and `ndvi_*` / `lst_*` attrs
+  (`n_scenes`, `scene_ids`, `start_date`, `end_date`).
+* `search_sentinel2_scenes` / `search_landsat_scenes` list scenes.
+
+The loads stream in 2048-pixel tiles, so a municipality fits in memory; GDAL
+retries and times out stalled reads, and a read that still fails leaves that
+one observation out of the composite instead of failing the area.
 
 They are not used by the solar chain.

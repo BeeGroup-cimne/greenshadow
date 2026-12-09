@@ -164,8 +164,8 @@ Install the CUDA toolkit through the `cuda` extra rather than conda: numba
 then finds the pip libNVVM. `gs.utils.cuda_info()` says whether the GPU is
 usable.
 
-The satellite indices need `pystac-client planetary-computer odc-stac
-rioxarray`.
+The satellite indices need the `satellite` extra (`pystac-client
+planetary-computer odc-stac rioxarray`).
 
 **Weather credentials.** ERA5 and ERA5-Land come from the Copernicus
 Climate Data Store: create an account at
@@ -188,7 +188,7 @@ If you use greenshadow in your research, please cite:
   title = {greenshadow: Environmental shading analysis and solar energy assessment using LiDAR data},
   year = {2026},
   url = {https://github.com/BeeGroup-cimne/greenshadow},
-  version = {1.2.2}
+  version = {1.2.3}
 }
 ```
 

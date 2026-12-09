@@ -4,7 +4,7 @@ from setuptools import find_packages, setup
 
 HERE = pathlib.Path(__file__).parent
 
-VERSION = '1.2.2'
+VERSION = '1.2.3'
 PACKAGE_NAME = 'greenshadow'
 AUTHOR = 'Jose Manuel Broto, Gerard Mor'
 AUTHOR_EMAIL = 'jmbroto@cimne.upc.edu, gmor@cimne.upc.edu'
@@ -60,8 +60,8 @@ OPTIONAL_REQUIRES = {
     'grid': ['hypercadaster_ES>=1.2.3', 'pyrosm>=0.6'],
     # kept for old install commands; duckdb is now a core requirement
     'parcels': ['duckdb>=1.0'],
-    'satellite': ['pystac-client>=0.7', 'planetary-computer>=1.0', 'odc-stac>=0.3',
-                  'rioxarray>=0.13'],
+    'satellite': ['pystac-client>=0.7', 'planetary-computer>=1.0', 'odc-stac>=0.3.9',
+                  'rioxarray>=0.13', 'xarray>=2023.1', 'dask>=2023.1'],
     'cuda': ['numba-cuda[cu13]'],  # pip CUDA toolkit (libNVVM) for numba
     'dev': ['pytest>=7.0.0', 'black>=22.0.0', 'flake8>=4.0.0'],
     'viz3d': ['plotly>=5.0.0', 'pyvista>=0.40'],

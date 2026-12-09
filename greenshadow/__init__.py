@@ -9,7 +9,7 @@ For detailed usage examples, see the README.md and example/get_solar_energy_from
 the whole chain runs in one call through greenshadow.pipelines.
 """
 
-__version__ = "1.2.2"
+__version__ = "1.2.3"
 __author__ = "Jose Manuel Broto, Gerard Mor"
 __email__ = "jmbroto@cimne.upc.edu, gmor@cimne.upc.edu"
 
@@ -268,7 +268,8 @@ if not _has_weather:
                           "https://cds.climate.copernicus.eu/profile?tab=profile, copy the API url and key, "
                           "and paste them in ~/.cdsapirc")
 
-# Import satellite module if dependencies are available
+# Import satellite module if dependencies are available (only ImportError is
+# caught: any other error in satellite.py must surface, not become a stub)
 try:
     from . import satellite
     from .satellite import (
@@ -285,19 +286,19 @@ except ImportError as e:
 # Create stub functions if satellite is not available
 if not _has_satellite:
     def get_ndvi(*args, **kwargs):
-        raise ImportError("Satellite functionality requires additional dependencies: pip install pystac-client planetary-computer odc-stac rioxarray shapely rasterio numpy")
+        raise ImportError("Satellite functionality requires additional dependencies: pip install greenshadow[satellite]")
 
     def get_lst(*args, **kwargs):
-        raise ImportError("Satellite functionality requires additional dependencies: pip install pystac-client planetary-computer odc-stac rioxarray shapely rasterio numpy")
+        raise ImportError("Satellite functionality requires additional dependencies: pip install greenshadow[satellite]")
 
     def get_vegetation_surface_indices(*args, **kwargs):
-        raise ImportError("Satellite functionality requires additional dependencies: pip install pystac-client planetary-computer odc-stac rioxarray shapely rasterio numpy")
+        raise ImportError("Satellite functionality requires additional dependencies: pip install greenshadow[satellite]")
 
     def search_sentinel2_scenes(*args, **kwargs):
-        raise ImportError("Satellite functionality requires additional dependencies: pip install pystac-client planetary-computer odc-stac rioxarray shapely rasterio numpy")
+        raise ImportError("Satellite functionality requires additional dependencies: pip install greenshadow[satellite]")
 
     def search_landsat_scenes(*args, **kwargs):
-        raise ImportError("Satellite functionality requires additional dependencies: pip install pystac-client planetary-computer odc-stac rioxarray shapely rasterio numpy")
+        raise ImportError("Satellite functionality requires additional dependencies: pip install greenshadow[satellite]")
 
 # Define what gets imported with "from greenshadow import *"
 __all__ = [

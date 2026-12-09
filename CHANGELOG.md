@@ -5,9 +5,40 @@ What changed in greenshadow, newest first. Dates are those of the commits;
 documents in [docs/](docs/README.md) describe the current behaviour in
 detail.
 
-## Unreleased
+## 1.2.3 - 2026-12-09 - Satellite NDVI and LST fixed
 
 ### Fixed
+- **`import greenshadow` with the `satellite` extra installed.**
+  `satellite.py` annotated its returns with `rioxarray.DataArray`, which
+  does not exist; the `AttributeError` got through the `ImportError` guard
+  of `__init__.py` and took the whole package down. Tested with the extra
+  installed (`tests/test_satellite.py`).
+- **`get_lst` works**, from the Landsat Collection 2 Level-2 surface
+  temperature (`lwir11`, ST_B10) of Planetary Computer instead of the
+  Level-1 band 10 of the USGS STAC, whose asset keys were wrong and whose
+  files need an EROS login or a requester-pays bucket. The product is
+  already corrected for the atmosphere and emissivity, so the
+  Jiménez-Muñoz & Sobrino algorithm, its NDVI emissivity (whose NIR was
+  scaled with the offset) and **the `water_vapor` parameter are gone**.
+  Clouds, cirrus and shadows are masked per pixel with `qa_pixel`, and the
+  clear observations are composited like the NDVI's, instead of taking the
+  whole scene with the lowest cloud cover. It returns a DataArray in °C
+  clipped to the polygon, not `(ndarray, dict)` cut to the bounding box.
+- **`get_ndvi(composition="best_scene")`** ranks the days of the loaded
+  stack (most clear pixels over the area, then lower scene cloud cover);
+  it took the index of the least cloudy STAC item, which is not the same
+  order, and picked another date.
+- **Sentinel-2 offset per scene.** `l2a_offset=None` (the new default)
+  applies −1000 to processing baseline 04.00 and later and 0 before, so a
+  range across 2022-01-25, or before it, is right.
+- **Satellite reads on municipality-sized areas.** Loaded in 2048-pixel
+  dask tiles (Lleida's NDVI went over 5 GB before); GDAL with odc's cloud
+  defaults, a 60 s timeout and 5 retries; `fail_on_error=False`, so a
+  truncated tile drops one observation instead of the area, and a
+  `ValueError` when nothing could be read. rasterio's
+  `NotGeoreferencedWarning` from odc's in-memory reproject is silenced.
+- **Pixels outside the polygon are NaN**, not the band's `_FillValue`
+  (0 °C for Landsat).
 - **Crop rows read back outside Spain.** A second run over a municipality
   whose `crop_rows.gpkg` was already there filtered its parcels by SIGPAC's
   `uso_sigpac` and stopped (FVG, Portugal); the parcels of the common schema
@@ -15,6 +46,13 @@ detail.
   (`parcel_sources.agricultural_parcels`).
 
 ### Changed
+- **`get_vegetation_surface_indices` returns an `xarray.Dataset`** with
+  `ndvi` and `lst` on one grid, chosen with the new `crs` and `resolution`
+  (also on `get_ndvi` and `get_lst`), and `ndvi_*` / `lst_*` attrs with the
+  scenes and dates of each; it returned a dict of an NDVI DataArray and an
+  LST array on different grids. `water_vapor` is gone here too.
+- `satellite` extra: `odc-stac>=0.3.9` (for `fail_on_error`), and `xarray`
+  and `dask`, which the module imports.
 - The working directory of the examples and defaults is
   `/mnt/data2/greenshadow`.
 
