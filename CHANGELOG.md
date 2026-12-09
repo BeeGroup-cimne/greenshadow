@@ -5,6 +5,17 @@ What changed in greenshadow, newest first. Dates are those of the commits;
 documents in [docs/](docs/README.md) describe the current behaviour in
 detail.
 
+## Unreleased
+
+### Fixed
+- **ERA5-Land at a second point of the same degree square.** hypercadaster_ES
+  caches a point's series under its whole-degree box, so the first point
+  asked for in a box was the only one kept and another point of it got no
+  weather at all (Alcórrego e Maranhão after Ervedal: 0 records).
+  `load_ERA5Land_with_direct_radiation` now loads such a point into its own
+  directory, `{weather_data_dir}/era5land_point_<lat>_<lon>`
+  (`tests/test_weather.py`).
+
 ## 1.2.3 - 2026-12-09 - Satellite NDVI and LST fixed
 
 ### Fixed

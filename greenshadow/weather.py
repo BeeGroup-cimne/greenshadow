@@ -268,6 +268,18 @@ def load_ERA5Land_with_direct_radiation(data_dir, lat_range, lon_range, ym_range
     lat = (min(lat_range) + max(lat_range)) / 2.0
     lon = (min(lon_range) + max(lon_range)) / 2.0
 
+    if weather.is_empty() and kwargs.get("use_point_location", True):
+        # hypercadaster_ES caches a point's series under its whole-degree box:
+        # the first point asked for in a box is the one kept, and another
+        # point of the same box filters it down to nothing. Each such point
+        # gets its own cache directory.
+        point_dir = os.path.join(data_dir, f"era5land_point_{lat:.1f}_{lon:.1f}")
+        sys.stderr.write(f"\tERA5-Land: the cache of this degree square holds another "
+                         f"point; loading {lat:.1f}, {lon:.1f} into {point_dir}\n")
+        weather = load_ERA5Land(
+            data_dir=point_dir, lat_range=lat_range, lon_range=lon_range,
+            ym_range=ym_range, tz_local=tz_local, update=update, **kwargs)
+
     try:
         radiation = load_ERA5_radiation(
             era5_data_dir or data_dir, lat, lon, ym_range, update=update)
