@@ -24,7 +24,7 @@ the files to place by hand are summed up in
 | Protected areas | Natura 2000 and ENP (MITECO) | Spain | `load_spanish_preserved_regions` | `preserved_areas_dir` |
 | Hourly weather | ERA5-Land (Copernicus), via `hypercadaster_ES` | Global | `load_ERA5Land` | `weather_data_dir` |
 | Direct radiation, cloud cover | ERA5 single levels (Copernicus) | Global | `load_ERA5_radiation` | `weather_data_dir` |
-| NDVI, land surface temperature | Sentinel-2 L2A, Landsat 8/9 (Planetary Computer) | Global | `get_ndvi`, `get_lst` | none |
+| NDVI, land surface temperature | Sentinel-2 L2A, Landsat 8/9, MODIS Terra/Aqua (Planetary Computer) | Global | `get_ndvi`, `get_lst`, `get_modis_lst` | none |
 
 ## 1. ICGC LiDAR (`greenshadow.lidar`)
 
@@ -192,15 +192,41 @@ Planetary Computer STAC; no account is needed.
   resampled bilinearly. In °C.
 * `composition="median"` is the per-pixel median of the clear observations;
   `"best_scene"` the day with the most clear pixels over the area, ties
-  broken by the lower scene cloud cover.
+  broken by the lower scene cloud cover; `"stack"` every day with at least
+  one clear pixel, dims `(time, y, x)`, NaN where cloudy. The stack's `time`
+  is the UTC acquisition time (the mean `datetime` of the day's STAC items,
+  naive `datetime64[s]`), so hourly weather can be interpolated at it; over
+  Catalonia the Landsat 8/9 overpass is at 10:35-10:43 UTC.
+* `get_modis_lst(polygon, start_date, end_date, platforms=("terra", "aqua"),
+  passes=("day", "night"), max_lst_error_k=2, resolution=1000, crs="utm")`
+  from the daily MOD11A1 / MYD11A1 collection 6.1 (`modis-11A1-061`), 1 km:
+  up to four observations a day, the daily cycle a single Landsat overpass
+  cannot see. A pixel is kept when its QC says the LST was produced (good or
+  other quality, bits 0-1) with an error of at most `max_lst_error_k` K
+  (bits 6-7). Returns `LST` in °C with dims `(obs, y, x)`, one `obs` per
+  platform, pass and day with a valid pixel, sorted by `time` (UTC: the day
+  plus the median per-pixel view time minus longitude / 15), with coords
+  `platform`, `pass`, `view_time` (local solar hour) and attrs `n_obs`,
+  `scene_ids`, `missing_days`. The view times are read, not assumed,
+  because the orbits have drifted: Terra passes at ~11:00 and ~21:10 local
+  solar time, Aqua at ~13:30 and ~03:00. Planetary Computer's archive has
+  gaps (tile h18v04, NE Spain, has no item from July to at least October
+  2025); the function warns, reports them in `missing_days` and fills
+  nothing in.
 * `get_vegetation_surface_indices` returns one `xarray.Dataset` with `ndvi`
   and `lst` on the same grid (`crs`, `resolution`), NaN where there is no
   clear observation or outside the polygon, and `ndvi_*` / `lst_*` attrs
-  (`n_scenes`, `scene_ids`, `start_date`, `end_date`).
+  (`n_scenes`, `scene_ids`, `start_date`, `end_date`). It takes `"median"`
+  or `"best_scene"`, not `"stack"`.
 * `search_sentinel2_scenes` / `search_landsat_scenes` list scenes.
 
 The loads stream in 2048-pixel tiles, so a municipality fits in memory; GDAL
 retries and times out stalled reads, and a read that still fails leaves that
-one observation out of the composite instead of failing the area.
+one observation out of the composite instead of failing the area. The STAC
+items are searched unsigned and each URL is signed when it is read
+(`patch_url=planetary_computer.sign`): a Planetary Computer SAS token lasts
+about an hour, and a load that outlived a token signed at search time would
+silently lose every later read. `planetary_computer` caches the token per
+storage container and renews it when less than a minute is left.
 
 They are not used by the solar chain.

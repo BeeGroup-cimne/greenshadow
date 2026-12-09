@@ -147,6 +147,114 @@ def test_clip_gives_nan_outside_polygon_despite_fill_value():
     assert np.nanmax(clipped.values) == 25.0
 
 
+def test_stack_keeps_clear_days_at_their_acquisition_time():
+    # odc stamps each solar day with its first item's time; the stack carries
+    # the mean of the day's items instead, and drops the all-cloudy day.
+    days = ["2024-07-08", "2024-07-15", "2024-07-24"]
+    ds = _stack(days, v=np.arange(3, dtype="float32")[:, None, None] * np.ones((3, N, N)))
+    valid = np.ones((3, N, N), bool)
+    valid[1] = False
+    valid = xr.DataArray(valid, dims=("time", "y", "x"), coords=ds.v.coords)
+    at = lambda stamp: SimpleNamespace(id=stamp, properties={},
+                                       datetime=dt.datetime.fromisoformat(stamp + "+00:00"))
+    items = [at("2024-07-24T10:41:00"), at("2024-07-15T10:35:00"),
+             at("2024-07-08T10:38:00"), at("2024-07-08T10:38:24")]
+    stack, n = sat._composite(ds.v.where(valid), valid, "stack", items)
+    assert n == 2
+    assert stack.dims == ("time", "y", "x")
+    assert list(stack.time.values) == [np.datetime64("2024-07-08T10:38:12", "s"),
+                                       np.datetime64("2024-07-24T10:41:00", "s")]
+    assert list(stack.isel(x=0, y=0).values) == [0.0, 2.0]
+
+
+def test_combined_indices_reject_stack():
+    with pytest.raises(ValueError):
+        sat.get_vegetation_surface_indices(_aoi(), composition="stack")
+
+
+def test_urls_signed_at_read_time(monkeypatch):
+    # A token signed at search time expires about an hour later, and a long
+    # load would silently drop every later read: the hrefs must reach the load
+    # unsigned and be signed one by one as they are read.
+    opened = {}
+    monkeypatch.setattr(sat.pystac_client.Client, "open",
+                        lambda url, **kw: opened.update(kw) or SimpleNamespace())
+    sat._catalog()
+    assert "modifier" not in opened
+
+    days = ["2024-07-15"]
+    dn = round((30.0 + 273.15 - sat.LANDSAT_ST_OFFSET) / sat.LANDSAT_ST_SCALE)
+    data = _stack(days, lwir11=np.full((1, N, N), dn, "uint16"),
+                  qa_pixel=np.full((1, N, N), 21824, "uint16"))
+    hrefs = ["https://landsateuwest.blob.core.windows.net/landsat-c2/x_ST_B10.TIF",
+             "https://landsateuwest.blob.core.windows.net/landsat-c2/x_QA_PIXEL.TIF"]
+    item = _item("l9", days[0], **{"eo:cloud_cover": 2.0})
+    item.assets = {k: SimpleNamespace(href=h) for k, h in zip(("lwir11", "qa_pixel"), hrefs)}
+    search = SimpleNamespace(items=lambda: iter([item]))
+    monkeypatch.setattr(sat, "_catalog", lambda: SimpleNamespace(search=lambda **kw: search))
+    signed, read = [], []
+    monkeypatch.setattr(sat.planetary_computer, "sign",
+                        lambda href: signed.append(href) or href + "?se=later&sig=x")
+
+    def load(items, patch_url=None, **kw):
+        for it in items:
+            for asset in it.assets.values():
+                assert "sig=" not in asset.href
+                read.append(patch_url(asset.href))
+        return data
+    monkeypatch.setattr(sat.odc.stac, "load", load)
+    sat.get_lst(_aoi(margin=45), crs=CRS, resolution=RES)
+    assert signed == hrefs
+    assert all("sig=" in href for href in read)
+
+
+def _modis_item(platform, day):
+    prefix = sat._MODIS_PLATFORM_PREFIX[platform]
+    return SimpleNamespace(id=f"{prefix}.A{day}.h18v04.061", datetime=None,
+                           properties={"start_datetime": day + "T00:00:00Z"})
+
+
+def test_modis_quality_and_utc_time(fake_stac):
+    days = ["2024-07-01", "2024-07-02"]
+    k = lambda c: round((c + 273.15) / sat.MODIS_LST_SCALE)
+    lst = np.full((2, N, N), k(30.0), "uint16")
+    qc = np.zeros((2, N, N), "uint8")              # good quality, error <= 1 K
+    qc[0, 0, :] = 0b01000001                         # other quality, <= 2 K: kept
+    qc[0, 1, :] = 0b10000000                         # error <= 3 K: dropped
+    qc[0, 2, :] = 0b00000010                         # not produced (cloud): dropped
+    qc[1] = 0b00000010                               # the whole second day cloudy
+    view = np.full((2, N, N), 135, "uint8")          # 13.5 h local solar time
+    fake_stac([_modis_item("aqua", d) for d in days],
+              _stack(days, LST_Day_1km=lst, QC_Day=qc, Day_view_time=view))
+    out = sat.get_modis_lst(_aoi(), "2024-07-01", "2024-07-03", platforms=("aqua",),
+                            passes=("day",), resolution=RES, crs=CRS)
+    assert out.dims == ("obs", "y", "x")
+    assert out.sizes["obs"] == 1                     # the cloudy day is left out
+    assert list(out["platform"].values) == ["aqua"]
+    assert list(out["pass"].values) == ["day"]
+    rows = out.isel(obs=0).values
+    assert np.isfinite(rows[0]).any() and np.nanmax(rows) == pytest.approx(30.0, abs=sat.MODIS_LST_SCALE)
+    assert np.isnan(rows[1]).all() and np.isnan(rows[2]).all()
+    lon_c = sum(_aoi().bounds[0::2]) / 2
+    expected = np.datetime64("2024-07-01T00:00:00", "s") + np.timedelta64(
+        int(round((13.5 - lon_c / 15) * 3600)), "s")
+    assert abs(out.time.values[0] - expected) <= np.timedelta64(1, "s")
+    assert out.attrs["missing_days"] == str({"aqua": 1})   # 3 Jul has no item
+
+
+@pytest.mark.skipif(os.environ.get("GREENSHADOW_LIVE_STAC") != "1",
+                    reason="live Planetary Computer test: set GREENSHADOW_LIVE_STAC=1")
+def test_live_lst_stack_and_modis():
+    cubells = box(1.04, 41.83, 1.10, 41.88)
+    stack = sat.get_lst(cubells, "2024-07-01", "2024-07-31", max_cloud_cover=60,
+                        composition="stack", crs="EPSG:25831")
+    assert stack.sizes["time"] >= 1
+    hours = (stack.time.values - stack.time.values.astype("datetime64[D]")) / np.timedelta64(1, "h")
+    assert ((10.0 <= hours) & (hours <= 11.5)).all()
+    modis = sat.get_modis_lst(cubells, "2024-07-01", "2024-07-05", crs="EPSG:25831")
+    assert set(modis["pass"].values) == {"day", "night"}
+
+
 @pytest.mark.skipif(os.environ.get("GREENSHADOW_LIVE_STAC") != "1",
                     reason="live Planetary Computer test: set GREENSHADOW_LIVE_STAC=1")
 def test_live_barcelona_common_grid():

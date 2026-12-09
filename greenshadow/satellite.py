@@ -16,6 +16,7 @@ Described in docs/data_sources.md, section 6.
 """
 
 import warnings
+from datetime import datetime
 
 import dask
 import numpy as np
@@ -83,8 +84,13 @@ def _compute(*objs):
 
 
 def _catalog():
+    # Items are NOT signed at search time: Planetary Computer SAS tokens last
+    # about an hour, and a municipality-sized load can outlive them (every read
+    # after the expiry then fails, and fail_on_error=False would silently drop
+    # it). The loads sign each URL when it is read instead (patch_url below);
+    # planetary_computer caches the token and renews it when < 60 s remain.
     _configure_rio()
-    return pystac_client.Client.open(PC_STAC, modifier=planetary_computer.sign_inplace)
+    return pystac_client.Client.open(PC_STAC)
 
 
 def _clip(da: xr.DataArray, geom: BaseGeometry, crs) -> xr.DataArray:
@@ -99,9 +105,16 @@ def _clip(da: xr.DataArray, geom: BaseGeometry, crs) -> xr.DataArray:
 
 def _composite(da: xr.DataArray, valid: xr.DataArray, composition: str,
                items) -> Tuple[xr.DataArray, int]:
-    """Median of the clear observations, or the single time step with the most
-    clear pixels over the area (ties broken by the lower scene cloud cover).
+    """Median of the clear observations, the single time step with the most
+    clear pixels over the area (ties broken by the lower scene cloud cover), or
+    the "stack" of every time step with at least one clear pixel (each one
+    timestamped with its acquisition time, see :func:`_acquisition_times`).
     Returns the composite and the number of time steps it draws from."""
+    if composition == "stack":
+        used, = _compute(valid.any(dim=["x", "y"]))
+        used = np.asarray(used, dtype=bool)
+        stack = da.isel(time=np.flatnonzero(used))
+        return stack.assign_coords(time=_acquisition_times(stack.time.values, items)), int(used.sum())
     if composition == "median":
         if da.chunks is not None:
             da = da.chunk({"time": -1})
@@ -122,7 +135,23 @@ def _composite(da: xr.DataArray, valid: xr.DataArray, composition: str,
         n_clear = np.asarray(n_clear).astype(float)
         best = int(np.lexsort((clouds, -n_clear))[0])
         return da.isel(time=best), 1
-    raise ValueError("composition must be 'median' or 'best_scene'")
+    raise ValueError("composition must be 'median', 'best_scene' or 'stack'")
+
+
+def _acquisition_times(times, items) -> np.ndarray:
+    """UTC acquisition time of each (solar-day) time step: the mean datetime of
+    the STAC items of that day, as naive ``datetime64[s]`` in UTC."""
+    by_day = {}
+    for it in items:
+        when = it.datetime or datetime.fromisoformat(
+            it.properties["start_datetime"].replace("Z", "+00:00"))
+        by_day.setdefault(np.datetime64(when.date(), "D"), []).append(
+            np.datetime64(when.replace(tzinfo=None), "s").astype("int64"))
+    out = []
+    for t in times:
+        secs = by_day.get(np.datetime64(t, "D"))
+        out.append(np.datetime64(int(np.mean(secs)), "s") if secs else np.datetime64(t, "s"))
+    return np.array(out, dtype="datetime64[s]")
 
 
 # ============================================================
@@ -149,8 +178,10 @@ def get_ndvi(
         start_date: Start date for imagery search (YYYY-MM-DD)
         end_date: End date for imagery search (YYYY-MM-DD)
         max_cloud_cover: Maximum scene cloud cover percentage (0-100)
-        composition: 'median' (per-pixel median of the clear observations) or
-            'best_scene' (the date with the most clear pixels over the area)
+        composition: 'median' (per-pixel median of the clear observations),
+            'best_scene' (the date with the most clear pixels over the area) or
+            'stack' (every date with a clear pixel, dims (time, y, x); ``time`` is
+            the UTC acquisition time)
         l2a_offset: DN to reflectance offset. None (default) applies it per scene
             from its processing baseline (-1000 from baseline 04.00, 0 before);
             an integer forces it for every scene.
@@ -203,6 +234,8 @@ def get_ndvi(
         # A truncated COG read (seen on municipality-sized areas) drops that one
         # observation from the composite instead of failing the whole load.
         fail_on_error=False,
+        # Sign each URL at read time with a fresh token (see _catalog).
+        patch_url=planetary_computer.sign,
         groupby="solar_day",
     )
 
@@ -285,8 +318,10 @@ def get_lst(
         start_date: Start date for imagery search (YYYY-MM-DD)
         end_date: End date for imagery search (YYYY-MM-DD)
         max_cloud_cover: Maximum scene cloud cover percentage (0-100)
-        composition: 'median' (per-pixel median of the clear observations) or
-            'best_scene' (the date with the most clear pixels over the area)
+        composition: 'median' (per-pixel median of the clear observations),
+            'best_scene' (the date with the most clear pixels over the area) or
+            'stack' (every date with a clear pixel, dims (time, y, x); ``time`` is
+            the UTC acquisition time, ~10:30 local solar time)
         resolution: Output pixel size, in units of ``crs`` (30 = native grid;
             finer values are resampled bilinearly)
         crs: Output CRS ('utm' picks the UTM zone of the area, or e.g. 'EPSG:25831')
@@ -341,6 +376,8 @@ def get_lst(
         # A truncated COG read (seen on municipality-sized areas) drops that one
         # observation from the composite instead of failing the whole load.
         fail_on_error=False,
+        # Sign each URL at read time with a fresh token (see _catalog).
+        patch_url=planetary_computer.sign,
         groupby="solar_day",
         resampling={"lwir11": "bilinear", "qa_pixel": "nearest"},
     )
@@ -388,6 +425,124 @@ def get_lst(
 
 
 # ============================================================
+# MODIS LST (Terra / Aqua, day and night)
+# ============================================================
+
+#: MODIS daily LST (MOD11A1 Terra, MYD11A1 Aqua; collection 6.1), 1 km.
+MODIS_LST_COLLECTION = "modis-11A1-061"
+MODIS_LST_SCALE = 0.02          # K per DN
+MODIS_VIEW_TIME_SCALE = 0.1     # hours (local solar time) per DN
+_MODIS_PLATFORM_PREFIX = {"terra": "MOD11A1", "aqua": "MYD11A1"}
+
+
+def get_modis_lst(
+    polygon: Union[str, dict, BaseGeometry],
+    start_date: str = "2024-07-01",
+    end_date: str = "2024-07-31",
+    platforms: Sequence[str] = ("terra", "aqua"),
+    passes: Sequence[str] = ("day", "night"),
+    max_lst_error_k: int = 2,
+    resolution: float = 1000,
+    crs: str = "utm",
+) -> xr.DataArray:
+    """
+    Daily MODIS land surface temperature: up to four observations a day at 1 km
+    (Terra day and night, Aqua day and night), the daily cycle that a single
+    Landsat overpass cannot see. The orbits have drifted from their nominal
+    times (Terra ~11:00 and ~21:10, Aqua ~13:30 and ~03:00 local solar time in
+    2024), which is why the per-pixel view times are read, not assumed.
+
+    Pixels are kept when the MODIS quality flags say the LST was produced with
+    good or other quality (QC bits 0-1 in 0-1) and its estimated error is at most
+    ``max_lst_error_k`` (bits 6-7: 1, 2 or 3 K; anything above 3 K is never
+    kept). Each observation gets its UTC time from the median view time of its
+    pixels (local solar time minus longitude / 15).
+
+    Args:
+        polygon: Area of interest as WKT string, GeoJSON dict, or Shapely geometry (EPSG:4326)
+        start_date: Start date (YYYY-MM-DD)
+        end_date: End date (YYYY-MM-DD)
+        platforms: 'terra' and/or 'aqua'
+        passes: 'day' and/or 'night'
+        max_lst_error_k: Largest accepted LST error class (1, 2 or 3 K)
+        resolution: Output pixel size, in units of ``crs``
+        crs: Output CRS ('utm' or e.g. 'EPSG:25831')
+
+    Returns:
+        xarray.DataArray named 'LST' in degrees Celsius, dims (obs, y, x), one
+        ``obs`` per platform, pass and day with at least one valid pixel, sorted
+        by time, with coords ``time`` (UTC), ``platform``, ``pass`` and
+        ``view_time`` (median local solar hour). Attrs: ``n_obs``, ``scene_ids``,
+        ``missing_days`` (days of the range with no item of a requested platform:
+        Planetary Computer's archive has gaps, e.g. Jul-Oct 2025 on tile h18v04).
+
+    Raises:
+        ValueError: If no valid observation is found
+    """
+    section("MODIS LST")
+    geom = _to_geometry(polygon)
+    bbox = geom.bounds
+    lon_c = (bbox[0] + bbox[2]) / 2
+    max_err = int(np.clip(max_lst_error_k, 1, 3)) - 1     # bits 6-7 value
+
+    items = list(_catalog().search(
+        collections=[MODIS_LST_COLLECTION], bbox=bbox,
+        datetime=f"{start_date}/{end_date}").items())
+    all_days = np.arange(np.datetime64(start_date, "D"), np.datetime64(end_date, "D") + 1)
+    stacks, ids, missing = [], [], {}
+    for platform in platforms:
+        prefix = _MODIS_PLATFORM_PREFIX[platform]
+        p_items = [it for it in items if it.id.startswith(prefix)]
+        days = {np.datetime64(it.properties["start_datetime"][:10], "D") for it in p_items}
+        missing[platform] = int(sum(d not in days for d in all_days))
+        if missing[platform]:
+            warning(f"MODIS {platform}: no item for {missing[platform]} of {len(all_days)} days")
+        if not p_items:
+            continue
+        info(f"MODIS {platform}: {len(p_items)} items")
+        ids += [it.id for it in p_items]
+        bands = []
+        for ps in passes:
+            P = ps.capitalize()
+            bands += [f"LST_{P}_1km", f"QC_{P}", f"{P}_view_time"]
+        data = odc.stac.load(
+            p_items, bands=bands, bbox=bbox, resolution=resolution, crs=crs,
+            chunks=LOAD_CHUNKS, fail_on_error=False, patch_url=planetary_computer.sign,
+            groupby="start_datetime", resampling="nearest",
+        )
+        for ps in passes:
+            P = ps.capitalize()
+            dn, qc = data[f"LST_{P}_1km"], data[f"QC_{P}"].astype("uint8")
+            ok = (dn > 0) & ((qc & 0b11) <= 1) & (((qc >> 6) & 0b11) <= max_err)
+            lst = (dn.astype("float32") * MODIS_LST_SCALE - 273.15).where(ok)
+            vt = (data[f"{P}_view_time"].astype("float32") * MODIS_VIEW_TIME_SCALE).where(ok)
+            lst, vt, okc = _compute(lst, vt, ok.any(dim=["x", "y"]))
+            keep = np.flatnonzero(np.asarray(okc))
+            if not len(keep):
+                continue
+            lst, vt = lst.isel(time=keep), vt.isel(time=keep)
+            hours = np.asarray(vt.median(dim=["x", "y"], skipna=True).values, dtype=float)
+            day0 = lst.time.values.astype("datetime64[D]")
+            utc = day0 + np.round((hours - lon_c / 15.0) * 3600).astype("timedelta64[s]")
+            lst = lst.rename(time="obs").assign_coords(
+                time=("obs", utc.astype("datetime64[s]")),
+                platform=("obs", [platform] * len(keep)),
+                **{"pass": ("obs", [ps] * len(keep))},
+                view_time=("obs", hours))
+            stacks.append(lst.drop_vars("obs", errors="ignore"))
+    if not stacks:
+        raise ValueError("No valid MODIS LST observation over the area.")
+    out = xr.concat(stacks, dim="obs").sortby("time")
+    out = _clip(out, geom, data.odc.crs)
+    out.name = "LST"
+    out.attrs.update({"units": "degC", "n_obs": int(out.sizes["obs"]),
+                      "scene_ids": ",".join(ids), "start_date": start_date,
+                      "end_date": end_date, "missing_days": str(missing)})
+    info(f"{out.sizes['obs']} MODIS observations kept")
+    return out
+
+
+# ============================================================
 # COMBINED ANALYSIS
 # ============================================================
 
@@ -417,7 +572,8 @@ def get_vegetation_surface_indices(
         lst_start_date: Start date for LST calculation (YYYY-MM-DD)
         lst_end_date: End date for LST calculation (YYYY-MM-DD)
         max_cloud_cover: Maximum scene cloud cover percentage for both products
-        composition: 'median' or 'best_scene', for both products
+        composition: 'median' or 'best_scene', for both products ('stack' is
+            not accepted: the two products are not acquired on the same dates)
         resolution: Common pixel size, in units of ``crs``
         crs: Common CRS ('utm' or e.g. 'EPSG:25831'). With 'utm' both products
             pick the same zone, as they share the bounding box.
@@ -433,6 +589,8 @@ def get_vegetation_surface_indices(
         >>> ds = get_vegetation_surface_indices(aoi, crs="EPSG:25831")
         >>> print(f"NDVI: {float(ds.ndvi.mean()):.3f}  LST: {float(ds.lst.mean()):.1f}°C")
     """
+    if composition not in ("median", "best_scene"):
+        raise ValueError("composition must be 'median' or 'best_scene'")
     section("Vegetation-Surface Temperature Analysis")
 
     ndvi = get_ndvi(

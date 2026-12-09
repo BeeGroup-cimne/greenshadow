@@ -5,6 +5,37 @@ What changed in greenshadow, newest first. Dates are those of the commits;
 documents in [docs/](docs/README.md) describe the current behaviour in
 detail.
 
+## 1.3.0 - 2026-12-09 - Landsat LST stack, MODIS LST, SAS tokens renewed
+
+### Added
+- **`get_lst(composition="stack")`** (also `get_ndvi`): every day with at
+  least one clear pixel, dims `(time, y, x)`, NaN where cloudy, each day
+  stamped with its UTC acquisition time (the mean `datetime` of its STAC
+  items) instead of odc's group label. hypercadaster_ES's LST model pairs
+  each date with the ERA5-Land weather at that minute.
+  `get_vegetation_surface_indices` refuses it, as Sentinel-2 and Landsat
+  are not acquired on the same days.
+- **`get_modis_lst`**: daily MODIS LST at 1 km from Planetary Computer's
+  `modis-11A1-061` (Terra and Aqua, day and night passes), the daily cycle
+  a single Landsat overpass cannot see. Pixels are kept by their QC
+  (produced, error within `max_lst_error_k`); each observation's UTC time
+  comes from the per-pixel view times, since the orbits have drifted from
+  their nominal hours. Gaps in the archive are reported in `missing_days`.
+  Exported from `greenshadow`.
+
+### Fixed
+- **Planetary Computer URLs are signed at read time**, so long loads
+  survive the ~1 h SAS token. The items were signed once at search time; a
+  load that outlived the token had every later read rejected, and with
+  `fail_on_error=False` the composite was silently built from what had
+  arrived before. Signing a URL that already carries a token is a no-op in
+  `planetary_computer`, so the search now returns unsigned items and
+  `odc.stac.load` gets `patch_url=planetary_computer.sign`.
+
+Tests: `tests/test_satellite.py` (stack, MODIS QC and UTC time, read-time
+signing offline; stack and MODIS over Cubells live with
+`GREENSHADOW_LIVE_STAC=1`).
+
 ## 1.2.4 - 2026-12-09 - ERA5-Land at a second point of a cached square
 
 ### Fixed
