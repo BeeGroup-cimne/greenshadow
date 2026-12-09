@@ -9,7 +9,7 @@ For detailed usage examples, see the README.md and example/get_solar_energy_from
 the whole chain runs in one call through greenshadow.pipelines.
 """
 
-__version__ = "1.2.3"
+__version__ = "1.2.4"
 __author__ = "Jose Manuel Broto, Gerard Mor"
 __email__ = "jmbroto@cimne.upc.edu, gmor@cimne.upc.edu"
 

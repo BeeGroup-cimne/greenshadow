@@ -188,7 +188,7 @@ If you use greenshadow in your research, please cite:
   title = {greenshadow: Environmental shading analysis and solar energy assessment using LiDAR data},
   year = {2026},
   url = {https://github.com/BeeGroup-cimne/greenshadow},
-  version = {1.2.3}
+  version = {1.2.4}
 }
 ```
 

@@ -4,7 +4,7 @@ from setuptools import find_packages, setup
 
 HERE = pathlib.Path(__file__).parent
 
-VERSION = '1.2.3'
+VERSION = '1.2.4'
 PACKAGE_NAME = 'greenshadow'
 AUTHOR = 'Jose Manuel Broto, Gerard Mor'
 AUTHOR_EMAIL = 'jmbroto@cimne.upc.edu, gmor@cimne.upc.edu'

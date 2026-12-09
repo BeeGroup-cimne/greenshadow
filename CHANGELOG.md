@@ -5,7 +5,7 @@ What changed in greenshadow, newest first. Dates are those of the commits;
 documents in [docs/](docs/README.md) describe the current behaviour in
 detail.
 
-## Unreleased
+## 1.2.4 - 2026-12-09 - ERA5-Land at a second point of a cached square
 
 ### Fixed
 - **ERA5-Land at a second point of the same degree square.** hypercadaster_ES
