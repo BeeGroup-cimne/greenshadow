@@ -5,6 +5,23 @@ What changed in greenshadow, newest first. Dates are those of the commits;
 documents in [docs/](docs/README.md) describe the current behaviour in
 detail.
 
+## 1.4.0 - 2026-12-10 - Multi-year MODIS LST with a per-year cache
+
+### Added
+- **`get_modis_lst_years`**: several years of `get_modis_lst` with a per-year
+  GeoTIFF cache (`{cache_dir}/{name}_{year}.tif`, one band per observation
+  described `"{platform} {pass} {UTC ISO time}"`, tagged with the query and
+  `missing_days`). A year of MODIS is ~1 400 Planetary Computer requests
+  (~3 min) whatever the area's size; a cached year is reused unless
+  `update`, a different query, or a smaller area than the one asked for.
+  hypercadaster_ES's MODIS day/night LST fusion gathers through it (it
+  cached the years itself with 1.3.0, in the same files, which are reused).
+  The current year is gathered up to yesterday and kept as cached until
+  `update` (live check, Cubells 2024: 801 observations in 2 min 50 s, read
+  back identical from the cache).
+- `get_modis_lst` and `get_modis_lst_years` are in `greenshadow.__all__`,
+  with stubs when the satellite extra is missing.
+
 ## 1.3.0 - 2026-12-09 - Landsat LST stack, MODIS LST, SAS tokens renewed
 
 ### Added

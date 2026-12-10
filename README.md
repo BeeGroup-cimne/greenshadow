@@ -115,7 +115,7 @@ One document per computation, in [docs/](https://github.com/BeeGroup-cimne/green
 | `rural_parcels` | `load_spanish_sigpac_parcels`, `filter_agricultural_parcels`, `sigpac_parcel_id`, `load_spanish_preserved_regions`, `tag_parcels_with_preserved_areas` |
 | `crop_rows` | `detect_crop_rows` |
 | `parcel_pv` | `plan_parcel_pv_scenarios`, `project_cashflows`, `MountingSystem`, `CropProfile`, `Economics`, `DEFAULT_SYSTEMS`, `DEFAULT_CROPS` |
-| `satellite` | `get_ndvi`, `get_lst`, `get_modis_lst`, `get_vegetation_surface_indices` |
+| `satellite` | `get_ndvi`, `get_lst`, `get_modis_lst`, `get_modis_lst_years`, `get_vegetation_surface_indices` |
 | `utils` | `force_raster_value_based_on_geometries`, `has_cuda`, `cuda_info` |
 
 Most are exported at the package level (`gs.<function>`); the rest through
@@ -188,7 +188,7 @@ If you use greenshadow in your research, please cite:
   title = {greenshadow: Environmental shading analysis and solar energy assessment using LiDAR data},
   year = {2026},
   url = {https://github.com/BeeGroup-cimne/greenshadow},
-  version = {1.3.0}
+  version = {1.4.0}
 }
 ```
 

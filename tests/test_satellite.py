@@ -242,6 +242,53 @@ def test_modis_quality_and_utc_time(fake_stac):
     assert out.attrs["missing_days"] == str({"aqua": 1})   # 3 Jul has no item
 
 
+def _modis_year(year, n_obs=2, offset=0.0):
+    """A synthetic get_modis_lst result for ``year`` on the test grid."""
+    times = np.array([f"{year}-07-0{i + 1}T13:30:00" for i in range(n_obs)], dtype="datetime64[s]")
+    da = xr.DataArray(np.full((n_obs, N, N), 30.0 + offset, "float32"), dims=("obs", "y", "x"),
+                      coords={"y": Y0 - RES * (np.arange(N) + 0.5),
+                              "x": X0 + RES * (np.arange(N) + 0.5),
+                              "time": ("obs", times), "platform": ("obs", ["aqua"] * n_obs),
+                              "pass": ("obs", ["day"] * n_obs)},
+                      attrs={"missing_days": str({"aqua": 3})})
+    return da.rio.write_crs(CRS)
+
+
+def test_modis_lst_years_cache(monkeypatch, tmp_path):
+    calls = []
+
+    def fake(geom, start, end, **kw):
+        year = int(start[:4])
+        calls.append(year)
+        if year == 2022:
+            raise ValueError("No valid MODIS LST observation over the area.")
+        return _modis_year(year, offset=year - 2023)
+
+    monkeypatch.setattr(sat, "get_modis_lst", fake)
+    kw = dict(cache_dir=str(tmp_path), name="m", resolution=RES, crs=CRS)
+    out = sat.get_modis_lst_years(_aoi(margin=45), [2024, 2022, 2023], **kw)
+    assert calls == [2022, 2023, 2024]
+    assert out.dims == ("obs", "y", "x") and out.sizes["obs"] == 4
+    assert out.attrs["years"] == [2023, 2024]                   # 2022 had nothing
+    assert np.all(np.diff(out.time.values) > np.timedelta64(0, "s"))
+    assert float(out.isel(obs=-1).mean()) == pytest.approx(31.0)
+    assert list(out["platform"].values) == ["aqua"] * 4 and out.rio.crs is not None
+    assert sorted(os.listdir(tmp_path)) == ["m_2023.tif", "m_2024.tif"]
+    # Cached years are read back, not downloaded again ...
+    calls.clear()
+    again = sat.get_modis_lst_years(_aoi(margin=45), [2023, 2024], **kw)
+    assert calls == [] and np.allclose(again.values, out.values)
+    # ... unless asked, the query differs, or the cache does not cover the area.
+    sat.get_modis_lst_years(_aoi(margin=45), [2023], update=True, **kw)
+    sat.get_modis_lst_years(_aoi(margin=45), [2024], max_lst_error_k=3, **kw)
+    bigger = box(*np.add(_aoi().bounds, [-0.01, -0.01, 0.01, 0.01]))
+    sat.get_modis_lst_years(bigger, [2024], max_lst_error_k=3, **kw)
+    assert calls == [2023, 2024, 2024]
+    calls.clear()
+    with pytest.raises(ValueError):
+        sat.get_modis_lst_years(_aoi(), [2022], **kw)
+
+
 @pytest.mark.skipif(os.environ.get("GREENSHADOW_LIVE_STAC") != "1",
                     reason="live Planetary Computer test: set GREENSHADOW_LIVE_STAC=1")
 def test_live_lst_stack_and_modis():

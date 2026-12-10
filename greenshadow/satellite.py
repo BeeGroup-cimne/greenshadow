@@ -15,8 +15,10 @@ Requirements:
 Described in docs/data_sources.md, section 6.
 """
 
+import json
+import os
 import warnings
-from datetime import datetime
+from datetime import datetime, timezone
 
 import dask
 import numpy as np
@@ -539,6 +541,145 @@ def get_modis_lst(
                       "scene_ids": ",".join(ids), "start_date": start_date,
                       "end_date": end_date, "missing_days": str(missing)})
     info(f"{out.sizes['obs']} MODIS observations kept")
+    return out
+
+
+def _modis_cache_query(platforms, passes, max_lst_error_k, resolution, crs) -> str:
+    return json.dumps({"platforms": list(platforms), "passes": list(passes),
+                       "max_lst_error_k": int(max_lst_error_k),
+                       "resolution": float(resolution), "crs": str(crs)}, sort_keys=True)
+
+
+def _modis_cache_usable(path: str, geom: BaseGeometry, query: str) -> bool:
+    """A cached year is reused when its query matches (files without the tag,
+    written before it existed, are accepted) and it covers ``geom``."""
+    import rasterio
+    from pyproj import Transformer
+    with rasterio.open(path) as src:
+        tagged = src.tags().get("query")
+        if tagged is not None and tagged != query:
+            return False
+        tr = Transformer.from_crs("EPSG:4326", src.crs, always_xy=True)
+        x0, y0, x1, y1 = geom.bounds
+        xs, ys = tr.transform([x0, x0, x1, x1], [y0, y1, y0, y1])
+        b, tol = src.bounds, abs(src.transform.a)
+        return (b.left <= min(xs) + tol and b.right >= max(xs) - tol
+                and b.bottom <= min(ys) + tol and b.top >= max(ys) - tol)
+
+
+def _write_modis_year(da: xr.DataArray, path: str, query: str) -> None:
+    import rasterio
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    arr = np.asarray(da.values, dtype="float32")
+    tmp = f"{path}.part"
+    with rasterio.open(tmp, "w", driver="GTiff", height=arr.shape[1], width=arr.shape[2],
+                       count=arr.shape[0], dtype="float32", crs=da.rio.crs,
+                       transform=da.rio.transform(), nodata=np.nan, compress="deflate",
+                       tiled=True, BIGTIFF="IF_SAFER") as dst:
+        dst.write(arr)
+        for i, (p, s, t) in enumerate(zip(da.platform.values, da["pass"].values,
+                                          da.time.values), start=1):
+            dst.set_band_description(i, f"{p} {s} {np.datetime64(t, 's')}")
+        dst.update_tags(query=query, missing_days=str(da.attrs.get("missing_days", "")))
+    os.replace(tmp, path)
+
+
+def _read_modis_year(path: str) -> xr.DataArray:
+    import rasterio
+    with rasterio.open(path) as src:
+        arr = src.read(out_dtype="float32")
+        t, crs, desc = src.transform, src.crs, src.descriptions
+        missing = src.tags().get("missing_days", "")
+    parts = [d.split(" ") for d in desc]
+    ny, nx = arr.shape[1:]
+    da = xr.DataArray(
+        arr, dims=("obs", "y", "x"), name="LST",
+        coords={"y": t.f + t.e * (np.arange(ny) + 0.5), "x": t.c + t.a * (np.arange(nx) + 0.5),
+                "time": ("obs", np.array([p[2] for p in parts], dtype="datetime64[s]")),
+                "platform": ("obs", [p[0] for p in parts]),
+                "pass": ("obs", [p[1] for p in parts])},
+        attrs={"units": "degC", "missing_days": missing})
+    return da.rio.write_crs(crs)
+
+
+def get_modis_lst_years(
+    polygon: Union[str, dict, BaseGeometry],
+    years: Sequence[int],
+    cache_dir: str,
+    name: Optional[str] = None,
+    platforms: Sequence[str] = ("terra", "aqua"),
+    passes: Sequence[str] = ("day", "night"),
+    max_lst_error_k: int = 2,
+    resolution: float = 1000,
+    crs: str = "utm",
+    update: bool = False,
+) -> xr.DataArray:
+    """
+    Several years of daily MODIS LST (:func:`get_modis_lst`), cached per year.
+
+    A year of MODIS over a municipality is ~1 400 Planetary Computer requests
+    (~3 min, whatever the area's size), so each year is kept as a GeoTIFF,
+    ``{cache_dir}/{name}_{year}.tif``: one band per observation, described
+    ``"{platform} {pass} {UTC ISO time}"``, tagged with ``missing_days`` and the
+    query. A year is downloaded again when its file is missing, ``update`` is
+    set, its query (platforms, passes, error class, resolution, CRS) differs,
+    or it does not cover ``polygon`` (a cache built for a smaller area). A year
+    without any valid observation is skipped with a warning.
+
+    Args:
+        polygon: Area of interest (EPSG:4326), as for :func:`get_modis_lst`
+        years: Calendar years to gather. The current one is gathered up to
+            yesterday and then kept as cached: pass ``update`` to extend it
+        cache_dir: Directory of the per-year files
+        name: File prefix (default: ``modis_lst_`` + a hash of the bounds and query)
+        platforms, passes, max_lst_error_k, resolution, crs: As :func:`get_modis_lst`
+        update: Download every year again
+
+    Returns:
+        xarray.DataArray 'LST' (°C), dims (obs, y, x) over all the years, sorted
+        by time, coords ``time`` (UTC), ``platform``, ``pass``; attrs ``years``
+        (those with data), ``missing_days`` (per year) and ``files``.
+
+    Raises:
+        ValueError: If no year has a valid observation
+    """
+    import hashlib
+    geom = _to_geometry(polygon)
+    query = _modis_cache_query(platforms, passes, max_lst_error_k, resolution, crs)
+    if name is None:
+        key = json.dumps([round(v, 4) for v in geom.bounds]) + query
+        name = "modis_lst_" + hashlib.sha1(key.encode()).hexdigest()[:10]
+    parts, missing, files, got = [], {}, [], []
+    for year in sorted({int(y) for y in years}):
+        path = os.path.join(cache_dir, f"{name}_{year}.tif")
+        if update or not os.path.exists(path) or not _modis_cache_usable(path, geom, query):
+            # The current year up to yesterday, so its future days are not
+            # reported as missing.
+            end = min(np.datetime64(f"{year}-12-31", "D"),
+                      np.datetime64(datetime.now(timezone.utc).date(), "D") - 1)
+            try:
+                da = get_modis_lst(geom, f"{year}-01-01", str(end), platforms=platforms,
+                                   passes=passes, max_lst_error_k=max_lst_error_k,
+                                   resolution=resolution, crs=crs)
+            except ValueError as exc:
+                warning(f"MODIS {year}: {exc}")
+                continue
+            _write_modis_year(da, path, query)
+        else:
+            info(f"MODIS {year}: cached ({os.path.basename(path)})")
+        da = _read_modis_year(path)
+        parts.append(da)
+        missing[year] = da.attrs.get("missing_days", "")
+        files.append(path)
+        got.append(year)
+    if not parts:
+        raise ValueError("No valid MODIS LST observation in any of the years.")
+    crs_out = parts[0].rio.crs
+    out = xr.concat(parts, dim="obs", join="outer").sortby("time")
+    out = out.sortby("y", ascending=False).sortby("x").rio.write_crs(crs_out)
+    out.name = "LST"
+    out.attrs.update({"units": "degC", "years": got, "missing_days": str(missing),
+                      "files": files})
     return out
 
 

@@ -213,6 +213,15 @@ Planetary Computer STAC; no account is needed.
   gaps (tile h18v04, NE Spain, has no item from July to at least October
   2025); the function warns, reports them in `missing_days` and fills
   nothing in.
+* `get_modis_lst_years(polygon, years, cache_dir, name=None, ...,
+  update=False)` gathers several years of `get_modis_lst` with a per-year
+  GeoTIFF cache, `{cache_dir}/{name}_{year}.tif` (one band per observation,
+  described `"{platform} {pass} {UTC ISO time}"`, tagged with the query and
+  `missing_days`). A year of MODIS is ~1 400 requests (~3 min) whatever the
+  area's size, so a cached year is read back unless `update` is set, its
+  query differs, or it does not cover the polygon. Returns the years as one
+  `(obs, y, x)` `LST` array sorted by time, attrs `years`, `missing_days`,
+  `files`; a year without data is skipped with a warning.
 * `get_vegetation_surface_indices` returns one `xarray.Dataset` with `ndvi`
   and `lst` on the same grid (`crs`, `resolution`), NaN where there is no
   clear observation or outside the polygon, and `ndvi_*` / `lst_*` attrs

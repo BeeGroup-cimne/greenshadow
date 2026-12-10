@@ -9,7 +9,7 @@ For detailed usage examples, see the README.md and example/get_solar_energy_from
 the whole chain runs in one call through greenshadow.pipelines.
 """
 
-__version__ = "1.3.0"
+__version__ = "1.4.0"
 __author__ = "Jose Manuel Broto, Gerard Mor"
 __email__ = "jmbroto@cimne.upc.edu, gmor@cimne.upc.edu"
 
@@ -276,6 +276,7 @@ try:
         get_ndvi,
         get_lst,
         get_modis_lst,
+        get_modis_lst_years,
         get_vegetation_surface_indices,
         search_sentinel2_scenes,
         search_landsat_scenes
@@ -293,6 +294,12 @@ if not _has_satellite:
         raise ImportError("Satellite functionality requires additional dependencies: pip install greenshadow[satellite]")
 
     def get_vegetation_surface_indices(*args, **kwargs):
+        raise ImportError("Satellite functionality requires additional dependencies: pip install greenshadow[satellite]")
+
+    def get_modis_lst(*args, **kwargs):
+        raise ImportError("Satellite functionality requires additional dependencies: pip install greenshadow[satellite]")
+
+    def get_modis_lst_years(*args, **kwargs):
         raise ImportError("Satellite functionality requires additional dependencies: pip install greenshadow[satellite]")
 
     def search_sentinel2_scenes(*args, **kwargs):
@@ -460,6 +467,8 @@ if _has_weather:
 __all__.extend([
     'get_ndvi',
     'get_lst',
+    'get_modis_lst',
+    'get_modis_lst_years',
     'get_vegetation_surface_indices',
     'search_sentinel2_scenes',
     'search_landsat_scenes'
