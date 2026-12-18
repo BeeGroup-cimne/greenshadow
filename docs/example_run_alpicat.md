@@ -243,7 +243,7 @@ Earlier rooftop figures:
 The parcel results did not change between the runs of 2026-11-10 and
 2026-11-25.
 
-Disk use under `{wd}/Alpicat/`: **112 GB**. Most of it is hillshades:
+Disk use under `{wd}/results/Spain/Alpicat/`: **112 GB**. Most of it is hillshades:
 
 | Directory | Size |
 |---|---:|

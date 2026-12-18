@@ -40,8 +40,8 @@ partner's own data).
 | LiDAR | ICGC, territorial LiDAR (`lidar-territorial`) | HTTP (1 km LAZ tiles from the tile index) | Classified point cloud: DSM, DTM, vegetation, roofs | Open, CC BY 4.0 | `{wd}/icgc/` |
 | Orthophoto | ICGC, territorial orthophoto 25 cm, one GeoPackage per year | Range requests | Roof imagery for the obstacle detector | Open, CC BY 4.0 | `{wd}/icgc_orthophoto/` |
 | Municipality, cadastre, census tracts | Spanish cadastre (INSPIRE) and INE census tracts, through `hypercadaster_ES` | ATOM / HTTP | Municipal boundary, building footprints; the municipalities that place the capacity files' X/Y | Open | `{wd}/hypercadaster_ES/` |
-| Parcels | FEGA, SIGPAC recintos | ATOM | Agricultural parcels and their use | Open | `{wd}/{area}/rural_parcels/` |
-| Declared crops | FEGA, SIGC *cultivo declarado* | ATOM | The crops declared in the CAP application, previous campaign | Open, CC BY 4.0 | `{wd}/{area}/rural_parcels/` |
+| Parcels | FEGA, SIGPAC recintos | ATOM | Agricultural parcels and their use | Open | `{wd}/results/Spain/{area}/rural_parcels/` |
+| Declared crops | FEGA, SIGC *cultivo declarado* | ATOM | The crops declared in the CAP application, previous campaign | Open, CC BY 4.0 | `{wd}/results/Spain/{area}/rural_parcels/` |
 | Protected areas | MITECO, Natura 2000 and ENP | HTTP | Flags on the parcels (`tag_preserved_areas`) | Open | `{wd}/preserved_areas/` |
 | Generation capacity | e-distribución, monthly file in the CNMC's normalised format (`*_R1299_generación.csv`) | HTTP (newest file on the page) | Room for generation per substation and voltage above 1 kV | Open | `{wd}/grid_capacity/` |
 | Demand capacity | e-distribución, monthly file (`*_R1299_demanda.csv`) | HTTP (newest file on the page) | Firm room for new load per substation and voltage | Open | `{wd}/grid_capacity/` |
@@ -54,7 +54,7 @@ partner's own data).
 | LiDAR | DGT, national survey 2024, through its data centre (CDD) | STAC | Classified LAZ, 50 cm / 2 m DSM and DTM | Free account: `DGT_CDD_USERNAME`, `DGT_CDD_PASSWORD` | `{wd}/lidar_dgt/` |
 | Orthophoto | DGT CDD, `ORTOS-{year}` (25 cm from 2018) | STAC + range requests | Roof imagery | Free account (same) | `{wd}/dgt_orthophoto/` |
 | Municipality / parish | DGT, CAOP 2025 | REST API (ArcGIS) | The area of a concelho or freguesia | Open | `{wd}/pt_data/` |
-| Parcels and crops | IFAP iSIP, through Fields of the World (fiboa GeoParquet, HCAT crops) | HTTP (source.coop) | Declared fields and their crop | Open | `{wd}/{area}/parcels/` |
+| Parcels and crops | IFAP iSIP, through Fields of the World (fiboa GeoParquet, HCAT crops) | HTTP (source.coop) | Declared fields and their crop | Open | `{wd}/results/Portugal/{area}/parcels/` |
 | Generation capacity | E-REDES, `capacidade-rececao-rnd` | REST API (Opendatasoft) | Room for generation per HV/MV substation, MV busbars and HV side; quarterly; by name, no coordinates | Open, CC BY 4.0 | `{wd}/grid_capacity/` |
 | Demand capacity | E-REDES, `carga-na-subestacao` | REST API (Opendatasoft) | Load of each HV/MV substation, winter and summer: firm room for load, natural load, installed transformation; yearly | Open, CC BY 4.0 | `{wd}/grid_capacity/` |
 | MV/LV transformer stations | E-REDES, `postos-transformacao-distribuicao` | REST API (Opendatasoft) | 72,434 stations with coordinates, rating, use band, contracted load, connected generation, customers | Open, CC BY 4.0 | `{wd}/grid_capacity/` |
@@ -66,7 +66,7 @@ partner's own data).
 |---|---|---|---|---|---|
 | LiDAR and DTM | Regione FVG / IRDAT, LiDAR 2017–2020 (IRDAT 11647) | WebDAV (Nextcloud share, files fetched by name) | Classified LAZ and the DTM; all of FVG but the province of Trieste | On request: `FVG_LAS_SHARE`, `FVG_LAS_PASSWORD`, `FVG_DTM_SHARE`, `FVG_DTM_PASSWORD` | `{wd}/lidar_fvg/` |
 | Municipalities, tile index | Regione FVG GeoServer (`UNITA_AMM:COMUNI_FVG_2020`, `GRIGLIEGEO:*`) | WFS | The comune, the LiDAR and DTM tiles to fetch | Open | `{wd}/fvg_data/` |
-| Parcels | Agenzia delle Entrate, INSPIRE cadastre | WFS | Cadastral parcels | Open | `{wd}/{area}/parcels/` |
+| Parcels | Agenzia delle Entrate, INSPIRE cadastre | WFS | Cadastral parcels | Open | `{wd}/results/Italy/{area}/parcels/` |
 | Crops | JRC, EU crop map 2022 | HTTP (raster) | The crop of each parcel, with its purity | Open | `{wd}/fvg_data/` |
 | Vineyards and orchards | Regione FVG, CTRN 1:5000 (`USO_SUOLO:VIGNETI_CTRN_ED1`, `FRUTTETI_CTRN_ED1`) | WFS | Permanent crops the crop map misses | Open | `{wd}/fvg_data/` |
 | Protected meadows | Regione FVG, `SITI_PROT:PRATISTABILI` (regional law 9/2005) | WFS | Parcels left out | Open | `{wd}/fvg_data/` |
@@ -84,7 +84,8 @@ partner's own data).
 | DEM | Copernicus DEM GLO-30 | S3 (public bucket) | The terrain (the default); the heights of the weather corrections | Open | `{wd}/copernicus_dem/` |
 | Contour lines | HMU, `Crete_Isolines.dwg` (every 20 m) | Manual, converted with `helpers/dwg_contours.py` | The DEM with `--contours`, GLO-30 outside them (GLO-30 alone is better: off by default) | Partner | `{wd}/crete_files/Crete_Isolines.gpkg` |
 | Municipalities, municipal units | OpenStreetMap (Greek extract), admin levels 7 and 8 | HTTP (`.osm.pbf`) | The area of a run; the municipalities are the grid's region | Open, ODbL 1.0 | `{wd}/crete_data/` |
-| Parcels | Region of Crete map service, Hellenic Cadastre where in operation (the towns and Gavdos) | WFS | Cadastral parcels; 100 m cells elsewhere | Open | `{wd}/crete_data/` |
+| Parcels | Hellenic Cadastre, «Γεωτεμάχια, όρια και ΚΑΕΚ» where the cadastre is in operation, data.gov.gr (one zipped shapefile per region; Crete 213 MB, 1.59 million parcels) | HTTP, found in the dataset's CKAN listing, downloaded again when a newer edition is out (`hellenic_cadastre`) | Cadastral parcels with their KAEK; 100 m cells where there are none | Open, citing «Πηγή δεδομένων: Ν.Π.Δ.Δ. ΕΛΛΗΝΙΚΟ ΚΤΗΜΑΤΟΛΟΓΙΟ»; no resale | `{wd}/greece_cadastre/` |
+| Parcels (fallback) | Region of Crete map service, the same cadastre in the towns and Gavdos only (May 2024) | WFS | When data.gov.gr fails and nothing is on disk | Open | `{wd}/crete_data/` |
 | Crops | JRC EU crop map 2022, CORINE Land Cover 2018 (EEA), OSM | HTTP (raster), REST API (ArcGIS), `.osm.pbf` | Arable crops, olive groves (scrub in the crop map), orchards, vineyards, greenhouses | Open | `{wd}/crete_data/` |
 | HEDNO's margins for renewables | HEDNO (ΔΕΔΔΗΕ), WebAPE viewer | Manual: an export (`--hedno-csv`); the viewer's service needs HEDNO's leave | Room per HV/MV substation (optionally for demand too) | On request | anywhere (§6) |
 | HMU's parcels | HMU | Manual (`--parcels-file`) | Agricultural parcels, to replace the cells | Partner, not received yet | anywhere |

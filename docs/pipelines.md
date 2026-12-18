@@ -127,7 +127,8 @@ A terrain without a separate surface without vegetation (a bare DEM in both
 
 | Field | Default | Meaning |
 |---|---|---|
-| `wd` | - | Working directory; outputs go to `{wd}/{name}` |
+| `wd` | - | Working directory: the shared downloads and caches |
+| `results_dir` | `{wd}/results` | The runs: `{results_dir}/{country}/{name}`, the country the pipeline's (`Spain`, `Portugal`, `Italy`, `Greece`) |
 | `year`, `days` | None, `()` | Annual and daily analyses |
 | `tz_local` | `Europe/Madrid` | Time zone of the sun tables |
 | `include_weather`, `weather_data_dir` | True, `{wd}/weather` | Weather loading and cache |
@@ -182,7 +183,8 @@ working directory, to reuse its downloads (`--weather-dir
 
 ## 4. Outputs
 
-Under `{wd}/{name}/`:
+Under `{wd}/results/{country}/{name}/` (`results_dir`; `country` is the
+pipeline's: `Spain`, `Portugal`, `Italy` or `Greece`):
 
 | Path | Product |
 |---|---|
@@ -207,6 +209,7 @@ Under `{wd}/{name}/`:
 | `parcel_pv_crop_system_matrix.csv` | Every crop under every agrivoltaic system on the typical parcel: light, yield, 40 % rule ([crop_light.md](crop_light.md)) |
 | `grid/grid_nodes.gpkg`, `grid/grid_lines.gpkg` | Grid nodes with their capacity, and lines ([grid_data.md](grid_data.md)) |
 | `grid/osm_power.gpkg`, `grid/capacity_match_report.csv`, `grid/osm_quality.csv`, `grid/SOURCES.txt` | OSM layers with the extract's date, the capacity ↔ OSM matches, OSM's coverage per municipality, sources and attribution |
+| `grid/region.json` | The pilot region's grid it was clipped from (`{grid_data_dir}/regions/<pilot>`), for the QGIS project |
 | `grid/voronoi_cells.gpkg` | The medium-voltage substations' Voronoi cells, with their published room ([grid_connection.md](grid_connection.md)) |
 | `parcel_pv.gpkg` layers `connection_lines`, `connection_demand` | Each parcel's best to its connection point, independent and sequential; what the parcels ask of each node against what it publishes |
 | `site_loss_factors_roofs.csv`, `site_loss_factors_parcels.csv` | Loss factors per orientation class from the year's weather ([pv_losses.md](pv_losses.md)) |
@@ -218,21 +221,21 @@ Under `{wd}/{name}/`:
 
 ### The QGIS project
 
-Every run ends by writing `{wd}/{name}/{name}.qgz`
+Every run ends by writing `{out_dir}/{name}.qgz`
 ([`qgis_project.py`](../greenshadow/qgis_project.py)): every layer the run
 left on disk, grouped and styled, with paths relative to the project so the
 folder can be moved. `PipelineConfig.qgis_project=False` skips it; for a run
 already on disk:
 
 ```bash
-python -m greenshadow.qgis_project /mnt/data2/greenshadow/Tybakio [more run folders]
+python -m greenshadow.qgis_project /mnt/data2/greenshadow/results/Greece/Tybakio [more run folders]
 ```
 
 | Group | Layers and their colouring |
 |---|---|
 | PV fields and agrivoltaics | Best system per parcel and the best that keeps 60 % of the crop (one colour per system: fields in blues, agrivoltaics in warm tones), NPV per hectare (greens, quantiles), the best layout's tables, the grid connections and the demand per node; every scenario's layout in a hidden subgroup |
 | Rooftop PV | The best layout's modules (POA irradiation, magma), every layout's in a subgroup; roof planes by orientation (the aspect colours, flat roofs grey), obstacles, usable area, planes to review |
-| Grid | Lines by voltage (HV red, MV orange, LV yellow, unknown dashed grey), substations by kind and named, the areas served by each node with their free MW, OSM's power features |
+| Grid of {region} | The grid of the pilot's whole region the run's was clipped from (`grid_capacity/regions/<pilot>`, found from `grid/region.json`, or `grid/SOURCES.txt` for older runs): lines by voltage (HV red, MV orange, LV yellow, unknown dashed grey), substations by kind and named, OSM's power features; the areas served by each node with their free MW are the run's. `Grid`, the run's own, when there is no region |
 | Parcels and crops | Crop group (olive, vineyard, cereal ... in fixed colours), excluded parcels hatched by reason, shares in Natura 2000 and flood zones; SIGPAC land use and declared crops; cadastre; CORINE in its official colours; the EU crop map; crop rows |
 | Regional layers | FVG's suitable areas, critical municipalities, PV plants, stable meadows, orchards and vineyards; PV projects in permitting; LiDAR tiles; Crete's partner layers, contours (index lines every 100 m, labelled), OSM boundaries and land use, clipped to the run |
 | Irradiation, Day | Global, direct and diffuse in kWh/m² (Wh/m² for a day), the POA bases in kWh/m²; the shades of a folder as one layer, a band per sun position, opening on the highest sun |
@@ -413,9 +416,11 @@ The pieces:
   one on disk of the other source is built again, and the sky view factor,
   hillshades and irradiation with it. The buffer is 5 km and the sky view
   factor searches 1 km, for the mountains' horizon.
-- **Parcels:** the Hellenic Cadastre's where it is in operation (from the
-  Region of Crete's WFS; the towns so far), square cells of 100 m (`--cell`)
-  over the rest (`--no-cadastre`: cells everywhere), or HMU's parcels when
+- **Parcels:** the Hellenic Cadastre's where it is in operation, downloaded
+  from data.gov.gr (`hellenic_cadastre`; the region's file kept in
+  `{wd}/greece_cadastre/`, `cadastre_dir`, `cadastre_region="kritis"`; the
+  Region of Crete's WFS, the towns only, when that fails), square cells of
+  100 m (`--cell`) over the rest (`--no-cadastre`: cells everywhere), or HMU's parcels when
   they come (`--parcels-file`); crops and exclusions by `CreteAdapter`
   ([parcel_sources.md](parcel_sources.md) §6).
 - **Buildings:** Overture's footprints (OSM's and Microsoft's), saved as

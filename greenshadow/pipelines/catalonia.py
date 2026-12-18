@@ -96,10 +96,11 @@ class CataloniaMunicipalityPipeline(LidarRoofs, SolarPipeline):
     """
     One Catalan municipality, by its cadastral code.
 
-    ``name`` names the output directory ``{wd}/{name}``; it defaults to the
-    municipality's name in the census tracts.
+    ``name`` names the output directory ``{wd}/results/Spain/{name}``; it
+    defaults to the municipality's name in the census tracts.
     """
 
+    country = "Spain"
     price_zone = "ES"
 
     def __init__(self, cadastral_code: str, config: CataloniaConfig,

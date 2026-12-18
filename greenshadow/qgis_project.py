@@ -23,7 +23,7 @@ Two halves:
 The pipelines write it at the end of every run (``PipelineConfig.qgis_project``);
 for a run already on disk::
 
-    python -m greenshadow.qgis_project /mnt/data2/greenshadow/Tybakio
+    python -m greenshadow.qgis_project /mnt/data2/greenshadow/results/Greece/Tybakio
 """
 
 from __future__ import annotations
@@ -503,19 +503,51 @@ def _rooftop_group(out_dir):
     return _group("Rooftop PV", out, groups)
 
 
-def _grid_group(folder):
+def grid_region_dir(folder):
+    """
+    The grid of the pilot's whole region a run's ``grid/`` was clipped from
+    (``grid_data.regional_grid``): ``grid/region.json``, else the note of
+    ``grid/SOURCES.txt`` (runs before it); None when it is not on disk.
+    """
     folder = pathlib.Path(folder)
-    styles = [("grid_lines", "Lines, by voltage", "grid_lines", True),
-              ("grid_nodes", "Substations", "grid_nodes", True),
-              ("voronoi_cells", "Areas served by each node", "voronoi", False),
-              ("osm_power", "OSM power features", "categorized", False)]
+    path = None
+    if (folder / "region.json").exists():
+        path = folder / json.loads((folder / "region.json").read_text())["dir"]
+    elif (folder / "SOURCES.txt").exists():
+        match = re.search(r"matched once: (\S+/regions/[^\s/]+)",
+                          (folder / "SOURCES.txt").read_text())
+        path = pathlib.Path(match.group(1)) if match else None
+    if path is None or not (path / "grid_lines.gpkg").exists():
+        return None
+    return path.resolve()
+
+
+def _grid_group(folder):
+    """
+    The grid of the pilot's whole region when the run's was clipped from it
+    (``grid_region_dir``), else the run's; the areas served by each node are
+    the run's.
+    """
+    folder = pathlib.Path(folder)
+    region = grid_region_dir(folder)
+    source = region or folder
+    styles = [("grid_lines", "Lines, by voltage", "grid_lines", True, source),
+              ("grid_nodes", "Substations", "grid_nodes", True, source),
+              ("voronoi_cells", "Areas served by each node", "voronoi", False, folder),
+              ("osm_power", "OSM power features", "categorized", False, source)]
     out = []
-    for stem, title, style, visible in styles:
-        path = folder / f"{stem}.gpkg"
+    for stem, title, style, visible, where in styles:
+        path = where / f"{stem}.gpkg"
         if path.exists():
             params = dict(field="kind") if style == "categorized" else {}
             out.append(_vector(title, path, None, style, params, visible=visible))
-    return _group("Grid", out) if out else None
+    if not out:
+        return None
+    if region is None:
+        return _group("Grid", out)
+    meta = region / "REGION.json"
+    name = json.loads(meta.read_text()).get("name", region.name) if meta.exists() else region.name
+    return _group(f"Grid of {name}", out)
 
 
 class _ParquetStore:
@@ -823,7 +855,8 @@ def write_qgis_project(out_dir, *, name=None, crs=None, extra_groups: Iterable[d
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="A QGIS project of a pipeline run on disk.")
-    parser.add_argument("out_dirs", nargs="+", help="run folders ({wd}/{name})")
+    parser.add_argument("out_dirs", nargs="+",
+                        help="run folders ({wd}/results/{country}/{name})")
     parser.add_argument("--crs", help="the project's CRS (default: the DEM's)")
     parser.add_argument("--python", help="a Python with PyQGIS (default: found)")
     args = parser.parse_args(argv)
@@ -836,12 +869,23 @@ def main(argv=None):
     return 1 if failed else 0
 
 
+def run_wd(out_dir):
+    """
+    The working directory of a run folder: ``{wd}/results/{country}/{name}``,
+    or ``{wd}/{name}`` for runs made before the results folder.
+    """
+    out_dir = pathlib.Path(out_dir).resolve()
+    if len(out_dir.parents) > 2 and out_dir.parents[1].name == "results":
+        return out_dir.parents[2]
+    return out_dir.parent
+
+
 def _pipeline_extra_groups(out_dir):
     """The regional groups a pipeline adds, for a run folder found on disk."""
     out_dir = pathlib.Path(out_dir).resolve()
     if (out_dir / "parcels" / "crete_parcels.parquet").exists():
         from .pipelines.crete import crete_qgis_groups
-        return crete_qgis_groups(out_dir, wd=out_dir.parent)
+        return crete_qgis_groups(out_dir, wd=run_wd(out_dir))
     return []
 
 

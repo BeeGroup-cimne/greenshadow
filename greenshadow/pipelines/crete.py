@@ -19,9 +19,10 @@ A municipality or municipal unit of Crete, end to end: phase F10 of
 * Weather: ERA5-Land, its temperature per elevation band of the parcels
   corrected to their height and to the distance from the sea (the island's
   outline from OSM's municipalities); no weather stations.
-* Parcels: HMU's when given (``parcels_path``), else the cadastre's where it
-  is in operation (``crete_data.crete_cadastre``) and square cells over the
-  rest; Overture's building footprints cut out of them; crops from
+* Parcels: HMU's when given (``parcels_path``), else the Hellenic
+  Cadastre's where it is in operation (``hellenic_cadastre``, downloaded
+  from data.gov.gr; the farmland included) and square cells over the rest;
+  Overture's building footprints cut out of them; crops from
   the EU crop map and OSM's orchards, vineyards and greenhouses; the
   partner's protected areas excluding or flagged
   (``parcel_sources.CreteAdapter``).
@@ -44,7 +45,7 @@ from typing import Dict, Optional, Sequence, Union
 
 import geopandas as gpd
 
-from .. import crete_data
+from .. import crete_data, hellenic_cadastre
 from ..grid_data import load_crete_grid, region_area, region_municipalities
 from ..logging_utils import info, warning
 from ..parcel_pv import Economics
@@ -68,6 +69,9 @@ class CreteConfig(PipelineConfig):
     # The partner's package (GIS_Data_Crete_October_2026.zip, or its folder).
     partner_zip: Optional[str] = None           # default: {wd}/crete_files
     crete_data_dir: Optional[str] = None        # default: {wd}/crete_data, shared
+    # The Hellenic Cadastre's regional files (hellenic_cadastre), shared.
+    cadastre_dir: Optional[str] = None          # default: {wd}/greece_cadastre
+    cadastre_region: str = "kritis"
     dem_dir: Optional[str] = None               # default: {wd}/copernicus_dem, shared
     osm_dir: Optional[str] = None               # default: {wd}/hypercadaster_ES/os_maps
     # Contour lines for the DEM (DXF, GeoPackage, shapefile), their height
@@ -81,8 +85,9 @@ class CreteConfig(PipelineConfig):
     area_path: Optional[str] = None
     admin_level: Optional[int] = None           # 7 municipality, 8 municipal unit
     # HMU's parcels, when they come; else the cadastre's where it runs
-    # (crete_data.crete_cadastre, from the Region's WFS) and square cells of
-    # cell_m over the rest.
+    # (hellenic_cadastre, from data.gov.gr; the Region's WFS,
+    # crete_data.crete_cadastre, when that fails) and square cells of cell_m
+    # over the rest.
     parcels_path: Optional[str] = None
     cadastre: bool = True
     cell_m: float = 100.0
@@ -101,6 +106,8 @@ class CreteConfig(PipelineConfig):
             self.partner_zip = os.path.join(self.wd, "crete_files")
         if self.crete_data_dir is None:
             self.crete_data_dir = os.path.join(self.wd, "crete_data")
+        if self.cadastre_dir is None:
+            self.cadastre_dir = os.path.join(self.wd, "greece_cadastre")
         if self.dem_dir is None:
             self.dem_dir = os.path.join(self.wd, "copernicus_dem")
         if self.osm_dir is None:
@@ -124,9 +131,10 @@ class CreteAreaPipeline(SolarPipeline):
     """
     One municipality or municipal unit of Crete, by its Greek or English name
     (``"Tympaki"``, ``"Τυμπάκι"``). ``name`` names the output directory
-    ``{wd}/{name}``; it defaults to the English name.
+    ``{wd}/results/Greece/{name}``; it defaults to the English name.
     """
 
+    country = "Greece"
     price_zone = "GR"
 
     def __init__(self, place: str, config: CreteConfig, name: Optional[str] = None):
@@ -210,9 +218,16 @@ class CreteAreaPipeline(SolarPipeline):
         cadastre = buildings = None
         if cfg.cadastre and not cfg.parcels_path:
             try:
-                cadastre = crete_data.crete_cadastre(cfg.crete_data_dir)
+                cadastre = hellenic_cadastre.cadastre_parcels(
+                    self._area, cfg.cadastre_dir, region=cfg.cadastre_region, area_crs=crs)
+                info(f"{len(cadastre)} parcels of the Hellenic Cadastre (data.gov.gr)")
             except Exception as exc:
-                warning(f"No cadastral parcels ({exc}): square cells everywhere")
+                warning(f"No parcels from the Hellenic Cadastre ({exc}): the Region's WFS, "
+                        f"the towns only")
+                try:
+                    cadastre = crete_data.crete_cadastre(cfg.crete_data_dir)
+                except Exception as exc:
+                    warning(f"No cadastral parcels ({exc}): square cells everywhere")
         if cfg.buildings:
             try:
                 buildings = crete_data.overture_buildings(

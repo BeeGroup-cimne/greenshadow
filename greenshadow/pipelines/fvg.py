@@ -83,10 +83,11 @@ class FVGConfig(PipelineConfig):
 class FVGMunicipalityPipeline(LidarRoofs, SolarPipeline):
     """
     One FVG municipality, by its name (``"Pradamano"``) or ISTAT code
-    (``"030080"``). ``name`` names the output directory ``{wd}/{name}``; it
-    defaults to the municipality's name.
+    (``"030080"``). ``name`` names the output directory
+    ``{wd}/results/Italy/{name}``; it defaults to the municipality's name.
     """
 
+    country = "Italy"
     price_zone = "IT_NORD"
     # Class 1 is the survey's low vegetation (see build_terrain): left out
     # of the returns the roof planes are refined with.

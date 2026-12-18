@@ -22,7 +22,7 @@ Phase F3b of the [plan](pv_systems_costs_agrivoltaics_plan.md) (§6) uses this t
 
 The sources are listed in [`greenshadow/data/grid_sources.yaml`](../greenshadow/data/grid_sources.yaml).
 
-`build_grid_data(area, crs=..., power=..., capacity=...)` returns a `GridData`. `write_grid_data` writes it, and the pipeline (`load_grid` hook, [pipelines.md](pipelines.md)) puts it under `{wd}/{name}/grid/`:
+`build_grid_data(area, crs=..., power=..., capacity=...)` returns a `GridData`. `write_grid_data` writes it, and the pipeline (`load_grid` hook, [pipelines.md](pipelines.md)) puts it under `{wd}/results/{country}/{name}/grid/`:
 
 | File | Content |
 |---|---|

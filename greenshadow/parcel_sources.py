@@ -741,10 +741,10 @@ class CreteAdapter(CropSourceAdapter):
 
     * Parcels: HMU's, when given as a file (``parcels_path``, any polygons;
       ``parcel_id`` kept if present); else the cadastre's where it is in
-      operation (``cadastre``, a frame of ``crete_data.crete_cadastre``;
-      ``parcel_id`` ``KAEK-<kaek>``) and square cells of ``cell_m``
-      (``grid_cells``) over the rest - OPEKEPE's LPIS is view-only, and the
-      cadastre covers the towns more than the farmland.
+      operation (``cadastre``, a frame of ``hellenic_cadastre.cadastre_parcels``
+      or ``crete_data.crete_cadastre``; ``parcel_id`` ``KAEK-<kaek>``) and
+      square cells of ``cell_m`` (``grid_cells``) over the rest - OPEKEPE's
+      LPIS is view-only.
     * Buildings (``buildings``, ``crete_data.overture_buildings``):
       ``building_share`` of each parcel; a parcel mostly under them is
       ``pv_excluded`` (``"buildings"``), and their footprints are cut out of

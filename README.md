@@ -63,7 +63,8 @@ python -m greenshadow.pipelines catalonia 25023 --name Alpicat \
     --wd /path/to/working/directory --year 2023 --day 2023-12-22
 ```
 
-Every product lands under `{wd}/{name}/` and is reused on the next run.
+Every product lands under `{wd}/results/{country}/{name}/` (e.g.
+`results/Spain/Alpicat`) and is reused on the next run.
 [`example/get_solar_energy_from_municipality.py`](https://github.com/BeeGroup-cimne/greenshadow/blob/master/example/get_solar_energy_from_municipality.py)
 shows every setting; [docs/pipelines.md](https://github.com/BeeGroup-cimne/greenshadow/blob/master/docs/pipelines.md) lists them, the
 outputs, and how to add a region (a bare DEM is enough for PV fields).

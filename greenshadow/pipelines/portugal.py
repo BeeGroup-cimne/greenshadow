@@ -96,10 +96,11 @@ class PortugalConfig(PipelineConfig):
 class PortugalAreaPipeline(LidarRoofs, SolarPipeline):
     """
     One concelho, or one of its freguesias, of mainland Portugal. ``name``
-    names the output directory ``{wd}/{name}``; it defaults to the
-    freguesia's name, or the concelho's.
+    names the output directory ``{wd}/results/Portugal/{name}``; it defaults
+    to the freguesia's name, or the concelho's.
     """
 
+    country = "Portugal"
     price_zone = "PT"
 
     def __init__(self, municipality: str, config: PortugalConfig,

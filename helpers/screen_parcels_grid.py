@@ -7,7 +7,7 @@ nominal plant would connect (greenshadow.grid_connection.screen_parcels).
 Irradiation needs terrain this region has no pipeline for yet; this is the
 parcel and grid half.
 
-    python helpers/screen_parcels_grid.py Avis --out /mnt/data2/greenshadow/Avis \\
+    python helpers/screen_parcels_grid.py Avis --out /mnt/data2/greenshadow/results/Portugal/Avis \\
         [--year 2025] [--kwp-per-ha 1000] [--sizing max_production|export_cap]
 
 The grid is clipped from the district's, built whole once under

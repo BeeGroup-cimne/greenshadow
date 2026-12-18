@@ -166,3 +166,32 @@ def test_raster_stats_exact(tmp_path):
                        dtype="uint8", crs=CRS, transform=from_origin(X0, Y0, 10, 10)) as dst:
         dst.write(classes, 1)
     assert qgis_project._raster_stats(path, max_width=10)["values"] == [2, 7]
+
+
+def test_grid_of_the_region(run_dir, tmp_path):
+    # The run's grid was clipped from the region's: the project shows the
+    # region's lines and nodes, the run's areas served by each node.
+    region = tmp_path / "grid_capacity" / "regions" / "CRE"
+    region.mkdir(parents=True)
+    for name in ("grid_lines.gpkg", "grid_nodes.gpkg"):
+        (region / name).write_bytes((run_dir / "grid" / name).read_bytes())
+    (region / "REGION.json").write_text(json.dumps({"pilot": "CRE", "name": "Crete"}))
+    (run_dir / "grid" / "region.json").write_text(json.dumps(
+        {"pilot": "CRE", "name": "Crete", "dir": "../../grid_capacity/regions/CRE"}))
+    assert qgis_project.grid_region_dir(run_dir / "grid") == region.resolve()
+    layers = _layers(qgis_project.project_manifest(run_dir))
+    lines = layers["Lines, by voltage"]
+    assert lines["group"] == ["Grid of Crete"]
+    assert lines["source"] == str(region.resolve() / "grid_lines.gpkg")
+    # Runs before region.json: the note of SOURCES.txt.
+    (run_dir / "grid" / "region.json").unlink()
+    (run_dir / "grid" / "SOURCES.txt").write_text(
+        f"- Clipped from the grid of Crete, built whole and matched once: {region}\n")
+    assert qgis_project.grid_region_dir(run_dir / "grid") == region.resolve()
+    (run_dir / "grid" / "SOURCES.txt").unlink()
+    assert qgis_project.grid_region_dir(run_dir / "grid") is None
+
+
+def test_run_wd(tmp_path):
+    assert qgis_project.run_wd(tmp_path / "results" / "Greece" / "Tybakio") == tmp_path.resolve()
+    assert qgis_project.run_wd(tmp_path / "Tybakio") == tmp_path.resolve()

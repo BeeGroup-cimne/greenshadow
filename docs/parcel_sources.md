@@ -53,7 +53,7 @@ The same table serves any fiboa or EuroCrops country.
 Portugal has no terrain pipeline yet: the DGT LiDAR, or a DEM pipeline for regions without one, is deferred. Its parcels cannot be laid out on irradiation rasters. Their parcel and grid half runs end to end in the meantime:
 
 ```
-python helpers/screen_parcels_grid.py Avis --out /mnt/data2/greenshadow/Avis
+python helpers/screen_parcels_grid.py Avis --out /mnt/data2/greenshadow/results/Portugal/Avis
 ```
 
 It runs four steps:
@@ -149,27 +149,40 @@ parcels of a municipality from four open sources. The FVG pipeline calls it
 builds the parcels of a Cretan area. The Cretan pipeline calls it
 ([pipelines.md](pipelines.md) §5).
 
-**Parcels: the cadastre's where it runs, square cells over the rest, until
-HMU's arrive.**
-- **The cadastre's parcels** ([`crete_data.crete_cadastre`](../greenshadow/crete_data.py)):
-  the Hellenic Cadastre's parcels as the Region of Crete republishes them on
-  its GeoServer (`gis.crete.gov.gr`, WFS layer
-  `gisvec:tsp_pol_kaek_geotemachia_202405`, May 2024), no access
-  constraints or fees declared.
-  - **Read:** the whole island once, in pages of 40,000 (158,842 parcels,
-    15 s), cached as `crete_data/crete_cadastre_<layer>.parquet`.
-  - **Coverage:** only where the cadastre is in operation, 378 km² of the
-    island's 8,300: Gavdos whole, and the towns of Heraklion (59 % of its
-    municipal unit), Rethymno (35 % of the municipality), Chania (27 %) and
-    Agios Nikolaos (14 % of its unit). The farmland of the Messara, Tybakio
-    included, has none yet.
+**Parcels: the cadastre's where it runs, square cells over the rest, or
+HMU's.**
+- **The cadastre's parcels** ([`hellenic_cadastre`](../greenshadow/hellenic_cadastre.py)):
+  the Hellenic Cadastre's parcels where the cadastre is in operation
+  («Γεωτεμάχια, όρια και ΚΑΕΚ των περιοχών του λειτουργούντος
+  Κτηματολογίου»), published on data.gov.gr as one zipped shapefile per
+  region (EPSG:2100; `KAEK` and the date of each parcel's last update).
+  - **Download:** automatic. `download_region` finds the region's file in
+    the dataset's listing (data.gov.gr's CKAN API) and keeps it as
+    `{wd}/greece_cadastre/periferia_<region>.zip` (Crete, `kritis`: 213 MB),
+    with the edition in `periferia_<region>.json`. The listing is asked
+    again after 7 days, and a newer edition is downloaded again; offline,
+    the file on disk is used. The 13 regions are in `REGIONS`; the Crete
+    pipeline takes `cadastre_region="kritis"`.
+  - **Read:** in place, by the area's bounding box (`cadastre_parcels`,
+    about 12 s for a municipal unit).
+  - **Coverage:** the edition of 14 December 2026 has 1,592,168 parcels in
+    Crete, the farmland included. Tybakio's municipal unit is covered
+    whole (64,648 parcels on 156.1 of its 156.2 km², median 1,088 m²);
+    Heraklion's municipality has 49,750. 29 % of Tybakio's parcels reach
+    the layouts' 0.2 ha minimum, holding 77 % of the area; the smaller
+    ones get no scenario.
   - **`parcel_id`:** `KAEK-<kaek>`, the 12-digit cadastral code; a parcel
     in pieces keeps one id per piece.
-  - **Caveats:** the Region's abstract says the parcels have no legal force
-    and may lag the live cadastre. The cadastre's own INSPIRE services
-    (`gis.ktimanet.gr/inspire/...`, WFS, ATOM and WMS) answered 404 in
-    November 2026, though the national catalogues still list them. OPEKEPE's
-    LPIS stays view-only.
+  - **Terms:** free to reproduce citing «Πηγή δεδομένων: Ν.Π.Δ.Δ.
+    ΕΛΛΗΝΙΚΟ ΚΤΗΜΑΤΟΛΟΓΙΟ»; not to be altered or resold
+    (https://www.ktimatologio.gr/oroi-xrisis).
+  - **Fallback:** when the download fails and nothing is on disk, the
+    Region of Crete's WFS ([`crete_data.crete_cadastre`](../greenshadow/crete_data.py),
+    `gisvec:tsp_pol_kaek_geotemachia_202405`, May 2024): 158,842 parcels,
+    the towns and Gavdos only (378 km² of the island's 8,300), cached as
+    `crete_data/crete_cadastre_<layer>.parquet`. The cadastre's own INSPIRE
+    services (`gis.ktimanet.gr/inspire/...`) answered 404 in November 2026.
+    OPEKEPE's LPIS stays view-only.
 - **The cells** ([`grid_cells`](../greenshadow/parcel_sources.py)), over the
   rest of the area: 100 m squares aligned to multiples of 100 m in the
   Greek Grid (EPSG:2100), clipped to the area; slivers under 0.2 ha are
@@ -202,8 +215,8 @@ HMU's arrive.**
   buildings and a few Copernicus emergency maps; the cadastre has no open
   building layer.
 
-**Heraklion municipal unit** (`crete Heraklion --admin-level 8`, 2023), where
-the cadastre runs:
+**Heraklion municipal unit** (`crete Heraklion --admin-level 8`, 2023), with
+the cadastre's parcels from the Region's WFS (before data.gov.gr's):
 - **Parcels:** 48,616 of the cadastre's on 6,147 ha (median 273 m²) and
   4,723 cells on the hills around; they follow the field boundaries on the
   orthophoto.
@@ -256,7 +269,8 @@ by `crete_data.partner_layer`):
   habitats and critical bird habitats, habitat types, species habitats.
 - **`distance_to_road_m`:** from the parcel to the partner's road network.
 
-**Tympaki municipal unit, Heraklion (November 2026):**
+**Tympaki municipal unit, Heraklion (November 2026, before the national
+cadastre: cells only; a rerun lays out its parcels):**
 - **Cells:** 15,842 over 156 km²; 10,044 agricultural (9,961 ha).
 - **Crops:** CORINE gives 9,752 cells, OSM 664, the crop map 149. Among the
   agricultural cells: olive 6,319, unknown 3,410, grazing 103, cereal 102,

@@ -83,7 +83,7 @@ box above is also a public function that can be called on its own.
 | [grid_data.md](grid_data.md) | The grid of each pilot's region, built once and clipped per run: OSM substations and lines, the published access capacities for generation and demand, matched; OSM's coverage | `grid_data` |
 | [grid_connection.md](grid_connection.md) | Where each roof and parcel connects: level by AC power, connection point (least cost, nearest, Voronoi, service area, feeder), cost, line loss, published capacity independent and sequential | `grid_connection` |
 | [crop_light.md](crop_light.md) | Light on the crop traced across the rows, crop catalogue and declared crop, the 40 % rule, agrivoltaic frameworks, the best scenario that keeps the farm | `crop_light` |
-| [parcel_sources.md](parcel_sources.md) | Parcels from any region in one schema: SIGPAC with FEGA's declarations, fiboa/HCAT (Portugal's IFAP); the Portuguese parcels-and-grid screening | `parcel_sources` |
+| [parcel_sources.md](parcel_sources.md) | Parcels from any region in one schema: SIGPAC with FEGA's declarations, fiboa/HCAT (Portugal's IFAP), the Hellenic Cadastre from data.gov.gr; the Portuguese parcels-and-grid screening | `parcel_sources`, `hellenic_cadastre` |
 | [parcel_pv.md](parcel_pv.md) | PV fields and agrivoltaics on the parcels, costed and ranked | `parcel_pv` |
 | [pv_catalogue_table.md](pv_catalogue_table.md) | Every PV system costed at a reference size, by item (generated) | `pv_catalogue` |
 | [pv_losses.md](pv_losses.md) | Loss chain from POA to grid: site factors with pvlib (IAM, temperature, clipping, cable I²R) per elevation band, cables, PR equivalent | `site_factors` |

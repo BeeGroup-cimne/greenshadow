@@ -10,7 +10,7 @@ rasters need LiDAR or, without it, a DEM. The four pilots stand as follows
 | Catalonia (Spain), e.g. Alpicat | ICGC LiDAR, full pipeline | SIGPAC recintos and FEGA's declared crops, `cultivo_declarado` of the previous campaign ([data_sources.md](../data_sources.md)) | OSM, Geofabrik `cataluna` | Distributors' files and the CNMC map, matched to OSM | End to end |
 | Alentejo (Portugal), e.g. Avis | DGT LiDAR, full pipeline per freguesia (`pipelines/portugal.py`); the LAZ come from DGT's data centre (CDD) with the user's account (`pt_data.download_dgt_lidar`); the CDD's 25 cm orthophotos through `dgt_orthophoto`; roofs from the LiDAR, their use from Overture's buildings | IFAP's iSIP through the Fields of the World fiboa GeoParquet, HCAT crops ([parcel_sources.md](../parcel_sources.md)) | OSM, Geofabrik `portugal` | E-REDES open data: substation capacity, placed on OSM by name; MV/LV transformer stations | Parcels and grid end to end (also as a nominal-plant screening, `helpers/screen_parcels_grid.py`); LiDAR downloaded for Ervedal (2026-11-20); roofs wired, run on Ervedal's village only |
 | Friuli-Venezia Giulia (Italy), e.g. Pradamano | Regional LiDAR 2017–2020 (IRDAT 11647), full pipeline; the LAZ tiles are downloaded from IRDAT's share on the region's Nextcloud (credentials in the environment) | Italian cadastre (Agenzia delle Entrate WFS); crop from the EU crop map 2022, vineyards and orchards from the regional map; protected meadows left out ([parcel_sources.md](../parcel_sources.md) §5) | OSM, Geofabrik `nord-est`, with an assumed 20 kV busbar on primary substations | None published per node: e-distribuzione's reverse power flow 2025 and the primary substations' areas, critical municipalities ([grid_data.md](../grid_data.md) §4c) | End to end (Pradamano, 2023, first run 2026-11-17); the survey's unclassified points are read as low vegetation, or the vineyards have no canopy. Roofs from the LiDAR, their use from Overture's buildings, no roof imagery. Grid rules default to Spain's |
-| Crete (Greece), e.g. Tympaki | No LiDAR: a DEM, the partner's contours or the Copernicus GLO-30 (`pipelines/crete.py`) | The cadastre's parcels where it runs (the towns), square cells elsewhere, until HMU sends its parcels; Overture's buildings cut out; crop from the EU crop map, CORINE 2018 and OSM; greenhouses, archaeological sites and waters left out; the partner's protected areas reported ([parcel_sources.md](../parcel_sources.md) §6) | OSM, Geofabrik `greece`, with an assumed 20 kV busbar, plus the partner's transmission lines | HEDNO's margins only from an export: its viewer needs HEDNO's leave ([grid_data.md](../grid_data.md) §4d) | End to end on GLO-30 (the partner's contours with `--contours`). Grid rules default to Spain's |
+| Crete (Greece), e.g. Tympaki | No LiDAR: a DEM, the partner's contours or the Copernicus GLO-30 (`pipelines/crete.py`) | The Hellenic Cadastre's parcels (data.gov.gr), square cells where there are none, or HMU's; Overture's buildings cut out; crop from the EU crop map, CORINE 2018 and OSM; greenhouses, archaeological sites and waters left out; the partner's protected areas reported ([parcel_sources.md](../parcel_sources.md) §6) | OSM, Geofabrik `greece`, with an assumed 20 kV busbar, plus the partner's transmission lines | HEDNO's margins only from an export: its viewer needs HEDNO's leave ([grid_data.md](../grid_data.md) §4d) | End to end on GLO-30 (the partner's contours with `--contours`). Grid rules default to Spain's |
 
 The plan's map of data coverage by pilot is not drawn: this table carries
 the same information. Every source of each pilot, how it is reached (API,
@@ -109,11 +109,14 @@ first whose parcels are not anyone's.
 
 **Parcels and crops**
 ([`parcel_sources.CreteAdapter`](../../greenshadow/parcel_sources.py)):
-- **Parcels:** the cadastre's, from the Region of Crete's map service, where
-  the cadastre is in operation; that is the towns so far (Heraklion,
-  Chania, Rethymno, Agios Nikolaos) and Gavdos, under 5 % of the island.
-  Elsewhere 100 m cells, until HMU sends its parcels. A cell is a unit of
-  land, not a farm: its NPV is what a plant on that hectare would earn.
+- **Parcels:** the Hellenic Cadastre's, downloaded from data.gov.gr
+  (`hellenic_cadastre`; 1.59 million parcels in Crete, the farmland
+  included: Tybakio is covered whole). 100 m cells where there are none,
+  and everywhere in the runs made before December 2026, when only the
+  towns' parcels were open (the Region of Crete's map service, now the
+  fallback). A cell is a unit of land, not a farm: its NPV is what a plant
+  on that hectare would earn. Most cadastral plots are under the layouts'
+  0.2 ha minimum (29 % of Tybakio's reach it, holding 77 % of the area).
 - **Buildings:** Overture's footprints, OSM's and those Microsoft learnt
   from imagery, cut out of the parcels; a parcel at least half built is
   left out.

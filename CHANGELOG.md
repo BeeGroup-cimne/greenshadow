@@ -8,6 +8,18 @@ detail.
 ## Unreleased
 
 ### Added
+- **The Hellenic Cadastre from data.gov.gr** (`hellenic_cadastre`): the
+  parcels of the regions where the cadastre is in operation, one zipped
+  shapefile per region, found in the dataset's listing, kept in
+  `{wd}/greece_cadastre/` and downloaded again when a newer edition is out
+  (checked every 7 days). The Crete pipeline takes them by default
+  (`cadastre_dir`, `cadastre_region="kritis"`): 1.59 million parcels in
+  Crete, Tybakio covered whole, against the Region's WFS with the towns
+  only, now the fallback.
+- **The grid of the pilot's whole region in each run's QGIS project**: the
+  "Grid of {region}" group reads `grid_capacity/regions/<pilot>` (each run
+  records it in `grid/region.json`; older runs are found from
+  `grid/SOURCES.txt`); the areas served by each node stay the run's.
 - **Weather corrections** (`PipelineConfig.weather_corrections`, on by
   default; `--no-weather-corrections`; Catalonia's `--weather-dir` reuses
   another hypercadaster_ES directory's ERA5-Land and station caches), from hypercadaster_ES 1.7.1's
@@ -48,6 +60,11 @@ detail.
   too, not only the DSM and DEM they are made of.
 
 ### Changed
+- **Runs go to `{wd}/results/{country}/{name}`** (`PipelineConfig.results_dir`,
+  default `{wd}/results`; `SolarPipeline.country`: `Spain`, `Portugal`,
+  `Italy`, `Greece`), apart from the shared downloads in `{wd}`. Runs made
+  before are to be moved there to be reused; `qgis_project.run_wd` finds the
+  working directory of either layout.
 - **Crete's DEM is the Copernicus GLO-30 by default**: the partner's
   contours only with `--contours` (their file when no path is given;
   `contours_path="partner"`); `--no-contours` is gone. The DEM records its

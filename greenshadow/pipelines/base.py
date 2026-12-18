@@ -49,6 +49,7 @@ planes out.
 from __future__ import annotations
 
 import datetime as dt
+import json
 import os
 
 import geopandas as gpd
@@ -94,6 +95,9 @@ class PipelineConfig:
     # e.g. the solstices. Best kept within one year.
     days: Sequence[dt.date] = ()
     tz_local: str = "Europe/Madrid"
+    # Where the runs go: {results_dir}/{country}/{name}, the country being
+    # the pipeline's (SolarPipeline.country).
+    results_dir: Optional[str] = None           # default: {wd}/results
 
     # Weather: ERA5-Land at the AOI centroid, with ERA5's own direct radiation.
     include_weather: bool = True
@@ -229,6 +233,8 @@ class PipelineConfig:
         if isinstance(self.days, dt.date):
             self.days = [self.days]
         self.days = list(self.days)
+        if self.results_dir is None:
+            self.results_dir = os.path.join(self.wd, "results")
         if self.weather_data_dir is None:
             self.weather_data_dir = os.path.join(self.wd, "weather")
         if self.weather_grid_dir is None:
@@ -340,13 +346,16 @@ class SolarPipeline:
     Base class of the solar pipelines; see the module docstring for the hooks.
 
     ``run()`` executes every stage and returns a ``PipelineResult``. Every
-    product lands under ``out_dir`` (``{wd}/{name}``) and is reused on the next
-    run, so a run that stops part-way resumes where it stopped.
+    product lands under ``out_dir`` (``{results_dir}/{country}/{name}``) and is
+    reused on the next run, so a run that stops part-way resumes where it
+    stopped.
 
+    ``country`` names the folder of the region's runs, in English.
     ``price_zone`` is the region's day-ahead bidding zone
     (``prices.BIDDING_ZONES``), unless the config names one.
     """
 
+    country: Optional[str] = None
     price_zone: Optional[str] = None
 
     def __init__(self, name: str, config: PipelineConfig):
@@ -361,7 +370,8 @@ class SolarPipeline:
 
     @property
     def out_dir(self) -> str:
-        return os.path.join(self.config.wd, self.name)
+        parts = (self.config.results_dir, self.country, self.name)
+        return os.path.join(*filter(None, parts))
 
     def path(self, *parts) -> str:
         """A path under ``out_dir``."""
@@ -601,6 +611,8 @@ class SolarPipeline:
                                 name=name)
         area = gpd.GeoSeries([aoi], crs=4326).to_crs(grid.nodes.crs).iloc[0]
         region = name or gd.region_name(pilot)
+        self._grid_region = {"pilot": pilot, "name": region,
+                             "dir": os.fspath(gd.region_grid_dir(cfg.grid_data_dir, pilot))}
         info(f"Clipped from the grid of {region} "
              f"({gd.region_grid_dir(cfg.grid_data_dir, pilot)})")
         return gd.clip_grid(grid, area, cfg.grid_buffer_m,
@@ -621,6 +633,13 @@ class SolarPipeline:
             info("No grid data for this region")
             return None
         write_grid_data(grid, self.path("grid"))
+        region = getattr(self, "_grid_region", None)
+        if region:
+            # The whole region's grid, for the QGIS project (relative: the
+            # working directory may move).
+            with open(self.path("grid", "region.json"), "w") as f:
+                json.dump({**region, "dir": os.path.relpath(region["dir"], self.path("grid"))},
+                          f, indent=2)
         # What method="voronoi" assigns, for the map.
         area = gpd.GeoSeries([aoi], crs=4326).to_crs(grid.nodes.crs).iloc[0]
         cells = voronoi_cells(GridConnector(grid),
@@ -778,8 +797,6 @@ class SolarPipeline:
         weather stations' calibration changed it, or was added). The GHI the
         rasters are made of is kept in ``{out_dir}/weather_signature.json``.
         """
-        import json
-
         cfg = self.config
         path = os.path.join(out_dir, "weather_signature.json")
         # New terrain, new hillshades: the irradiation follows them.
@@ -802,8 +819,6 @@ class SolarPipeline:
 
     def _sign_energy(self, out_dir, result: PipelineResult):
         """Record the GHI the irradiation rasters of ``out_dir`` were made of."""
-        import json
-
         os.makedirs(out_dir, exist_ok=True)
         with open(os.path.join(out_dir, "weather_signature.json"), "w") as fh:
             json.dump(self._weather_signature(result), fh)

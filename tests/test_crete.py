@@ -239,6 +239,80 @@ def test_crete_default_dem_is_glo30(tmp_path):
         CreteConfig(wd=str(tmp_path), year=2023, contours_path="partner")
 
 
+def test_results_folder(tmp_path):
+    from greenshadow.pipelines import CreteAreaPipeline, CreteConfig
+
+    # With its name given: no lookup of the place in OSM.
+    pipeline = CreteAreaPipeline("Tybakio", CreteConfig(wd=str(tmp_path), year=2023),
+                                 name="Tybakio")
+    assert pipeline.out_dir == str(tmp_path / "results" / "Greece" / "Tybakio")
+    config = CreteConfig(wd=str(tmp_path), year=2023, results_dir=str(tmp_path / "out"))
+    assert CreteAreaPipeline("Tybakio", config, name="Tybakio").out_dir == str(
+        tmp_path / "out" / "Greece" / "Tybakio")
+
+
+def test_hellenic_cadastre(tmp_path, monkeypatch):
+    from shapely.geometry import box
+
+    from greenshadow import hellenic_cadastre
+
+    # A region's zip as data.gov.gr serves it: KAEK and the date of update.
+    shp = tmp_path / "src" / "Periferia_Kritis_20261214.shp"
+    shp.parent.mkdir()
+    gpd.GeoDataFrame({"KAEK": ["170380401002", "170380401004"],
+                      "bLfSpnVr": ["2026-12-14", "2026-12-14"]},
+                     geometry=[box(0, 0, 10, 10), box(100, 100, 110, 110)],
+                     crs="EPSG:2100").to_file(shp)
+    archive = tmp_path / "src.zip"
+    with zipfile.ZipFile(archive, "w") as z:
+        for f in shp.parent.iterdir():
+            z.write(f, f.name)
+    edition = {"value": "2026-12-15T14:37:18"}
+    calls = []
+
+    def resources(session=None, timeout=60):
+        calls.append(1)
+        return {"kritis": {"url": "https://example/periferia_kritis.zip", "size": None,
+                           "last_modified": edition["value"], "name": "Crete"}}
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def raise_for_status(self):
+            pass
+
+        def iter_content(self, chunk_size):
+            yield archive.read_bytes()
+
+    class Session:
+        downloads = 0
+
+        def get(self, url, stream, timeout):
+            Session.downloads += 1
+            return Response()
+
+    monkeypatch.setattr(hellenic_cadastre, "cadastre_resources", resources)
+    cache = tmp_path / "greece_cadastre"
+    parcels = hellenic_cadastre.cadastre_parcels(box(-5, -5, 50, 50), cache, region="kritis",
+                                                 area_crs="EPSG:2100", session=Session())
+    assert list(parcels["kaek"]) == ["170380401002"] and parcels.crs.to_epsg() == 2100
+    assert parcels["updated"].iloc[0] == "2026-12-14" and Session.downloads == 1
+    # Within check_days, no listing asked; after it, a new edition downloads again.
+    hellenic_cadastre.download_region("kritis", cache, session=Session())
+    assert len(calls) == 1
+    hellenic_cadastre.download_region("kritis", cache, session=Session(), check_days=0)
+    assert Session.downloads == 1
+    edition["value"] = "2027-01-15T10:00:00"
+    hellenic_cadastre.download_region("kritis", cache, session=Session(), check_days=0)
+    assert Session.downloads == 2
+    with pytest.raises(ValueError):
+        hellenic_cadastre.download_region("atlantis", cache)
+
+
 def test_dem_source(tmp_path):
     import rasterio
     from rasterio.transform import from_origin

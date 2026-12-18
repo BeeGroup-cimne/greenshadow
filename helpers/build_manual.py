@@ -40,11 +40,11 @@ MANUAL = ROOT / "docs" / "manual"
 IMAGES = ROOT / "docs" / "images" / "manual"
 IMAGE_LINK = "../images/manual/"
 DEFAULT_ALPICAT = pathlib.Path(os.environ.get("GREENSHADOW_ALPICAT",
-                                              "/mnt/data2/greenshadow/Alpicat"))
+                                              "/mnt/data2/greenshadow/results/Spain/Alpicat"))
 DEFAULT_PRADAMANO = pathlib.Path(os.environ.get("GREENSHADOW_PRADAMANO",
-                                                "/mnt/data2/greenshadow/Pradamano"))
+                                                "/mnt/data2/greenshadow/results/Italy/Pradamano"))
 DEFAULT_TYBAKIO = pathlib.Path(os.environ.get("GREENSHADOW_TYBAKIO",
-                                              "/mnt/data2/greenshadow/Tybakio"))
+                                              "/mnt/data2/greenshadow/results/Greece/Tybakio"))
 
 #: Alpicat (Segrià, Lleida): where the clear-sky sun of the crop-light
 #: figures and the solstice shadows are worked out.
