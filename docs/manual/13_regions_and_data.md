@@ -143,35 +143,43 @@ an export (`--hedno-csv`); without it every connection is precomputed with
 <!-- BEGIN GENERATED: crete_tybakio -->
 |  | Value |
 |---|---|
-| Area | Tympaki municipal unit (Δημοτική Ενότητα Τυμπακίου), 15,599 ha |
-| Parcels | 15,842 cells of 100 m; no cadastre there yet |
-| Crop from | corine_2018 9,752, none 5,171, osm 600, eucropmap_2022 149, osm_greenhouse 106, osm_farmland 45, osm_orchard_assumed_olive 19 |
-| Agricultural parcels | 10,031 on 9,614 ha |
-| By crop | olive 6,318, unknown 3,398, grazing 103, cereal 102, vineyard 95, grain_legumes 14, forage 1 |
-| Left out | archaeological sites 802, greenhouse 106, buildings 13, transitional waters 5 |
-| Mostly in Natura 2000 / flood zones | 3,292 / 930 |
-| Buildings (Overture) | 14,636 (OpenStreetMap 8,893, Microsoft 5,743); cut out of 4,225 parcels (465 ha) |
+| Area | Tympaki municipal unit (Δημοτική Ενότητα Τυμπακίου), 15,613 ha |
+| Parcels | 64,734 the cadastre's, 1 cells of 100 m |
+| Crop from | corine_2018 47,217, none 10,296, osm 4,289, osm_greenhouse 1,533, eucropmap_2022 985, osm_farmland 326, osm_orchard_assumed_olive 84, osm_meadow 5 |
+| Agricultural parcels | 48,527 on 9,356 ha |
+| By crop | olive 30,321, unknown 16,146, cereal 861, vineyard 797, grazing 341, forage 43, grain_legumes 18 |
+| Left out | archaeological sites 4,880, buildings 1,852, greenhouse 1,533, transitional waters 1 |
+| Mostly in Natura 2000 / flood zones | 3,570 / 4,173 |
+| Buildings (Overture) | 14,636 (OpenStreetMap 8,893, Microsoft 5,743); cut out of 11,550 parcels (437 ha) |
 | DEM | 10 m, 2,200 × 3,786 cells (the area and 5 km around); the partner's contours on 0% of the cells, GLO-30 the rest |
 | Grid within 15 km | 4 nodes (2 substations), 7 lines on 414 km, 1 of them the partner's |
-| Parcels laid out | 10,030, 10,013 with a positive NPV (pv_field 10,003, agrivoltaic 10) |
-| Their best | 11,763 MWp, 17,230 GWh/year |
+| Parcels laid out | 14,411, 14,277 with a positive NPV (pv_field 14,246, agrivoltaic 31) |
+| Their best | 7,068 MWp, 10,482 GWh/year |
 <!-- END GENERATED: crete_tybakio -->
 
-**Reading the result.** PV fields are the best system on almost every cell,
-mostly the dense East-West tents at 10° (1.37 MWp/ha): on a whole hectare
-of olive grove, whose margin is low, they out-earn every agrivoltaic
-system. Keeping the farm changes that: with the crop's production at 60 %
-or more, 3,802 cells still have a feasible system. The cells on hillsides
-are kept: the median fixed south-facing yield is 1,652 kWh/kWp on flat
-cells and 1,480 on slopes over 20°. Cutting the buildings out takes 465 ha
-of ground but 7 % of the peak power (941 MWp): the layouts keep their
-setback around every house and greenhouse, and the Messara's greenhouses
-are many. A cell is a hectare, not a farm, so these are the unit's
-potential, not projects; HMU's parcels would replace them. The yields and
-the buildings' share are from the run on the contours (November 2026); on
-GLO-30 with the corrected weather (2026-12-17) the positive-NPV cells give
-0.7 % less energy (17,230 against 17,344 GWh/year), and Heraklion's
-municipal unit 3.2 % less (9,759 against 10,082).
+**Reading the result.** The run of 2026-12-18 lays out the cadastre's
+parcels (data.gov.gr). PV fields are the best system on almost every
+parcel: on olive groves, whose margin is low, they out-earn every
+agrivoltaic system. Keeping the farm changes that: with the crop's
+production at 60 % or more, 5,020 parcels still have a feasible system,
+3,488 of them with a positive NPV (579 MWp).
+
+- **Small plots:** 46,880 of the 64,734 plots are under the layouts'
+  0.2 ha minimum (3,654 ha) and get no scenario, and every plot keeps its
+  own setbacks. The parcels laid out cover 6,198 ha, against 9,614 ha of
+  100 m cells in the run before, and give 10,482 GWh/year against 17,230.
+  These are plots as they are owned; neighbours building together would
+  lay out more.
+- **Grid:** Greece publishes no capacity per node, so nothing limits what
+  connects. Along the roads, the parcels' best share one tree of lines to
+  the 20 kV busbar at Tympaki: 13,779 plants, 5.3 GW, up to 533 circuits on
+  the last stretch. That is the size of the demand, not a feasible grid.
+- **Earlier runs:** on 100 m cells and the partner's contours (November
+  2026) the median fixed south-facing yield was 1,652 kWh/kWp on flat
+  cells and 1,480 on slopes over 20°, and cutting the buildings out took
+  7 % of the peak power. The Heraklion municipal unit, whose town has had
+  cadastral parcels since November, changed little with data.gov.gr's:
+  8,631 parcels with a positive NPV and 9,751 GWh/year (9,759 before).
 
 ## Adding a region
 

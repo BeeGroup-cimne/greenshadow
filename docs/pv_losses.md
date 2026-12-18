@@ -130,12 +130,12 @@ and the losses fall back to ERA5-Land at the centroid.
 | Pilot | Bands of the parcels (median heights) | `f_temp`, fixed South 30°, by band | Against ERA5-Land at the centroid |
 |---|---|---|---|
 | Alpicat (stations) | 2: 257 m (73 %), 326 m | 0.9623, 0.9630 | +0.27 %, +0.34 % |
-| Tybakio (sea, no stations) | 24: 0–2,226 m, 49 m holding 44 % | 0.9574 (0 m), 0.9609 (49 m), 0.9708 (1,150 m), 0.9806 (2,226 m) | −0.34 % on the shore to +1.78 % at the top |
-| Heraklion (sea, no stations) | 8: 0–645 m, 44 m holding 69 % | 0.9610 (44 m), 0.9622 (247 m), 0.9655 (645 m) | |
+| Tybakio (sea, no stations) | 23: 0–2,255 m, 46 m holding 59 % | 0.9574 (0 m), 0.9609 (46 m), 0.9811 (2,255 m) | −0.34 % on the shore to +1.78 % at the top |
+| Heraklion (sea, no stations) | 7: 0–522 m, 44 m holding 69 % | 0.9610 (44 m), 0.9622 (247 m), 0.9643 (522 m) | |
 
-From the runs of 2026-12-17 (`site_loss_factors_parcels.csv`); the last
-column from the checks made before them, which had 23 bands at Tybakio on
-the contours' DEM.
+From the runs of 2026-12-17 (Alpicat) and 2026-12-18 (Crete, on the
+cadastre's parcels; `site_loss_factors_parcels.csv`); the last column from
+the checks made before them, on the contours' DEM.
 
 At Alpicat the gain is the stations': XEMA's daily minima are 2.9 K below
 ERA5-Land's, its maxima 0.4 K. At Tybakio it is the height: the grid's lapse

@@ -89,6 +89,12 @@ detail.
   and the coastline from any land polygon (1.7.1). greenshadow loads ERA5-Land
   in `instantaneous` mode, so its weather values are unchanged; the cached
   files are renamed once to `..._instantaneous.parquet` on the next load.
+- **Docs: results of the Crete reruns of 2026-12-18** on data.gov.gr's
+  cadastre with the connection lines along the roads: Tybakio 14,411
+  parcels laid out (46,880 plots under 0.2 ha), 10,482 GWh/year against
+  17,230 on 100 m cells; Heraklion nearly unchanged (9,751 GWh/year); the
+  shared lines of each (`parcel_sources.md`, `grid_connection.md`,
+  `pv_losses.md`, manual chapter 13).
 - **Docs: results of the reruns of 2026-12-17** with the weather corrections
   and, in Crete, GLO-30: Alpicat (roofs 67.72 GWh/year, +0.5 %; PV fields
   1,271.3 GWh/year, −1.4 %; `example_run_alpicat.md`, `crop_light.md` and

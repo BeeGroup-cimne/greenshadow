@@ -44,14 +44,14 @@ Lines are built along roads and tracks, so the connection follows them ([`grid_r
 - **Graph:** `RoadRouter`, the ways as an undirected graph with a vertex at least every 150 m; sites snap to the main network, its largest connected component.
 - **Route:** straight from the site to its nearest road vertex, along the roads by the shortest way, straight on to the connection point. The least-cost method weighs every candidate by its route.
 - **No route**, and the straight line times `routing_factor` instead, when no road joins the two, when going to the roads is longer than the straight line, or when the route is more than three times the straight line.
-- Over Tybakio's parcels, 99.8 % of the connections are routed, at a median 1.18 times the straight line.
+- Over Tybakio's parcels (2026-12-18), all 13,779 of the best's connections are routed, at a median 1.18 times the straight line; over Heraklion's, 99.9 %.
 - `PipelineConfig.grid_routes=False` keeps the straight lines.
 
 ### 2.2 Shared lines
 
 In the sequential mode (§4) the medium-voltage plants that connect to the same point share their line (`shared_routes`):
 
-- **Grouping:** by connection point, so within the capacity the node publishes, since the sequential mode gives each node no more than that. A node without published capacity (Greece, Italy) limits nothing, and all its plants form one group.
+- **Grouping:** by connection point, so within the capacity the node publishes, since the sequential mode gives each node no more than that. A node without published capacity (Greece, Italy) limits nothing, and all its plants form one group: at Tybakio 13,779 plants, 5.3 GW, in one tree to the Tympaki busbar. A plant tapping a medium-voltage line has a point of its own and shares nothing (most of Heraklion's 479 groups).
 - **Tree:** each plant's shortest way to the point; the ways merge where they meet. Every stretch carries the power of the plants behind it, in as many circuits as `mv_circuit_max_kw` (10 MW: an LA-110 line at 25 kV, about 12 MVA, planned at 80 %) needs.
 - **Cost:** each stretch's line is split between the plants on it by their power, and so are the stretch from the road to the point and the switchgear there (one bay per circuit). The step-up substation and the plant's own way to the road stay its own. The shares add up to the cost of the tree.
 - **Loss:** a plant's energy loses on every stretch it runs the loss of the power flowing there (I²R is proportional to the power and the length of each circuit).
@@ -174,7 +174,7 @@ With every parcel built, the totals are a ceiling, not a forecast. They show whe
 ## 10. Limitations
 
 - **Routes follow OSM's roads**, not field edges or the distributor's own corridors; where OSM lacks a track the route detours, or falls back to the straight line times 1.3.
-- **Shared lines** are drawn for the parcels' best in the sequential mode only; roofs, and the other modes, keep each plant's own line. A node with no published capacity groups every plant that reaches it, however many: in Crete a few hundred MW in one tree.
+- **Shared lines** are drawn for the parcels' best in the sequential mode only; roofs, and the other modes, keep each plant's own line. A node with no published capacity groups every plant that reaches it, however many: in Crete up to 5.3 GW in one tree, the demand rather than a feasible grid.
 - **Taps are approximate.**
   - A tap's feeder is the substation its OSM network reaches, so the network must be mapped from end to end.
   - Around Alpicat OSM has almost no medium-voltage line, so taps rarely appear.

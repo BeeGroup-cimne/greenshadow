@@ -269,23 +269,31 @@ by `crete_data.partner_layer`):
   habitats and critical bird habitats, habitat types, species habitats.
 - **`distance_to_road_m`:** from the parcel to the partner's road network.
 
-**Tympaki municipal unit, Heraklion (November 2026, before the national
-cadastre: cells only; a rerun lays out its parcels):**
-- **Cells:** 15,842 over 156 km²; 10,044 agricultural (9,961 ha).
-- **Crops:** CORINE gives 9,752 cells, OSM 664, the crop map 149. Among the
-  agricultural cells: olive 6,319, unknown 3,410, grazing 103, cereal 102,
-  vineyard 95.
-- **Excluded:** 802 cells on archaeological sites (Phaistos and its
-  surroundings), 106 under greenhouses, 5 in transitional waters.
-- **Flags:** 3,292 cells are mostly in Natura 2000, 930 in flood zones.
-- **Time:** about 7 minutes on the first run (OSM land use, CORINE and the
-  crop map are read once), about 2 minutes after.
+**Tympaki municipal unit, Heraklion (2026-12-18, the cadastre of
+data.gov.gr):**
+- **Parcels:** 64,734 of the cadastre's and one 100 m cell where it has
+  none; 48,527 agricultural (9,356 ha).
+- **Crops:** CORINE gives 47,217 parcels, OSM 4,289 (and 1,533
+  greenhouses), the crop map 985. Among the agricultural parcels: olive
+  30,321, unknown 16,146, cereal 861, vineyard 797, grazing 341.
+- **Excluded:** 4,880 parcels on archaeological sites (Phaistos and its
+  surroundings), 1,852 mostly built, 1,533 under greenhouses.
+- **Flags:** 3,570 parcels are mostly in Natura 2000, 4,173 in flood zones.
 - **Planned** on GLO-30 and ERA5-Land 2023 with the corrections of
-  [pv_losses.md](pv_losses.md) §2.1 (2026-12-17): 75,897 scenarios over
-  10,030 cells; 10,013 with a positive NPV, 11,763 MWp and 17,230 GWh/year;
-  the best is a PV field on 10,009 cells and agrivoltaics on 21 (manual
-  chapter 13). On the partner's contours (GLO-30 filling in) the positive
-  NPV ones gave 11,821 MWp and 17,344 GWh/year.
+  [pv_losses.md](pv_losses.md) §2.1: 102,263 scenarios over 14,411 parcels
+  (46,880 plots are under the 0.2 ha minimum); 14,277 with a positive NPV,
+  7,068 MWp and 10,482 GWh/year; the best is a PV field on 14,246 and
+  agrivoltaics on 31 (manual chapter 13).
+- **Before** (2026-12-17, 100 m cells, 15,842 of them): 10,013 cells with
+  a positive NPV, 11,763 MWp and 17,230 GWh/year on 9,614 ha laid out,
+  against 6,198 ha now. On the partner's contours (November 2026) the
+  cells gave 17,344 GWh/year.
+
+**Heraklion municipal unit, with data.gov.gr's cadastre (2026-12-18):**
+49,171 of the cadastre's parcels and 4,605 cells on the hills it does not
+cover; 8,836 laid out, 8,631 with a positive NPV, 4,921 of them cadastral:
+6,846 MWp, 9,751 GWh/year; 4,864 keep 60 % of the crop. Little changes
+from the Region's WFS: the town was covered by both.
 
 ## 7. Limitations
 
