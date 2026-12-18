@@ -135,6 +135,7 @@ class CreteAreaPipeline(SolarPipeline):
     """
 
     country = "Greece"
+    country_code = "GR"
     price_zone = "GR"
 
     def __init__(self, place: str, config: CreteConfig, name: Optional[str] = None):

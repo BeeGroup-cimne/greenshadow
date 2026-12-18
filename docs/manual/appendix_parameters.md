@@ -196,6 +196,8 @@ changes the crop. The pitches are by system.
 <!-- BEGIN GENERATED: appendix_sources -->
 | Key | Source | URL |
 |---|---|---|
+| `iec_61400_1` | IEC 61400-1:2019, wind turbine classes by reference wind speed | – |
+| `global_wind_atlas` | Global Wind Atlas 3 (DTU, World Bank), CC BY 4.0 | https://globalwindatlas.info |
 | `estimate` | Starting estimate, to be calibrated with installer quotes | – |
 | `sunstore_2026_10` | sun.store PV Index, October 2026 (via PV Tech) | https://www.pv-tech.org/european-solar-module-and-inverter-prices-rose-in-october/ |
 | `it_guidelines_2022` | MITE, CREA, GSE, ENEA, RSE - Linee Guida in materia di Impianti Agrivoltaici, June 2022 (section 4) | – |

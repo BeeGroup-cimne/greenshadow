@@ -55,6 +55,7 @@ import os
 import geopandas as gpd
 import numpy as np
 import pandas as pd
+import shapely
 from dataclasses import dataclass, field
 from typing import Any, Dict, Optional, Sequence
 
@@ -203,6 +204,25 @@ class PipelineConfig:
     # False: straight lines times the catalogue's routing factor.
     grid_routes: bool = True
 
+    # Visibility (greenshadow.visibility): the share of the land within each
+    # of visibility_radii_m from which a structure on each parcel - and on a
+    # visibility_spacing_m grid over the area - is seen by someone on the
+    # ground, at the PV systems' heights (1-6 m) and the wind turbines'
+    # (50-200 m); on a visibility_resolution_m grid of GLO-30, the run's DEM
+    # and DSM and ESA WorldCover (kept in worldcover_dir).
+    visibility: bool = True
+    visibility_radii_m: Sequence[float] = (1000.0, 5000.0, 10000.0, 20000.0)
+    visibility_resolution_m: float = 30.0
+    visibility_spacing_m: float = 100.0
+    worldcover_dir: Optional[str] = None        # default: {wd}/worldcover
+    # Wind (greenshadow.wind): the Global Wind Atlas' indicators (kept per
+    # country in gwa_dir) on every parcel, and the catalogue's reference
+    # turbine placed over the area and valued at wind_price_eur_mwh (None:
+    # the PV's fixed price) - reported beside the PV, never part of it.
+    wind: bool = True
+    gwa_dir: Optional[str] = None               # default: {wd}/global_wind_atlas
+    wind_price_eur_mwh: Optional[float] = None
+
     # Electricity prices (greenshadow.prices). By default every scenario sells
     # at economics.electricity_price_eur_mwh. With economics.price_mode=
     # "capture" each parcel scenario is valued at what its own hourly output
@@ -249,6 +269,10 @@ class PipelineConfig:
             self.grid_data_dir = os.path.join(self.wd, "grid_capacity")
         if self.price_data_dir is None:
             self.price_data_dir = os.path.join(self.wd, "prices")
+        if self.worldcover_dir is None:
+            self.worldcover_dir = os.path.join(self.wd, "worldcover")
+        if self.gwa_dir is None:
+            self.gwa_dir = os.path.join(self.wd, "global_wind_atlas")
 
     @property
     def simulated_year(self) -> int:
@@ -343,6 +367,9 @@ class PipelineResult:
     parcel_pv_best: Any = None
     parcel_pv_tables: Any = None
     grid: Any = None            # grid_data.GridData, written under {out_dir}/grid
+    visibility: Any = None      # per parcel, visibility.parcel_visibility
+    wind_turbines: Any = None   # the turbines placed, wind.wind_scenarios
+    parcel_wind: Any = None     # per parcel, wind.wind_scenarios
 
 
 class SolarPipeline:
@@ -354,12 +381,14 @@ class SolarPipeline:
     reused on the next run, so a run that stops part-way resumes where it
     stopped.
 
-    ``country`` names the folder of the region's runs, in English.
+    ``country`` names the folder of the region's runs, in English;
+    ``country_code`` is its ISO 3166 code (the Global Wind Atlas' country).
     ``price_zone`` is the region's day-ahead bidding zone
     (``prices.BIDDING_ZONES``), unless the config names one.
     """
 
     country: Optional[str] = None
+    country_code: Optional[str] = None
     price_zone: Optional[str] = None
 
     def __init__(self, name: str, config: PipelineConfig):
@@ -586,6 +615,16 @@ class SolarPipeline:
 
             result.canopy = self._canopy(aoi, terrain)
 
+            if result.parcels is not None and len(result.parcels):
+                self._parcel_ids(result.parcels)
+                if cfg.wind:
+                    with section_context("Wind", level=2):
+                        result.wind_turbines, result.parcel_wind = self._wind(
+                            aoi, terrain, result)
+                if cfg.visibility:
+                    with section_context("Visibility", level=2):
+                        result.visibility = self._visibility(aoi, terrain, result)
+
             if cfg.days:
                 with section_context("Solar Shading Analysis", level=2):
                     for day in cfg.days:
@@ -703,6 +742,155 @@ class SolarPipeline:
         info(f"Roads for the connection lines: {len(roads)} OSM ways, "
              f"{roads.geometry.length.sum() / 1000:,.0f} km")
         return roads
+
+    @staticmethod
+    def _parcel_ids(parcels):
+        """``parcel_id`` on every parcel, as the parcel planner names them."""
+        if "parcel_id" not in parcels:
+            from ..rural_parcels import sigpac_parcel_id
+            parcels["parcel_id"] = sigpac_parcel_id(parcels)
+
+    def _wind(self, aoi, terrain: TerrainModels, result: PipelineResult):
+        """
+        The Global Wind Atlas over the area (``wind/gwa_*.tif``) and the
+        reference turbines placed and valued over the parcels
+        (``wind.wind_scenarios``), written to ``wind.gpkg``; ``(None, None)``
+        when it fails.
+        """
+        from .. import wind as wd
+        from ..overture import overture_buildings
+        from ..pv_catalogue import load_catalogue
+
+        cfg = self.config
+        if self.country_code is None:
+            warning("No country code for the Global Wind Atlas: no wind")
+            return None, None
+        parcels = result.parcels
+        crs = parcels.crs
+        area = gpd.GeoSeries([aoi], crs=4326).to_crs(crs).iloc[0]
+        try:
+            paths = wd.download_gwa(self.country_code, cfg.gwa_dir)
+            paths = wd.clip_gwa(paths, area, crs, self.path("wind"))
+            catalogue = load_catalogue()
+            turbine = wd.Turbine.from_catalogue(catalogue)
+            buildings = None
+            try:
+                buildings = overture_buildings(
+                    shapely.buffer(area, turbine.setback_buildings_m),
+                    self.path("wind"), crs=crs)
+            except Exception as exc:
+                warning(f"No buildings for the turbines' setback ({exc})")
+            slope = self._sampler(terrain.dem_slope, crs, scale=np.degrees)
+            turbines, per_parcel = wd.wind_scenarios(
+                parcels, id_column="parcel_id", gwa_paths=paths, turbine=turbine,
+                economics=cfg.economics, catalogue=catalogue, buildings=buildings,
+                slope=slope, price_eur_mwh=cfg.wind_price_eur_mwh)
+        except Exception as exc:
+            warning(f"No wind ({exc})")
+            return None, None
+        self._write_wind(turbines, per_parcel, parcels)
+        if len(turbines):
+            paying = turbines[turbines.npv_eur > 0]
+            info(f"{len(turbines)} turbines of {turbine.rated_kw / 1000:g} MW "
+                 f"(hub {turbine.hub_m:g} m, rotor {turbine.rotor_m:g} m): "
+                 f"{turbines.energy_mwh.sum() / 1000:,.1f} GWh/year, capacity factor "
+                 f"{turbines.capacity_factor.mean():.2f}; {len(paying)} with a positive NPV "
+                 f"at {turbines.price_eur_mwh.iloc[0]:g} EUR/MWh")
+        else:
+            info("No turbine fits: no eligible land far enough from the buildings")
+        speed = per_parcel.get("wind_speed_100m")
+        if speed is not None and speed.notna().any():
+            info(f"Mean wind speed at 100 m over the parcels: {speed.mean():.1f} m/s "
+                 f"({speed.min():.1f}-{speed.max():.1f})")
+        return turbines, per_parcel
+
+    def _write_wind(self, turbines, per_parcel, parcels):
+        path = self.path("wind.gpkg")
+        if os.path.exists(path):
+            os.remove(path)
+        if len(turbines):
+            turbines.to_file(path, layer="wind_turbines", driver="GPKG")
+        frame = parcels[["parcel_id", "geometry"]].merge(
+            per_parcel, left_on="parcel_id", right_index=True, how="inner")
+        gpd.GeoDataFrame(frame, geometry="geometry", crs=parcels.crs).to_file(
+            path, layer="wind_parcels", driver="GPKG", mode="a" if len(turbines) else "w")
+
+    @staticmethod
+    def _sampler(raster, crs, scale=None):
+        """``points -> values`` of ``raster`` at the cells the points fall in; or None."""
+        if raster is None or not os.path.exists(raster):
+            return None
+
+        def sample(points):
+            import rasterio
+
+            points = np.asarray(points, dtype=float).reshape(-1, 2)
+            out = np.full(len(points), np.nan)
+            with rasterio.open(raster) as src:
+                xy = gpd.GeoSeries(shapely.points(points), crs=crs).to_crs(src.crs)
+                values = np.array([v[0] for v in src.sample(
+                    zip(xy.x.to_numpy(), xy.y.to_numpy()))], dtype=float)
+                if src.nodata is not None:
+                    values[values == src.nodata] = np.nan
+                out[:] = values
+            return scale(out) if scale is not None else out
+        return sample
+
+    def _visibility(self, aoi, terrain: TerrainModels, result: PipelineResult):
+        """
+        Each parcel's visibility (``visibility.parcel_visibility``), written
+        to ``visibility/parcel_visibility.gpkg``; the map over the area
+        (``visibility/visible_share.tif``); and the turbines' own, added to
+        ``wind.gpkg``. Only the parcels the planner can lay out are looked
+        at. None when it fails.
+        """
+        from .. import visibility as vis
+
+        cfg = self.config
+        parcels = result.parcels
+        crs = parcels.crs
+        area = gpd.GeoSeries([aoi], crs=4326).to_crs(crs).iloc[0]
+        heights = vis.PV_HEIGHTS_M + vis.WIND_HEIGHTS_M
+        radii = tuple(sorted(cfg.visibility_radii_m))
+        candidates = parcels[parcels.geometry.area >= 2000.0]
+        if "pv_excluded" in candidates:
+            candidates = candidates[~candidates["pv_excluded"].fillna(False).astype(bool)]
+        try:
+            grid = vis.build_visibility_grid(
+                area, crs, radius_m=max(radii), glo30_dir=cfg.glo30_dir,
+                worldcover_dir=cfg.worldcover_dir, resolution_m=cfg.visibility_resolution_m,
+                dem=terrain.dem, dsm=terrain.dsm)
+            table = vis.parcel_visibility(candidates, grid, id_column="parcel_id",
+                                          heights=heights, radii_m=radii,
+                                          spacing_m=cfg.visibility_spacing_m)
+            vis.visibility_map(area, grid, self.path("visibility", "visible_share.tif"),
+                               spacing_m=cfg.visibility_spacing_m, heights=heights,
+                               radii_m=radii)
+        except Exception as exc:
+            warning(f"No visibility ({exc})")
+            return None
+        frame = candidates[["parcel_id", "geometry"]].merge(
+            table, left_on="parcel_id", right_index=True, how="inner")
+        gpd.GeoDataFrame(frame, geometry="geometry", crs=crs).to_file(
+            self.path("visibility", "parcel_visibility.gpkg"), layer="parcel_visibility",
+            driver="GPKG")
+        pv = vis.column(3.0, min(radii[-1], 5000.0))
+        if pv in table:
+            info(f"{len(table)} parcels: a 3 m structure is seen from a median "
+                 f"{table[pv].median():.1f} % of the land within "
+                 f"{min(radii[-1], 5000.0) / 1000:g} km")
+        turbines = result.wind_turbines
+        if turbines is not None and len(turbines):
+            share = vis.visible_share(grid, shapely.get_coordinates(turbines.geometry.values),
+                                      vis.WIND_HEIGHTS_M, radii)
+            for i, h in enumerate(vis.WIND_HEIGHTS_M):
+                for j, r in enumerate(radii):
+                    turbines[vis.column(h, r)] = share[:, i, j]
+            self._write_wind(turbines, result.parcel_wind, parcels)
+            tip = vis.column(200.0, radii[-1])
+            info(f"The turbines' tips (200 m) are seen from a median "
+                 f"{turbines[tip].median():.1f} % of the land within {radii[-1] / 1000:g} km")
+        return table
 
     def _load_weather(self, aoi):
         if not self.config.include_weather:
@@ -1495,6 +1683,7 @@ class SolarPipeline:
                 output_matrix_path=self.path("parcel_pv_crop_system_matrix.csv"),
                 progress=True,
                 prices=self._prices(),
+                visibility=result.visibility,
                 **self._loss_options("parcels", result),
             )
             options.update(cfg.parcel_pv_options)

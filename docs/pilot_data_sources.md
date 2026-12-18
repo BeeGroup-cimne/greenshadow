@@ -31,7 +31,10 @@ partner's own data).
 | Grid topology | OpenStreetMap, Geofabrik extract of the region (`cataluna`, `portugal`, `italy/nord-est`, `greece`) | HTTP (`.osm.pbf`, read with pyrosm) | Substations, transformers, lines and cables, solar plants already mapped | Open, ODbL 1.0 | `{wd}/hypercadaster_ES/os_maps/` |
 | Hourly weather | Copernicus ERA5-Land and ERA5 single levels | CDS API, or the ARCO Zarr store | Irradiance (global, direct), temperature, wind, cloud cover at one point | Free account: `~/.cdsapirc` | `{wd}/weather/` |
 | Day-ahead prices | ENTSO-E Transparency Platform | REST API | Hourly prices of the bidding zone (`ES`, `PT`, `IT_NORD`, `GR`), for `price_mode="capture"` | Free account: token in `ENTSOE_API_KEY` (or an export, `--price-csv`) | `{wd}/prices/` |
-| Building footprints and uses | Overture Maps (OSM and Microsoft's ML buildings) | S3 / GeoParquet (DuckDB) | Footprints with their OSM use; roofs' use outside Spain, buildings cut out of Crete's parcels | Open, ODbL | `{wd}/pt_data`, `{wd}/fvg_data`, `{wd}/crete_data` |
+| Wind resource | Global Wind Atlas 3 (DTU, World Bank), 250 m | HTTP, the atlas' country API (`wind.download_gwa`) | Mean wind speed and power density at 10-200 m, IEC class I-III capacity factors, Weibull A and k, air density | Open, CC BY 4.0 | `{wd}/global_wind_atlas/<ISO3>/` |
+| Land cover | ESA WorldCover 2021 v200, 10 m | AWS S3, public (3 x 3 degree tiles) | Water, tree cover and built-up for the visibility | Open, CC BY 4.0 | `{wd}/worldcover/` |
+| Surface beyond the area | Copernicus DEM GLO-30 | S3 (public bucket) | Ground and surface of the visibility within 20 km | Open | `{wd}/copernicus_dem/` |
+| Building footprints and uses | Overture Maps (OSM and Microsoft's ML buildings) | S3 / GeoParquet (DuckDB) | Footprints with their OSM use; roofs' use outside Spain, buildings cut out of Crete's parcels, the turbines' setback | Open, ODbL | `{wd}/pt_data`, `{wd}/fvg_data`, `{wd}/crete_data`, each run's `wind/` |
 
 ## 2. Catalonia (Spain)
 

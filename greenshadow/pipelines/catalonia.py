@@ -101,6 +101,7 @@ class CataloniaMunicipalityPipeline(LidarRoofs, SolarPipeline):
     """
 
     country = "Spain"
+    country_code = "ES"
     price_zone = "ES"
 
     def __init__(self, cadastral_code: str, config: CataloniaConfig,

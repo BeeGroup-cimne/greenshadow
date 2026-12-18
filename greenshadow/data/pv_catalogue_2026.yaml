@@ -16,6 +16,11 @@ currency: EUR
 region: ES
 
 sources:
+  iec_61400_1:
+    title: IEC 61400-1:2019, wind turbine classes by reference wind speed
+  global_wind_atlas:
+    title: Global Wind Atlas 3 (DTU, World Bank), CC BY 4.0
+    url: https://globalwindatlas.info
   estimate:
     title: Starting estimate, to be calibrated with installer quotes
   sunstore_2026_10:
@@ -310,3 +315,31 @@ grid:
   IT: null
   PT: null
   GR: null
+
+# ------------------------------------------------------------------
+# Wind: the reference turbine of greenshadow.wind
+# ------------------------------------------------------------------
+# A current onshore turbine of the 5-6 MW class, placed over each run's
+# area on eligible land (parcels not excluded, away from buildings, on
+# gentle slopes), at least spacing_rotors rotors apart. Its energy is
+# the Global Wind Atlas' capacity factor of its IEC class (chosen by the
+# mean wind speed at 100 m: class I from iec1_min_speed, II from
+# iec2_min_speed, III below) less losses (wakes, availability, electrical).
+# A site below min_capacity_factor (gross) gets no turbine.
+wind:
+  rated_kw: {central: 5600.0, unit: kW, source: estimate, date: "2026-12"}
+  rotor_m: {central: 160.0, unit: m, source: estimate, date: "2026-12"}
+  hub_m: {central: 120.0, unit: m, source: estimate, date: "2026-12"}
+  capex_eur_kw: {low: 1100.0, central: 1350.0, high: 1650.0, unit: EUR/kW, source: estimate, date: "2026-12"}
+  opex_eur_kw_year: {low: 35.0, central: 45.0, high: 60.0, unit: EUR/kW/year, source: estimate, date: "2026-12"}
+  lifetime_years: {central: 25.0, unit: year, source: estimate, date: "2026-12"}
+  degradation_per_year: {central: 0.002, unit: "-", source: estimate, date: "2026-12"}
+  losses: {low: 0.10, central: 0.15, high: 0.20, unit: "-", source: estimate, date: "2026-12"}
+  setback_buildings_m: {low: 300.0, central: 500.0, high: 1000.0, unit: m, source: estimate, date: "2026-12"}
+  min_building_area_m2: {central: 30.0, unit: m2, source: estimate, date: "2026-12"}
+  spacing_rotors: {central: 4.0, unit: "-", source: estimate, date: "2026-12"}
+  max_slope_deg: {central: 15.0, unit: deg, source: estimate, date: "2026-12"}
+  footprint_ha: {central: 0.5, unit: ha, source: estimate, date: "2026-12"}
+  min_capacity_factor: {low: 0.15, central: 0.20, high: 0.25, unit: "-", source: estimate, date: "2026-12"}
+  iec1_min_speed: {central: 8.5, unit: m/s, source: iec_61400_1, date: "2019-02"}
+  iec2_min_speed: {central: 7.5, unit: m/s, source: iec_61400_1, date: "2019-02"}

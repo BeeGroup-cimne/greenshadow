@@ -102,11 +102,20 @@ A region subclasses `SolarPipeline` and implements its hooks:
    class raster and a surface without vegetation; aged from
    `acquisition_date()` to the simulated year when
    `grow_vegetation_to_simulated_year`.
-9. **Each day in `days`**: sun table, hillshades with the canopy, the same
+9. **Wind** (`wind`, [wind.md](wind.md)), when there are parcels: the
+   Global Wind Atlas' indicators on every parcel and the reference turbines
+   placed and valued over the area, `wind.gpkg`. A failure is reported and
+   the run goes on.
+10. **Visibility** (`visibility`, [visibility.md](visibility.md)), when there
+   are parcels: the share of the land within 1-20 km from which a 1-6 m PV
+   structure on each parcel, and a 50-200 m turbine, is seen; the map over
+   the area; the turbines' own. The parcel planner then reports it beside
+   every scenario.
+11. **Each day in `days`**: sun table, hillshades with the canopy, the same
    without vegetation, elevated shadows at `elevated_height_m` (skipped when
    DSM and DEM are the same raster), videos (`daily_videos`), and the daily
    irradiation.
-10. **The `year`**: sun table, hillshades with the canopy, irradiation modes
+12. **The `year`**: sun table, hillshades with the canopy, irradiation modes
    `total`, `fourier_poa` and `fourier_decomposition` in one pass, rooftop
    PV, then - when there are parcels - hillshades without vegetation, the
    `fourier_poa`, `vertical_basis` and `tracking_basis` modes on them, and
@@ -114,7 +123,7 @@ A region subclasses `SolarPipeline` and implements its hooks:
    the roofs and parcels are worked out per elevation band of them, on the
    weather corrected to each band's height (`weather_corrections`,
    [pv_losses.md](pv_losses.md) §2.1).
-11. **Cleanup** of the GDAL `*.xml` side files under the area's directory
+13. **Cleanup** of the GDAL `*.xml` side files under the area's directory
     (`cleanup_xml`).
 
 A terrain without a separate surface without vegetation (a bare DEM in both
@@ -153,6 +162,8 @@ A terrain without a separate surface without vegetation (a bare DEM in both
 | `grid_refresh`, `grid_max_age_days` | False, 31 | The grid is built once for the pilot's whole region in `{grid_data_dir}/regions/<pilot>/` and clipped for each run; it is built again when older than this, when its inputs change, or with `grid_refresh` (`--grid-refresh`) ([grid_data.md](grid_data.md) §1.1) |
 | `crop_assignment`, `declared_crops` | `"declared"`, True | The crop the agrivoltaic scenarios keep - the declared one, or every crop of the catalogue - and whether to read the CAP declarations (FEGA's declared crops in Spain; the land use stands in without them) ([crop_light.md](crop_light.md) §3) |
 | `grid_assignment`, `grid_capacity_mode` | `"least_cost"`, `"sequential"` | How each roof and parcel scenario's connection is precomputed - information, never part of its value: the method that picks the connection point; whether the parcels' best claim capacity in turn, each see all of it, or ignore it (`"unconstrained"`: the demand per node) ([grid_connection.md](grid_connection.md)) |
+| `visibility`, `visibility_radii_m`, `visibility_resolution_m`, `visibility_spacing_m` | True, 1/5/10/20 km, 30 m, 100 m | The visibility of each parcel and of a grid over the area at the PV and wind heights ([visibility.md](visibility.md)); WorldCover kept in `worldcover_dir` (`{wd}/worldcover`) |
+| `wind`, `wind_price_eur_mwh` | True, None | The Global Wind Atlas (kept per country in `gwa_dir`, `{wd}/global_wind_atlas`) and the reference turbines, valued at this price (None: the PV's fixed price) ([wind.md](wind.md)) |
 | `grid_routes` | True | The connection lines follow OSM's roads (`grid/roads.parquet`), and in the sequential mode the plants of one connection point share them, each paying its share by its power ([grid_connection.md](grid_connection.md) §2.1-2.2); False: straight lines times 1.3 |
 | `roof_obstacles` | `ObstacleConfig()` | Roof obstacles, setbacks and usable area ([roof_obstacles.md](roof_obstacles.md)); None skips them and the PV planner uses its own setback |
 | `recalculate_digital_models` | False | Rebuild DSMs, DEM, SVF, crop rows, roofs, and the hillshades and irradiation made of them |
@@ -214,6 +225,8 @@ pipeline's: `Spain`, `Portugal`, `Italy` or `Greece`):
 | `grid/region.json` | The pilot region's grid it was clipped from (`{grid_data_dir}/regions/<pilot>`), for the QGIS project |
 | `grid/voronoi_cells.gpkg` | The medium-voltage substations' Voronoi cells, with their published room ([grid_connection.md](grid_connection.md)) |
 | `parcel_pv.gpkg` layers `connection_lines`, `connection_routes`, `connection_demand` | Each parcel's best to its connection point along the roads, independent and sequential; the lines the plants of one point share, by the power they carry; what the parcels ask of each node against what it publishes |
+| `wind.gpkg`, `wind/gwa_*.tif` | The turbines placed (`wind_turbines`) and every parcel's wind (`wind_parcels`); the Global Wind Atlas cut to the area ([wind.md](wind.md)) |
+| `visibility/parcel_visibility.gpkg`, `visibility/visible_share.tif` | Each parcel's visibility at every height and radius; the 100 m map, a band each ([visibility.md](visibility.md)) |
 | `site_loss_factors_roofs.csv`, `site_loss_factors_parcels.csv` | Loss factors per orientation class from the year's weather ([pv_losses.md](pv_losses.md)) |
 | `{name}.qgz`, `qgis/` | The QGIS project of the run, and what it reads that QGIS cannot open as it is (below) |
 
@@ -237,6 +250,8 @@ python -m greenshadow.qgis_project /mnt/data2/greenshadow/results/Greece/Tybakio
 |---|---|
 | PV fields and agrivoltaics | Best system per parcel and the best that keeps 60 % of the crop (one colour per system: fields in blues, agrivoltaics in warm tones), NPV per hectare (greens, quantiles), the best layout's tables, the shared grid lines along the roads (wider as they carry more MW, labelled), the grid connections and the demand per node; every scenario's layout in a hidden subgroup |
 | Rooftop PV | The best layout's modules (POA irradiation, magma), every layout's in a subgroup; roof planes by orientation (the aspect colours, flat roofs grey), obstacles, usable area, planes to review |
+| Wind | The turbines placed (blue triangles, their capacity factor), the parcels by mean wind speed at 100 m, the Global Wind Atlas' speed and power density at 100 m and class II capacity factor |
+| Visibility | The parcels by the share of the land within 5 km from which a 3 m structure is seen, and the map's bands for PV at 3 and 6 m and the turbines at 100 and 200 m (magma, 0-100 %) |
 | Grid of {region} | The grid of the pilot's whole region the run's was clipped from (`grid_capacity/regions/<pilot>`, found from `grid/region.json`, or `grid/SOURCES.txt` for older runs): lines by voltage (HV red, MV orange, LV yellow, unknown dashed grey), substations by kind and named, OSM's power features; the areas served by each node with their free MW are the run's. `Grid`, the run's own, when there is no region |
 | Parcels and crops | Crop group (olive, vineyard, cereal ... in fixed colours), excluded parcels hatched by reason, shares in Natura 2000 and flood zones; SIGPAC land use and declared crops; cadastre; CORINE in its official colours; the EU crop map; crop rows |
 | Regional layers | FVG's suitable areas, critical municipalities, PV plants, stable meadows, orchards and vineyards; PV projects in permitting; LiDAR tiles; Crete's partner layers, contours (index lines every 100 m, labelled), OSM boundaries and land use, clipped to the run |

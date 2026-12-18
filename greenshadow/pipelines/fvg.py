@@ -88,6 +88,7 @@ class FVGMunicipalityPipeline(LidarRoofs, SolarPipeline):
     """
 
     country = "Italy"
+    country_code = "IT"
     price_zone = "IT_NORD"
     # Class 1 is the survey's low vegetation (see build_terrain): left out
     # of the returns the roof planes are refined with.

@@ -8,6 +8,25 @@ detail.
 ## Unreleased
 
 ### Added
+- **Visibility** (`visibility`, `PipelineConfig.visibility`, on by
+  default): the share of the land within 1, 5, 10 and 20 km from which a
+  structure 1-6 m (PV) or 50-200 m (wind turbines) tall is seen by someone
+  on the ground (eye 2 m above the DEM), past the terrain, the DSM's trees
+  and buildings, WorldCover's cover where the surface lacks it, and the
+  Earth's curvature; on a 30 m grid of GLO-30 and the run's own DEM/DSM, a
+  CUDA viewshed (CPU twin). Per parcel (`visibility/parcel_visibility.gpkg`),
+  per scenario at its own height (`visible_pct_{r}km`, `best_visible_pct_*`;
+  scenarios gain `height_m`), as a 100 m map (`visibility/visible_share.tif`)
+  and per turbine.
+- **Wind** (`wind`, `PipelineConfig.wind`, on by default): the Global Wind
+  Atlas 3 (speed and power density at 10-200 m, IEC capacity factors,
+  Weibull, air density) per country, on every parcel; the catalogue's new
+  reference turbine (`wind` section: 5.6 MW, rotor 160 m, hub 120 m) placed
+  best first over eligible land (500 m from buildings, 4 rotors apart,
+  slopes to 15°, CF from 0.20) and valued (`wind_price_eur_mwh`);
+  `wind.gpkg`. `SolarPipeline.country_code` per region.
+- **QGIS:** Wind and Visibility groups (`style_turbines`, `style_visibility`,
+  `style_measure`).
 - **Grid connections along the roads, shared per connection point**
   (`grid_routes`, `PipelineConfig.grid_routes`, on by default): each
   connection line follows OSM's drivable ways (`load_osm_roads`, kept in

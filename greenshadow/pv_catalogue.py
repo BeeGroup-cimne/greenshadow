@@ -23,7 +23,7 @@ Plan and status: ``docs/pv_systems_costs_agrivoltaics_plan.md``.
 """
 
 import pathlib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 
 import numpy as np
@@ -166,6 +166,8 @@ class Catalogue:
     design: dict
     grid: dict
     path: str = ""
+    # The reference wind turbine and its rules (greenshadow.wind).
+    wind: dict = field(default_factory=dict)
 
     def cost(self, key, case="central"):
         """The value of cost ``key`` in variant ``case``."""
@@ -325,6 +327,7 @@ def _parse(data, path=""):
         grid={str(country): (_ranges(rules, f"grid.{country}", sources) if rules else None)
               for country, rules in (data.get("grid") or {}).items()},
         path=str(path),
+        wind=_ranges(data.get("wind"), "wind", sources),
     )
     if not catalogue.grid.get("ES"):
         raise ValueError("grid.ES is required: it stands in for countries without rules")

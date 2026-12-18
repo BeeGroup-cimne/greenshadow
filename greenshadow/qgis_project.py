@@ -553,6 +553,63 @@ def _grid_group(folder):
     return _group(f"Grid of {name}", out)
 
 
+#: The visibility map's bands on show: (column, layer name).
+VISIBILITY_LAYERS = (
+    ("visible_pct_3m_5km", "PV 3 m: seen from % of the land within 5 km"),
+    ("visible_pct_6m_5km", "PV 6 m: seen from % of the land within 5 km"),
+    ("visible_pct_3m_1km", "PV 3 m: seen from % of the land within 1 km"),
+    ("visible_pct_200m_20km", "Wind turbine tip 200 m: seen from % of the land within 20 km"),
+    ("visible_pct_100m_10km", "Wind turbine 100 m: seen from % of the land within 10 km"),
+)
+
+#: The Global Wind Atlas layers on show: (column, layer name, unit, ramp).
+WIND_LAYERS = (
+    ("wind_speed_100m", "Mean wind speed at 100 m (GWA)", "m/s", "viridis"),
+    ("power_density_100m", "Mean power density at 100 m (GWA)", "W/m²", "magma"),
+    ("cf_iec2", "Capacity factor, IEC class II turbine (GWA)", "", "viridis"),
+)
+
+
+def _visibility_group(out_dir):
+    folder = pathlib.Path(out_dir) / "visibility"
+    out = []
+    parcels = folder / "parcel_visibility.gpkg"
+    if parcels.exists():
+        out.append(_vector("Parcels: PV 3 m seen from % of the land within 5 km", parcels,
+                           "parcel_visibility", "graduated",
+                           dict(expression='"visible_pct_3m_5km"', ramp="magma", unit="%")))
+    raster = folder / "visible_share.tif"
+    if raster.exists():
+        names = _raster_info(raster)["descriptions"]
+        for column, name in VISIBILITY_LAYERS:
+            if column in names:
+                band = names.index(column) + 1
+                out.append(_raster(name, raster, "visibility",
+                                   dict(_raster_stats(raster, band=band), band=band)))
+    return _group("Visibility", out, visible=False) if out else None
+
+
+def _wind_group(out_dir):
+    out_dir = pathlib.Path(out_dir)
+    out = []
+    gpkg = out_dir / "wind.gpkg"
+    if gpkg.exists():
+        names = [n for n, _ in _vector_layers(gpkg)]
+        if "wind_turbines" in names:
+            out.append(_vector("Wind turbines (the catalogue's reference)", gpkg,
+                               "wind_turbines", "turbines"))
+        if "wind_parcels" in names:
+            out.append(_vector("Parcels: mean wind speed at 100 m", gpkg, "wind_parcels",
+                               "graduated", dict(expression='"wind_speed_100m"',
+                                                 ramp="viridis", unit="m/s")))
+    for column, name, unit, ramp in WIND_LAYERS:
+        path = out_dir / "wind" / f"gwa_{column}.tif"
+        if path.exists():
+            out.append(_raster(name, path, "measure",
+                               dict(_raster_stats(path), unit=unit, ramp=ramp)))
+    return _group("Wind", out, visible=False) if out else None
+
+
 class _ParquetStore:
     """The parquet layers, and any GeoDataFrame, in ``qgis/layers.gpkg``."""
 
@@ -742,7 +799,8 @@ def project_manifest(out_dir, *, name=None, crs=None, extra_groups: Iterable[dic
         groups.append(_parcel_pv_group(out_dir / "parcel_pv.gpkg"))
     if (out_dir / "screening.gpkg").exists():
         groups.append(_screening_group(out_dir / "screening.gpkg"))
-    for group in (_rooftop_group(out_dir), _grid_group(out_dir / "grid")):
+    for group in (_rooftop_group(out_dir), _grid_group(out_dir / "grid"),
+                  _wind_group(out_dir), _visibility_group(out_dir)):
         if group:
             groups.append(group)
     parcels = _parcels_group(out_dir, store)

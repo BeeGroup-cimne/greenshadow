@@ -101,6 +101,7 @@ class PortugalAreaPipeline(LidarRoofs, SolarPipeline):
     """
 
     country = "Portugal"
+    country_code = "PT"
     price_zone = "PT"
 
     def __init__(self, municipality: str, config: PortugalConfig,

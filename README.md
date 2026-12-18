@@ -37,6 +37,11 @@ cadastre, SIGPAC), and the solar part is region-agnostic.
   trackers, solar grazing, overhead, interspace, vertical bifacial, and
   agrivoltaics built into existing crop rows - with NPV, IRR, LCOE, payback
   and land-equivalent ratio.
+- **Visibility**: from how much of the land within 1-20 km each parcel's
+  PV (1-6 m) or a wind turbine (50-200 m) is seen, past the terrain, trees
+  and buildings, on the GPU.
+- **Wind**: the Global Wind Atlas on every parcel, and a reference turbine
+  placed over the area and valued like the PV.
 - **Pipelines**: the whole chain in one call per area, cached on disk.
 
 ## Quick start

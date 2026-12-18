@@ -263,6 +263,19 @@ def style_irradiation(layer, p):
         p, "magma", 6, lambda v: f"{v:,.0f} {unit}"))
 
 
+def style_visibility(layer, p):
+    """A share of the land, 0-100 %, on the band of ``p["band"]``."""
+    _pseudocolor(layer, p.get("band", 1), _stretch_items(
+        p, "magma", 6, lambda v: f"{v:.0f} %", lo=0.0, hi=max(p.get("p98", 100.0), 1.0)))
+
+
+def style_measure(layer, p):
+    """A quantity on its own ramp (``p["ramp"]``) and unit (``p["unit"]``)."""
+    unit = p.get("unit", "")
+    _pseudocolor(layer, p.get("band", 1), _stretch_items(
+        p, p.get("ramp", "viridis"), 6, lambda v: f"{v:,.3g} {unit}".strip()))
+
+
 def style_shade(layer, p):
     renderer = QgsSingleBandGrayRenderer(layer.dataProvider(), p.get("band", 1))
     enhancement = QgsContrastEnhancement(layer.dataProvider().dataType(1))
@@ -520,6 +533,13 @@ def style_connection_routes(layer, p):
         _labels(layer, "CASE WHEN \"n_sites\" > 1 THEN format_number(\"flow_mw\", 1) "
                        "|| ' MW, ' || \"n_sites\" || ' plants' END", 7, "#a04000")
     layer.setRenderer(QgsSingleSymbolRenderer(sym))
+
+
+def style_turbines(layer, p):
+    """Wind turbines: a blue triangle, its capacity factor beside it."""
+    layer.setRenderer(QgsSingleSymbolRenderer(_marker("triangle", "#1f78b4", 3.5)))
+    if _has(layer, "capacity_factor"):
+        _labels(layer, "format_number(100 * \"capacity_factor\", 0) || ' %'", 7, "#0b3d66")
 
 
 def style_grid_nodes(layer, p):

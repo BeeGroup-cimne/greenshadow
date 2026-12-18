@@ -123,6 +123,7 @@ try:
     from .grid_connection import (CAPACITY_MODES, CONNECTION_COLUMNS, GridConnector,
                                   allocate_sequential, connection_columns, connection_demand)
     from .grid_routes import SHARED_COLUMNS, shared_routes
+    from .visibility import scenario_visibility
     from . import crop_light
 except ImportError:  # running from a checkout without the package installed
     from greenshadow.dimensionate import (
@@ -144,6 +145,7 @@ except ImportError:  # running from a checkout without the package installed
                                              allocate_sequential, connection_columns,
                                              connection_demand)
     from greenshadow.grid_routes import SHARED_COLUMNS, shared_routes
+    from greenshadow.visibility import scenario_visibility
     from greenshadow import crop_light
 
 
@@ -1836,6 +1838,7 @@ def _evaluate_parcel(geometry, *, basis_src, scenarios, module, config):
                 **effect,
                 "land_loss_frac": 1.0 - effect["crop_area_frac"] if crop is not None else 1.0,
                 "clearance_m": system.clearance_m,
+                "height_m": float(cross["height"]),
                 "fence_m": float(buildable_shape.length),
                 **layout["losses"],
                 "_system": system,
@@ -2857,6 +2860,7 @@ def plan_parcel_pv_scenarios(
     losses=None,
     weather_df=None,
     weather_bands=None,
+    visibility=None,
     site_factors=None,
     irradiance_decomposition="disc",
     weather_years=None,
@@ -3019,6 +3023,12 @@ def plan_parcel_pv_scenarios(
         module is free-standing. A ``site_factors`` table with elevation
         bands (``site_factors.compute_banded_site_loss_factors``) gives each
         parcel the band of its ``elevation_m`` column.
+    visibility : pandas.DataFrame, optional
+        Each parcel's visibility (``visibility.parcel_visibility``, indexed
+        by the parcel id): every scenario gets ``visible_pct_{r}km``, the
+        share of the land within each radius from which its structure's top
+        (``height_m``) is seen, and the best ``best_visible_pct_{r}km``.
+        Precomputed information, never part of a scenario's value.
     prices : pandas.Series, optional
         Hourly day-ahead prices (``greenshadow.prices.load_prices``). With
         the weather, each orientation class gets the price its output
@@ -3327,6 +3337,10 @@ def plan_parcel_pv_scenarios(
             table.insert(0, parcel_id_column, parcel[parcel_id_column])
             table.insert(1, "uso_sigpac", _land_use(parcel))
             table["parcel_area_m2"] = area
+            if visibility is not None and "height_m" in table:
+                # Precomputed beside the scenarios, never part of their value.
+                table = pd.concat([table, scenario_visibility(
+                    table, visibility, id_column=parcel_id_column)], axis=1)
             for column in ("declared_product_name", "declared_secondary_name"):
                 if column in parcel:
                     table[column] = parcel.get(column)
@@ -3363,6 +3377,9 @@ def plan_parcel_pv_scenarios(
                 # scenario loses money against what the parcel earns today;
                 # this says whether building it beats leaving the parcel be.
                 summary["best_viable"] = bool(table.at[best, "npv_eur"] > 0.0)
+                summary.update({f"best_{column}": table.at[best, column]
+                                for column in table.columns
+                                if str(column).startswith("visible_pct_")})
                 if connector is not None:
                     summary.update({f"best_{column}": table.at[best, column]
                                     for column in _BEST_GRID_COLUMNS if column in table})
