@@ -167,8 +167,9 @@ class Context:
     def weather(self):
         """The run's hourly weather (ERA5-Land and ERA5 fdir, 2023), from its cache."""
         import datetime as dt
+        from greenshadow.qgis_project import run_wd
         from greenshadow.weather import load_ERA5Land_with_direct_radiation
-        data_dir = self.alpicat.parent / "weather"
+        data_dir = run_wd(self.alpicat) / "weather"
         frame = load_ERA5Land_with_direct_radiation(
             data_dir=str(data_dir), lat_range=[LATITUDE_DEG, LATITUDE_DEG],
             lon_range=[LONGITUDE_DEG, LONGITUDE_DEG],
@@ -1833,9 +1834,10 @@ def table_fvg_pradamano(ctx):
     from greenshadow import fvg_data
     from greenshadow.grid_data import read_grid_data
     from greenshadow.parcel_sources import FVGAdapter, agricultural_parcels
+    from greenshadow.qgis_project import run_wd
 
     run = ctx.pradamano
-    town = fvg_data.fvg_municipality("Pradamano", cache_dir=run.parent / "fvg_data")
+    town = fvg_data.fvg_municipality("Pradamano", cache_dir=run_wd(run) / "fvg_data")
     parcels = FVGAdapter().load(town.geometry.iloc[0], 2025, run / "parcels",
                                 cadastral_code="G969")
     farmed = agricultural_parcels(parcels)
