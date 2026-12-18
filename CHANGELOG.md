@@ -8,6 +8,17 @@ detail.
 ## Unreleased
 
 ### Added
+- **Grid connections along the roads, shared per connection point**
+  (`grid_routes`, `PipelineConfig.grid_routes`, on by default): each
+  connection line follows OSM's drivable ways (`load_osm_roads`, kept in
+  `grid/roads.parquet`; `RoadRouter`), its length the route's instead of
+  the straight line times 1.3, and the least-cost choice weighs candidates
+  by it (`connection_routed`). In the sequential mode the medium-voltage
+  plants of one connection point share a tree of lines (`shared_routes`):
+  each stretch carries the power behind it, in circuits of
+  `mv_circuit_max_kw` (new catalogue rule, 10 MW), and its cost and loss
+  are split by power (`seq_route_*`, `seq_shared_connection_eur`,
+  `seq_shared_loss_grid_line`); the `connection_routes` layer draws them.
 - **The Hellenic Cadastre from data.gov.gr** (`hellenic_cadastre`): the
   parcels of the regions where the cadastre is in operation, one zipped
   shapefile per region, found in the dataset's listing, kept in

@@ -162,6 +162,7 @@ Commercial sections:
 | `lv_cable_section_mm2` | mm2 | 240.0 | as ES | as ES | as ES |
 | `mv_overhead_section_mm2` | mm2 | 116.2 | as ES | as ES | as ES |
 | `mv_underground_section_mm2` | mm2 | 240.0 | as ES | as ES | as ES |
+| `mv_circuit_max_kw` | kW | 10,000.0 (8,000.0–12,000.0) | as ES | as ES | as ES |
 <!-- END GENERATED: appendix_grid -->
 
 ## Crops

@@ -226,6 +226,11 @@ class PortugalAreaPipeline(LidarRoofs, SolarPipeline):
 
     # ------------------------------------------------------------- grid
 
+    def osm_extract(self):
+        """Portugal's extract (every district's grid is read from it)."""
+        from .. import grid_data as gd
+        return gd.osm_subregion(pilot="ALT"), self.config.osm_dir
+
     def load_grid(self, aoi):
         # Built whole for the district: Alto Alentejo (Portalegre) for the
         # pilot, the district the area is in elsewhere.

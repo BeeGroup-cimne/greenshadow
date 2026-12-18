@@ -49,6 +49,13 @@ high-voltage one), connecting there and losing the energy above the cap
 
 The connection line's Joule loss (``line_loss``) grows with its length.
 
+With roads (``GridData.roads``, or ``roads=``) the line follows them
+(``grid_routes.RoadRouter``): its length is the route's, and the least-cost
+choice weighs every candidate by it; without a road between, it is the
+straight line times ``routing_factor`` (``connection_routed`` says which).
+``grid_routes.shared_routes`` then lets the plants of one connection point
+share their lines.
+
 All of it is precomputed information (``connection_columns``): the
 planners report it beside each scenario and never let it change a
 scenario's value or the choice of the best one - assessing a selection of
@@ -83,7 +90,7 @@ CONNECTION_COLUMNS = (
     "node_available_mw", "capacity_date", "line_type", "connected_share",
     "grid_capacity_exceeded", "grid_capacity_unknown", "mv_topology_incomplete",
     "grid_rules_assumed", "connection_eur", "loss_grid_line",
-    "grid_sizing", "grid_requested_kw", "export_cap_kw", "export_kept",
+    "grid_sizing", "grid_requested_kw", "export_cap_kw", "export_kept", "connection_routed",
 )
 
 #: Node attributes some regions publish beside (or instead of) a capacity,
@@ -253,12 +260,18 @@ class GridConnector:
         ``cap_pu -> share of the AC energy kept`` under an export limit of
         ``cap_pu`` of the plant's rating (``EnergyFactors.export_kept``);
         the fallback curve of ``site_factors.export_kept`` by default.
+    roads : GeoDataFrame, optional
+        The roads the lines follow (``grid_routes.load_osm_roads``); the
+        grid's ``roads`` by default. Without them, straight lines.
+    route_options : dict, optional
+        For ``grid_routes.RoadRouter`` (``segment_m``, ``max_detour``).
     """
 
     def __init__(self, grid, *, method="least_cost", catalogue=None, country="ES",
                  service_areas=None, hv_connection_eur=None, i2r_ratio=None,
                  unpublished_nodes=None, min_mv_km_per_km2=0.5, quality_radius_m=5000.0,
-                 feeder_snap_m=200.0, crs=None, respect_capacity=True, export_curve=None):
+                 feeder_snap_m=200.0, crs=None, respect_capacity=True, export_curve=None,
+                 roads=None, route_options=None):
         if method not in METHODS:
             raise ValueError(f"method must be one of {METHODS}, not {method!r}")
         if method == "service_area" and service_areas is None:
@@ -323,6 +336,35 @@ class GridConnector:
             self.service_areas = (shapely.STRtree(areas.geometry.values), areas.geometry.values,
                                   np.array([by_id[n] for n in areas["node_id"]], dtype=int))
         self._cache = {}
+        roads = roads if roads is not None else getattr(grid, "roads", None)
+        self._roads = None if roads is None or not len(roads) else roads.to_crs(self.crs)
+        self._route_options = route_options or {}
+        self._router = None
+
+    @property
+    def router(self):
+        """The ``grid_routes.RoadRouter`` of the roads, built on first use; or None."""
+        if self._router is None and self._roads is not None:
+            from .grid_routes import RoadRouter
+            self._router = RoadRouter(self._roads, **self._route_options)
+        return self._router
+
+    def _route(self, geometry, candidate, key):
+        """The ``grid_routes.Route`` to ``candidate`` along the roads, or None."""
+        if self.router is None or candidate.distance_m <= 0:
+            return None
+        cache_key = (key, "route", candidate.point.wkb)
+        if key is not None and cache_key in self._cache:
+            return self._cache[cache_key]
+        route = self.router.route(geometry, candidate.point)
+        if key is not None:
+            self._cache[cache_key] = route
+        return route
+
+    def _length(self, geometry, candidate, key):
+        """The line's length to ``candidate``: the route's, else straight times the factor."""
+        route = self._route(geometry, candidate, key)
+        return route.length_m if route is not None else candidate.distance_m * self._routing()
 
     # ------------------------------------------------------------ topology
 
@@ -469,7 +511,7 @@ class GridConnector:
 
         # least_cost: the cheapest that takes the plant; else the roomiest.
         def cost(c):
-            return connection_cost(level, p_ac_kw, c.distance_m * self._routing(), self.rules,
+            return connection_cost(level, p_ac_kw, self._length(geometry, c, key), self.rules,
                                    line_type=line_type)
 
         rooms = [self._room(c, remaining) for c in found]
@@ -503,7 +545,8 @@ class GridConnector:
 
         Returns ``CONNECTION_COLUMNS`` plus ``connection_eur_low`` /
         ``_high`` and, privately, ``_node`` (the node row or None),
-        ``_geometry`` (the straight connection line or None) and
+        ``_point`` (the connection point or None), ``_geometry`` (the
+        connection line, along the roads or straight, or None) and
         ``_connected_kw``, the AC power connected.
         """
         if site not in SITE_KINDS:
@@ -529,7 +572,7 @@ class GridConnector:
                    mv_topology_incomplete=self._incomplete(geometry, key),
                    node_available_mw=np.nan, connected_share=1.0, loss_grid_line=0.0,
                    connection_distance_m=0.0, connection_length_m=0.0,
-                   _node=None, _geometry=None)
+                   connection_routed=False, _node=None, _geometry=None, _point=None)
 
         if level == "LV_internal":
             out.update(connection_via="building", assignment_method=None,
@@ -566,7 +609,8 @@ class GridConnector:
             return out
 
         node = chosen.node
-        length = chosen.distance_m * self._routing()
+        route = self._route(geometry, chosen, key) if level != "HV_out_of_scope" else None
+        length = route.length_m if route is not None else chosen.distance_m * self._routing()
         room = self._room(chosen, remaining)
         known = np.isfinite(room)
         share = 1.0 if not known or p_ac_kw <= 0 else float(np.clip(room / p_ac_kw, 0.0, 1.0))
@@ -593,8 +637,11 @@ class GridConnector:
             loss_grid_line=line_loss(level if level != "HV_out_of_scope" else "HV",
                                      connected, length, self.rules, line_type=line_type,
                                      i2r_ratio=self.i2r_ratio, catalogue=self.catalogue),
+            connection_routed=route is not None,
             _node=node,
-            _geometry=LineString([start, chosen.point.coords[0]]),
+            _point=chosen.point,
+            _geometry=route.geometry(self.router.coords) if route is not None
+            else LineString([start, chosen.point.coords[0]]),
         )
         out.update({f"node_{column}": self.nodes[column].iat[node]
                     for column in NODE_FLAG_COLUMNS if column in self.nodes})
@@ -768,8 +815,8 @@ def voronoi_cells(connector, area=None):
 
 def connection_lines(table, geometries, crs):
     """
-    The ``connection_lines`` layer: the straight line from each site to its
-    connection point (``geometries``, aligned with ``table``), with the
+    The ``connection_lines`` layer: the line from each site to its
+    connection point, along the roads or straight (``geometries``, aligned with ``table``), with the
     connection columns of ``table``. Rows without a line are left out.
     """
     keep = [g is not None for g in geometries]

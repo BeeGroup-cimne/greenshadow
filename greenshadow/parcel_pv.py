@@ -122,6 +122,7 @@ try:
                                inverter_replacement, load_catalogue)
     from .grid_connection import (CAPACITY_MODES, CONNECTION_COLUMNS, GridConnector,
                                   allocate_sequential, connection_columns, connection_demand)
+    from .grid_routes import SHARED_COLUMNS, shared_routes
     from . import crop_light
 except ImportError:  # running from a checkout without the package installed
     from greenshadow.dimensionate import (
@@ -142,6 +143,7 @@ except ImportError:  # running from a checkout without the package installed
     from greenshadow.grid_connection import (CAPACITY_MODES, CONNECTION_COLUMNS, GridConnector,
                                              allocate_sequential, connection_columns,
                                              connection_demand)
+    from greenshadow.grid_routes import SHARED_COLUMNS, shared_routes
     from greenshadow import crop_light
 
 
@@ -2549,7 +2551,8 @@ _PARCEL_CONTEXT_COLUMNS = ("land_use_source", "crop_group", "crop_source", "crop
 
 #: Connection columns of a parcel's best in the sequential mode, as ``seq_<column>``.
 _SEQUENTIAL_COLUMNS = ("connection_node_id", "connection_distance_m", "connected_share",
-                       "connected_kw", "grid_capacity_exceeded", "grid_requested_kw")
+                       "connected_kw", "grid_capacity_exceeded", "grid_requested_kw",
+                       "connection_length_m", "connection_routed") + SHARED_COLUMNS
 
 
 def _i2r_ratio(factors):
@@ -2579,10 +2582,12 @@ def _claim_sequentially(claims, best_rows, connector, *, criterion, parcel_id_co
     """
     The sequential mode: each parcel's best, in order of ``criterion``,
     takes its connection off what its node has left
-    (``grid_connection.allocate_sequential``). Precomputed information - the
-    node each would get and how much of it fits - written into
+    (``grid_connection.allocate_sequential``), and the plants connected to
+    one point share their line along the roads (``grid_routes.shared_routes``:
+    the cost and loss of each with its share). Precomputed information - the
+    node each would get, how much of it fits, the shared line - written into
     ``best_rows`` as ``seq_<column>``; nothing is valued again. Returns the
-    connection lines.
+    connection lines and the shared lines (``connection_routes``).
     """
     order = gpd.GeoDataFrame(claims, geometry="geometry", crs=crs)
     scores = order["_score"].astype(float)
@@ -2591,18 +2596,22 @@ def _claim_sequentially(claims, best_rows, connector, *, criterion, parcel_id_co
     order = order.sort_values("_key", ascending=False, kind="stable")
     connections, _ = allocate_sequential(order, connector, site="parcel",
                                          key_column=parcel_id_column)
+    shared, routes = shared_routes(order, connections, connector)
     lines = []
     for index, claim in order.iterrows():
         connection = connections.loc[index].to_dict()
+        connection.update(shared.loc[index].to_dict())
         connection["connected_kw"] = connection.get("_connected_kw")
         best_rows[claim["_row"]].update({f"seq_{column}": connection.get(column)
                                          for column in _SEQUENTIAL_COLUMNS})
         if isinstance(connection["_geometry"], LineString):
             record = {parcel_id_column: claim[parcel_id_column], "scenario": claim["_scenario"],
                       **{c: connection.get(c) for c in CONNECTION_COLUMNS}}
-            lines.append(_connection_record(record, parcel_id_column, "sequential",
-                                            connection["_geometry"]))
-    return lines
+            record = _connection_record(record, parcel_id_column, "sequential",
+                                        connection["_geometry"])
+            record.update({c: connection.get(c) for c in SHARED_COLUMNS})
+            lines.append(record)
+    return lines, routes
 
 
 def _land_loss_limit(framework, rules, clearance_m):
@@ -3446,10 +3455,12 @@ def plan_parcel_pv_scenarios(
                 pd.concat(all_records, ignore_index=True), crop_catalogue_, systems, module,
                 config)
 
+        routes = None
         if claims and grid_capacity_mode == "sequential":
-            line_records += _claim_sequentially(
+            sequential, routes = _claim_sequentially(
                 claims, best_rows, connector, criterion=criterion,
                 parcel_id_column=parcel_id_column, crs=crs)
+            line_records += sequential
         demand = None
         if claims:
             prefix = "seq_" if grid_capacity_mode == "sequential" else "best_"
@@ -3473,6 +3484,8 @@ def plan_parcel_pv_scenarios(
         gpd.GeoDataFrame({parcel_id_column: []}, geometry=[], crs=crs)
     if demand is not None:
         parcels_gdf.attrs["connection_demand"] = demand
+    if routes is not None:
+        parcels_gdf.attrs["connection_routes"] = routes
     if matrix is not None:
         parcels_gdf.attrs["crop_system_matrix"] = matrix
         if output_matrix_path is not None:
@@ -3499,6 +3512,8 @@ def plan_parcel_pv_scenarios(
                 output_path, driver="GPKG", layer="connection_lines", mode="a")
         if demand is not None and len(demand):
             demand.to_file(output_path, driver="GPKG", layer="connection_demand", mode="a")
+        if routes is not None and len(routes):
+            routes.to_file(output_path, driver="GPKG", layer="connection_routes", mode="a")
 
     if output_summary_path is not None:
         scenarios_df.to_csv(output_summary_path, index=False)

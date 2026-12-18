@@ -320,7 +320,7 @@ def test_parcels_claim_capacity_in_order_of_merit():
         claims.append({"_row": i, "_score": npv, "_scenario": "pv_fixed_NS_8m",
                        "parcel_id": f"p{i}", "p_ac_kw": 2000.0,
                        "geometry": box(i * 200, 500, i * 200 + 100, 600)})
-    lines = _claim_sequentially(claims, best_rows, connector, criterion="npv",
+    lines, routes = _claim_sequentially(claims, best_rows, connector, criterion="npv",
                                 parcel_id_column="parcel_id", crs=CRS)
     # The better parcel (p1) claims first and gets all it asks for.
     assert best_rows[1]["seq_connected_share"] == 1.0
@@ -329,6 +329,7 @@ def test_parcels_claim_capacity_in_order_of_merit():
     assert sum(row["seq_connected_kw"] for row in best_rows) == pytest.approx(3000.0)
     assert "seq_npv_eur" not in best_rows[0]          # nothing is valued again
     assert [line["capacity_mode"] for line in lines] == ["sequential"] * 2
+    assert not len(routes)                            # no roads, no shared lines
 
 
 # ------------------------------------------------------------ sizing, demand

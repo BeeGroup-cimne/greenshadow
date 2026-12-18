@@ -1788,6 +1788,8 @@ class GridData:
     match_report: pd.DataFrame = None
     osm_extract_date: str = None
     sources: list = field(default_factory=list)
+    # The roads the connection lines follow (grid_routes.load_osm_roads).
+    roads: gpd.GeoDataFrame = None
 
     def summary(self):
         nodes = self.nodes

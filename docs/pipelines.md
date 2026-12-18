@@ -153,6 +153,7 @@ A terrain without a separate surface without vegetation (a bare DEM in both
 | `grid_refresh`, `grid_max_age_days` | False, 31 | The grid is built once for the pilot's whole region in `{grid_data_dir}/regions/<pilot>/` and clipped for each run; it is built again when older than this, when its inputs change, or with `grid_refresh` (`--grid-refresh`) ([grid_data.md](grid_data.md) §1.1) |
 | `crop_assignment`, `declared_crops` | `"declared"`, True | The crop the agrivoltaic scenarios keep - the declared one, or every crop of the catalogue - and whether to read the CAP declarations (FEGA's declared crops in Spain; the land use stands in without them) ([crop_light.md](crop_light.md) §3) |
 | `grid_assignment`, `grid_capacity_mode` | `"least_cost"`, `"sequential"` | How each roof and parcel scenario's connection is precomputed - information, never part of its value: the method that picks the connection point; whether the parcels' best claim capacity in turn, each see all of it, or ignore it (`"unconstrained"`: the demand per node) ([grid_connection.md](grid_connection.md)) |
+| `grid_routes` | True | The connection lines follow OSM's roads (`grid/roads.parquet`), and in the sequential mode the plants of one connection point share them, each paying its share by its power ([grid_connection.md](grid_connection.md) §2.1-2.2); False: straight lines times 1.3 |
 | `roof_obstacles` | `ObstacleConfig()` | Roof obstacles, setbacks and usable area ([roof_obstacles.md](roof_obstacles.md)); None skips them and the PV planner uses its own setback |
 | `recalculate_digital_models` | False | Rebuild DSMs, DEM, SVF, crop rows, roofs, and the hillshades and irradiation made of them |
 | `recalculate_solar_exposure` | False | Rebuild the irradiation rasters from the existing hillshades. They are rebuilt anyway when the GHI is not the one they were made of (`weather_signature.json` next to them) |
@@ -209,9 +210,10 @@ pipeline's: `Spain`, `Portugal`, `Italy` or `Greece`):
 | `parcel_pv_crop_system_matrix.csv` | Every crop under every agrivoltaic system on the typical parcel: light, yield, 40 % rule ([crop_light.md](crop_light.md)) |
 | `grid/grid_nodes.gpkg`, `grid/grid_lines.gpkg` | Grid nodes with their capacity, and lines ([grid_data.md](grid_data.md)) |
 | `grid/osm_power.gpkg`, `grid/capacity_match_report.csv`, `grid/osm_quality.csv`, `grid/SOURCES.txt` | OSM layers with the extract's date, the capacity ↔ OSM matches, OSM's coverage per municipality, sources and attribution |
+| `grid/roads.parquet` | OSM's drivable ways the connection lines follow |
 | `grid/region.json` | The pilot region's grid it was clipped from (`{grid_data_dir}/regions/<pilot>`), for the QGIS project |
 | `grid/voronoi_cells.gpkg` | The medium-voltage substations' Voronoi cells, with their published room ([grid_connection.md](grid_connection.md)) |
-| `parcel_pv.gpkg` layers `connection_lines`, `connection_demand` | Each parcel's best to its connection point, independent and sequential; what the parcels ask of each node against what it publishes |
+| `parcel_pv.gpkg` layers `connection_lines`, `connection_routes`, `connection_demand` | Each parcel's best to its connection point along the roads, independent and sequential; the lines the plants of one point share, by the power they carry; what the parcels ask of each node against what it publishes |
 | `site_loss_factors_roofs.csv`, `site_loss_factors_parcels.csv` | Loss factors per orientation class from the year's weather ([pv_losses.md](pv_losses.md)) |
 | `{name}.qgz`, `qgis/` | The QGIS project of the run, and what it reads that QGIS cannot open as it is (below) |
 
@@ -233,7 +235,7 @@ python -m greenshadow.qgis_project /mnt/data2/greenshadow/results/Greece/Tybakio
 
 | Group | Layers and their colouring |
 |---|---|
-| PV fields and agrivoltaics | Best system per parcel and the best that keeps 60 % of the crop (one colour per system: fields in blues, agrivoltaics in warm tones), NPV per hectare (greens, quantiles), the best layout's tables, the grid connections and the demand per node; every scenario's layout in a hidden subgroup |
+| PV fields and agrivoltaics | Best system per parcel and the best that keeps 60 % of the crop (one colour per system: fields in blues, agrivoltaics in warm tones), NPV per hectare (greens, quantiles), the best layout's tables, the shared grid lines along the roads (wider as they carry more MW, labelled), the grid connections and the demand per node; every scenario's layout in a hidden subgroup |
 | Rooftop PV | The best layout's modules (POA irradiation, magma), every layout's in a subgroup; roof planes by orientation (the aspect colours, flat roofs grey), obstacles, usable area, planes to review |
 | Grid of {region} | The grid of the pilot's whole region the run's was clipped from (`grid_capacity/regions/<pilot>`, found from `grid/region.json`, or `grid/SOURCES.txt` for older runs): lines by voltage (HV red, MV orange, LV yellow, unknown dashed grey), substations by kind and named, OSM's power features; the areas served by each node with their free MW are the run's. `Grid`, the run's own, when there is no region |
 | Parcels and crops | Crop group (olive, vineyard, cereal ... in fixed colours), excluded parcels hatched by reason, shares in Natura 2000 and flood zones; SIGPAC land use and declared crops; cadastre; CORINE in its official colours; the EU crop map; crop rows |

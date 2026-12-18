@@ -296,6 +296,14 @@ class CataloniaMunicipalityPipeline(LidarRoofs, SolarPipeline):
 
     # ------------------------------------------------------------- weather
 
+    def osm_extract(self):
+        """Catalonia's extract, where hypercadaster_ES keeps it."""
+        import hypercadaster_ES as hc
+
+        from .. import grid_data as gd
+        return (gd.osm_subregion(cadastral_code=self.cadastral_code),
+                hc.utils.open_street_dir_(self.config.hypercadaster_dir))
+
     def weather_stations(self, aoi):
         # XEMA's (the Servei Meteorològic de Catalunya's) stations, with
         # their pyranometers, and AEMET's when AEMET_API_KEY is set.

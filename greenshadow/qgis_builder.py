@@ -508,6 +508,20 @@ def style_connection_lines(layer, p):
     layer.setRenderer(QgsCategorizedSymbolRenderer(field, categories))
 
 
+def style_connection_routes(layer, p):
+    """The shared lines along the roads: wider as they carry more MW; labelled."""
+    from qgis.core import QgsProperty, QgsSymbolLayer
+
+    sym = _line("#d35400", 0.4)
+    if _has(layer, "flow_mw"):
+        sym.symbolLayer(0).setDataDefinedProperty(
+            QgsSymbolLayer.PropertyStrokeWidth,
+            QgsProperty.fromExpression('0.3 + 0.35 * sqrt(coalesce("flow_mw", 0))'))
+        _labels(layer, "CASE WHEN \"n_sites\" > 1 THEN format_number(\"flow_mw\", 1) "
+                       "|| ' MW, ' || \"n_sites\" || ' plants' END", 7, "#a04000")
+    layer.setRenderer(QgsSingleSymbolRenderer(sym))
+
+
 def style_grid_nodes(layer, p):
     field = "kind"
     if not _has(layer, field):

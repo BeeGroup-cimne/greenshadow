@@ -34,7 +34,28 @@ Within a search radius per level (`lv_search_radius_m` 500 m, `mv_search_radius_
 - **Published or not.** In Spain every distributor publishes every substation's capacity. So where any node of the region has published capacity, a busbar without it is left out: it is a customer's or a generator's own substation. Where none does, all are candidates with unknown capacity (`unpublished_nodes` overrides).
 - **High voltage:** the nodes above 36 kV, only with `hv_connection_eur`.
 
-The distance is from the site (a parcel's outline, a building's modules) to the point; the line's length is that times `routing_factor` (1.3). The connection line in the outputs is the straight one, from the point of the site nearest the connection.
+The distance (`connection_distance_m`) is the straight one, from the site (a parcel's outline, a building's modules) to the point. The line's length (`connection_length_m`) is the route's along the roads (§2.1); without one, the distance times `routing_factor` (1.3). `connection_routed` says which.
+
+### 2.1 Along the roads
+
+Lines are built along roads and tracks, so the connection follows them ([`grid_routes.py`](../greenshadow/grid_routes.py)):
+
+- **Roads:** OSM's drivable ways around the run, as far as the grid (`grid_buffer_m`), read from the region's Geofabrik extract (`load_osm_roads`: every `highway` but paths, footways, steps, cycleways, ways under construction ...; about 20 s for Crete) and kept in `grid/roads.parquet`.
+- **Graph:** `RoadRouter`, the ways as an undirected graph with a vertex at least every 150 m; sites snap to the main network, its largest connected component.
+- **Route:** straight from the site to its nearest road vertex, along the roads by the shortest way, straight on to the connection point. The least-cost method weighs every candidate by its route.
+- **No route**, and the straight line times `routing_factor` instead, when no road joins the two, when going to the roads is longer than the straight line, or when the route is more than three times the straight line.
+- Over Tybakio's parcels, 99.8 % of the connections are routed, at a median 1.18 times the straight line.
+- `PipelineConfig.grid_routes=False` keeps the straight lines.
+
+### 2.2 Shared lines
+
+In the sequential mode (§4) the medium-voltage plants that connect to the same point share their line (`shared_routes`):
+
+- **Grouping:** by connection point, so within the capacity the node publishes, since the sequential mode gives each node no more than that. A node without published capacity (Greece, Italy) limits nothing, and all its plants form one group.
+- **Tree:** each plant's shortest way to the point; the ways merge where they meet. Every stretch carries the power of the plants behind it, in as many circuits as `mv_circuit_max_kw` (10 MW: an LA-110 line at 25 kV, about 12 MVA, planned at 80 %) needs.
+- **Cost:** each stretch's line is split between the plants on it by their power, and so are the stretch from the road to the point and the switchgear there (one bay per circuit). The step-up substation and the plant's own way to the road stay its own. The shares add up to the cost of the tree.
+- **Loss:** a plant's energy loses on every stretch it runs the loss of the power flowing there (I²R is proportional to the power and the length of each circuit).
+- A plant alone on its point keeps its own cost and loss.
 
 ## 3. Methods
 
@@ -95,7 +116,8 @@ The cap is a real limit today. Maximum production is what the site would deliver
 - The connection columns (`connection_columns`: `CONNECTION_COLUMNS`, `connected_kw`, `connection_eur_per_kwp`, and the `cap_*` variant) are added to `parcel_pv_scenarios.csv`.
 - `parcel_pv_best` gains `best_grid_level`, `best_connection_node_id`, `best_connection_eur`, `best_cap_connection_eur` ..., and the `seq_*` columns.
 - Medium-voltage lines are overhead.
-- The `connection_lines` layer of `parcel_pv.gpkg` has one line per parcel and capacity mode (`capacity_mode`).
+- The `connection_lines` layer of `parcel_pv.gpkg` has one line per parcel and capacity mode (`capacity_mode`), along the roads where routed.
+- In the sequential mode, `parcel_pv_best` also gains `seq_connection_length_m`, `seq_connection_routed` and the shared line's `seq_route_group` (the node and point), `seq_route_group_sites`, `seq_route_group_mw`, `seq_route_length_m`, `seq_route_shared_length_m`, `seq_shared_connection_eur` (`_low`, `_high`) and `seq_shared_loss_grid_line`; the `connection_routes` layer has the shared lines, one row per stretch carrying the same power (`n_sites`, `flow_mw`, `circuits`, `length_m`), drawn wider as they carry more.
 
 **Roofs.** `value_rooftop_scenarios(modules, summary, grid=...)` precomputes each building scenario's connection as a building (its costs and LCOE stay the plant's):
 - up to 15 kW through its own supply, then LV;
@@ -151,7 +173,8 @@ With every parcel built, the totals are a ceiling, not a forecast. They show whe
 
 ## 10. Limitations
 
-- **Distances are straight lines** times a routing factor, not routes along roads or field edges.
+- **Routes follow OSM's roads**, not field edges or the distributor's own corridors; where OSM lacks a track the route detours, or falls back to the straight line times 1.3.
+- **Shared lines** are drawn for the parcels' best in the sequential mode only; roofs, and the other modes, keep each plant's own line. A node with no published capacity groups every plant that reaches it, however many: in Crete a few hundred MW in one tree.
 - **Taps are approximate.**
   - A tap's feeder is the substation its OSM network reaches, so the network must be mapped from end to end.
   - Around Alpicat OSM has almost no medium-voltage line, so taps rarely appear.

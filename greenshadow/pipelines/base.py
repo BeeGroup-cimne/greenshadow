@@ -198,6 +198,10 @@ class PipelineConfig:
     # taken up).
     grid_assignment: str = "least_cost"
     grid_capacity_mode: str = "sequential"
+    # The connection lines follow OSM's roads (greenshadow.grid_routes), and
+    # in the sequential mode the plants connecting to one point share them;
+    # False: straight lines times the catalogue's routing factor.
+    grid_routes: bool = True
 
     # Electricity prices (greenshadow.prices). By default every scenario sells
     # at economics.electricity_price_eur_mwh. With economics.price_mode=
@@ -388,6 +392,25 @@ class SolarPipeline:
     def load_parcels(self, aoi):
         """Parcels for PV fields and agrivoltaics, or None."""
         return None
+
+    def osm_extract(self):
+        """
+        ``(geofabrik_slug, osm_dir)``: the OSM extract of the region and
+        where hypercadaster_ES keeps it (``<osm_dir>/pbf/``), for the roads
+        the connection lines follow; None when unknown. By default the
+        region's (``grid_sources.yaml``) and ``config.osm_dir``.
+        """
+        from .. import grid_data as gd
+
+        region = getattr(self, "_grid_region", None)
+        osm_dir = getattr(self.config, "osm_dir", None)
+        if region is None or osm_dir is None:
+            return None
+        try:
+            slug = gd.region_definition(region["pilot"]).get("geofabrik")
+        except KeyError:
+            return None
+        return (slug, osm_dir) if slug else None
 
     def qgis_groups(self):
         """
@@ -633,6 +656,8 @@ class SolarPipeline:
             info("No grid data for this region")
             return None
         write_grid_data(grid, self.path("grid"))
+        if self.config.grid_routes:
+            grid.roads = self._grid_roads(aoi, grid)
         region = getattr(self, "_grid_region", None)
         if region:
             # The whole region's grid, for the QGIS project (relative: the
@@ -651,6 +676,33 @@ class SolarPipeline:
         if grid.quality is not None and grid.quality["mv_topology_incomplete"].all():
             warning("OSM's medium-voltage grid is incomplete in every municipality around")
         return grid
+
+    def _grid_roads(self, aoi, grid):
+        """
+        The roads the connection lines follow, around the AOI as far as the
+        grid (``grid_routes.load_osm_roads``), kept in ``grid/roads.parquet``;
+        None when there is no OSM extract.
+        """
+        from ..grid_routes import load_osm_roads
+
+        cache = self.path("grid", "roads.parquet")
+        if os.path.exists(cache):
+            return gpd.read_parquet(cache)
+        extract = self.osm_extract()
+        if extract is None:
+            warning("No OSM extract for the roads: straight connection lines")
+            return None
+        crs = grid.nodes.crs
+        area = gpd.GeoSeries([aoi], crs=4326).to_crs(crs).iloc[0]
+        try:
+            roads = load_osm_roads(*extract, area, crs=crs, buffer_m=self.config.grid_buffer_m)
+        except Exception as exc:
+            warning(f"No roads ({exc}): straight connection lines")
+            return None
+        roads.to_parquet(cache)
+        info(f"Roads for the connection lines: {len(roads)} OSM ways, "
+             f"{roads.geometry.length.sum() / 1000:,.0f} km")
+        return roads
 
     def _load_weather(self, aoi):
         if not self.config.include_weather:

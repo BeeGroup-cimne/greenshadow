@@ -302,6 +302,11 @@ grid:
     lv_cable_section_mm2: {central: 240.0, unit: mm2, source: estimate, date: "2026-11"}
     mv_overhead_section_mm2: {central: 116.2, unit: mm2, source: estimate, date: "2026-11"}
     mv_underground_section_mm2: {central: 240.0, unit: mm2, source: estimate, date: "2026-11"}
+    # Plants connecting to one point share their line along the roads
+    # (greenshadow.grid_routes); a stretch carrying more than this takes
+    # another circuit. LA-110 at 25 kV carries about 12 MVA thermally;
+    # planned at about 80 %.
+    mv_circuit_max_kw: {low: 8000.0, central: 10000.0, high: 12000.0, unit: kW, source: estimate, date: "2026-12"}
   IT: null
   PT: null
   GR: null

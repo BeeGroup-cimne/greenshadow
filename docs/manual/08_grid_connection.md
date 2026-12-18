@@ -79,6 +79,7 @@ their own, flagged `grid_rules_assumed`):
 | `lv_cable_section_mm2` | mm2 | 240.0 | as ES | as ES | as ES |
 | `mv_overhead_section_mm2` | mm2 | 116.2 | as ES | as ES | as ES |
 | `mv_underground_section_mm2` | mm2 | 240.0 | as ES | as ES | as ES |
+| `mv_circuit_max_kw` | kW | 10,000.0 (8,000.0–12,000.0) | as ES | as ES | as ES |
 <!-- END GENERATED: grid_rules -->
 
 [`grid_connection.GridConnector`](../../greenshadow/grid_connection.py) picks
@@ -107,7 +108,11 @@ connection goes to Lleida Est, the only nearby busbar with room. Source:
 - **MV:** a step-up substation per MVA, a line per km (overhead for parcels,
   underground for buildings) and the switchgear at the connection point.
 
-The line's length is the straight distance times 1.3. The loss
+The line follows the roads (OSM's, [grid_connection.md](../grid_connection.md)
+§2.1): its length is the route's, or the straight distance times 1.3 where
+no road joins the two. In the sequential mode the plants that connect to
+one point share their line, and each pays its share of every stretch by
+its power (§2.2 there). The loss
 ([`grid_connection.line_loss`](../../greenshadow/grid_connection.py)) is
 the aluminium conductor's I²R at rated power times the site's annual I²R
 ratio.

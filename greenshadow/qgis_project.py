@@ -435,6 +435,9 @@ def _parcel_pv_group(path):
     if "ppv_best" in names:
         out.append(_vector("Layout of the best system", path, "ppv_best", "tables",
                            max_scale=25_000))
+    if "connection_routes" in names:
+        out.append(_vector("Shared grid lines along the roads", path, "connection_routes",
+                           "connection_routes", visible=True))
     if "connection_lines" in names:
         out.append(_vector("Grid connection of the best system", path, "connection_lines",
                            "connection_lines"))
