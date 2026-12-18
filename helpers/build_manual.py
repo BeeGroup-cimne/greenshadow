@@ -100,6 +100,8 @@ class Context:
 
     def has_run_for(self, name):
         """Whether the run a figure or table ``name`` is made from is on disk."""
+        if name.startswith("wind_") and "_tybakio" in name:
+            return self.has_tybakio and (self.tybakio / "wind.gpkg").exists()
         if "_alpicat" in name:
             return self.has_alpicat
         if "_pradamano" in name:
@@ -1304,6 +1306,41 @@ def _light_case(ctx, key, direction, crop):
     return system, cross, section, pitch, tau
 
 
+@figure("wind_tybakio.png")
+def fig_wind_tybakio(ctx):
+    """The mean wind at 100 m over Tympaki and the turbines placed."""
+    import geopandas as gpd
+    import rasterio
+
+    plt = _plt()
+    run = ctx.tybakio
+    with rasterio.open(run / "wind" / "gwa_wind_speed_100m.tif") as src:
+        speed = src.read(1, masked=True)
+        bounds = src.bounds
+        crs = src.crs or "EPSG:4326"
+    turbines = gpd.read_file(run / "wind.gpkg", layer="wind_turbines").to_crs(crs)
+    parcels = gpd.read_parquet(run / "parcels" / "crete_parcels.parquet")
+    outline = gpd.GeoSeries([parcels.geometry.union_all().buffer(0)],
+                            crs=parcels.crs).to_crs(crs)
+    fig, ax = plt.subplots(figsize=(7.5, 6))
+    image = ax.imshow(speed, extent=(bounds.left, bounds.right, bounds.bottom, bounds.top),
+                      cmap="viridis", vmin=2, vmax=10)
+    outline.boundary.plot(ax=ax, color="white", lw=0.8)
+    ax.scatter(turbines.geometry.x, turbines.geometry.y, marker="^", s=28,
+               c=[PALETTE[int(c) - 1] for c in turbines["iec_class"]], edgecolor="black",
+               lw=0.5)
+    for c in sorted(turbines["iec_class"].unique()):
+        ax.scatter([], [], marker="^", s=28, c=PALETTE[int(c) - 1], edgecolor="black",
+                   lw=0.5, label=f"IEC class {int(c)}: {(turbines.iec_class == c).sum()}")
+    ax.legend(fontsize=8, loc="lower right")
+    fig.colorbar(image, ax=ax, shrink=0.8, label="Mean wind speed at 100 m (GWA), m/s")
+    ax.set_title(f"Tympaki: {len(turbines)} reference turbines on the windiest eligible land",
+                 fontsize=9)
+    ax.set_xlabel("Longitude")
+    ax.set_ylabel("Latitude")
+    return fig
+
+
 @figure("crop_light_rays.png")
 def fig_rays(ctx):
     import pvlib
@@ -1610,6 +1647,66 @@ def fig_example_parcel(ctx):
 # ============================================================
 # TABLES
 # ============================================================
+
+# ---------------------------------------------------- wind (chapter 15)
+
+@table("wind_gwa_layers")
+def table_wind_gwa_layers(ctx):
+    from greenshadow.wind import GWA_LAYERS
+    return _md_table(("Column", "Global Wind Atlas layer"),
+                     [(f"`{column}`", f"`{layer}`") for layer, column in GWA_LAYERS])
+
+
+@table("wind_turbine")
+def table_wind_turbine(ctx):
+    return _ranges_table(ctx.catalogue.wind, 4)
+
+
+def _wind_runs(ctx):
+    """Every run with a ``wind.gpkg`` under the working directory's results."""
+    from greenshadow.qgis_project import run_wd
+
+    anchors = [p for p in (ctx.alpicat, ctx.tybakio, ctx.pradamano) if p is not None]
+    if not anchors:
+        return []
+    results = run_wd(anchors[0]) / "results"
+    return sorted(results.glob("*/*/wind.gpkg"))
+
+
+@table("wind_pilots")
+def table_wind_pilots(ctx):
+    """The wind of every pilot run on disk."""
+    import geopandas as gpd
+    import pyogrio
+
+    rows = []
+    for path in _wind_runs(ctx):
+        layers = [n for n, _ in pyogrio.list_layers(str(path))]
+        parcels = gpd.read_file(path, layer="wind_parcels", ignore_geometry=True) \
+            if "wind_parcels" in layers else None
+        turbines = gpd.read_file(path, layer="wind_turbines", ignore_geometry=True) \
+            if "wind_turbines" in layers else None
+        speed = parcels["wind_speed_100m"].median() if parcels is not None else np.nan
+        if turbines is None or not len(turbines):
+            rows.append((f"{path.parent.parent.name} / {path.parent.name}",
+                         _fmt(speed, 1), "0", "–", "–", "–", "–", "–"))
+            continue
+        classes = ", ".join(f"{k}: {v}" for k, v in
+                            sorted(turbines["iec_class"].value_counts().items()))
+        tip = "visible_pct_200m_20km"
+        rows.append((
+            f"{path.parent.parent.name} / {path.parent.name}", _fmt(speed, 1),
+            f"{len(turbines)} ({turbines['rated_kw'].sum() / 1000:,.0f} MW)",
+            f"{turbines['energy_mwh'].sum() / 1000:,.0f}",
+            _fmt(turbines["capacity_factor"].median(), 2), classes,
+            _fmt(turbines["lcoe_eur_mwh"].median(), 1),
+            _fmt(turbines[tip].median(), 1) + " %" if tip in turbines else "–"))
+    if not rows:
+        return "No run with wind on disk yet."
+    return _md_table(("Run", "Median wind at 100 m, m/s", "Turbines", "GWh/year",
+                      "Median CF (gross)", "IEC classes", "Median LCOE, EUR/MWh",
+                      "Tip seen from, within 20 km"), rows)
+
 
 @table("module_formats")
 def table_formats(ctx):
@@ -2116,6 +2213,11 @@ def table_appendix_thermal(ctx):
            _md_table(columns, [[_fmt(r.get(c), 1) if c in r else "–" for c in columns]
                                for r in sections])]
     return "\n".join(out)
+
+
+@table("appendix_wind")
+def table_appendix_wind(ctx):
+    return _ranges_table(ctx.catalogue.wind, 4)
 
 
 @table("appendix_sources")

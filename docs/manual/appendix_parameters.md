@@ -165,6 +165,31 @@ Commercial sections:
 | `mv_circuit_max_kw` | kW | 10,000.0 (8,000.0–12,000.0) | as ES | as ES | as ES |
 <!-- END GENERATED: appendix_grid -->
 
+## Wind
+
+The reference turbine and its siting rules ([chapter 15](15_wind_potential.md)).
+
+<!-- BEGIN GENERATED: appendix_wind -->
+| Key | Central (low–high) | Unit | Source | Date |
+|---|---|---|---|---|
+| `rated_kw` | 5,600.0000 | kW | estimate | 2026-12 |
+| `rotor_m` | 160.0000 | m | estimate | 2026-12 |
+| `hub_m` | 120.0000 | m | estimate | 2026-12 |
+| `capex_eur_kw` | 1,350.0000 (1,100.0000–1,650.0000) | EUR/kW | estimate | 2026-12 |
+| `opex_eur_kw_year` | 45.0000 (35.0000–60.0000) | EUR/kW/year | estimate | 2026-12 |
+| `lifetime_years` | 25.0000 | year | estimate | 2026-12 |
+| `degradation_per_year` | 0.0020 | - | estimate | 2026-12 |
+| `losses` | 0.1500 (0.1000–0.2000) | - | estimate | 2026-12 |
+| `setback_buildings_m` | 500.0000 (300.0000–1,000.0000) | m | estimate | 2026-12 |
+| `min_building_area_m2` | 30.0000 | m2 | estimate | 2026-12 |
+| `spacing_rotors` | 4.0000 | - | estimate | 2026-12 |
+| `max_slope_deg` | 15.0000 | deg | estimate | 2026-12 |
+| `footprint_ha` | 0.5000 | ha | estimate | 2026-12 |
+| `min_capacity_factor` | 0.2000 (0.1500–0.2500) | - | estimate | 2026-12 |
+| `iec1_min_speed` | 8.5000 | m/s | iec_61400_1 | 2019-02 |
+| `iec2_min_speed` | 7.5000 | m/s | iec_61400_1 | 2019-02 |
+<!-- END GENERATED: appendix_wind -->
+
 ## Crops
 
 Threshold and slope of the shade response: central (low–high). The

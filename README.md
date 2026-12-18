@@ -99,7 +99,7 @@ One document per computation, in [docs/](https://github.com/BeeGroup-cimne/green
 | [Grid connection](https://github.com/BeeGroup-cimne/greenshadow/blob/master/docs/grid_connection.md) | Where each roof and parcel connects, at what cost, within what capacity |
 | [Light on the crop](https://github.com/BeeGroup-cimne/greenshadow/blob/master/docs/crop_light.md) | Light under the rows, the declared crop, the 40 % rule and the agrivoltaic frameworks |
 | [Parcels from any region](https://github.com/BeeGroup-cimne/greenshadow/blob/master/docs/parcel_sources.md) | One parcel schema for SIGPAC and fiboa (Portugal), HCAT crops, the parcels-and-grid screening |
-| [PV and agrivoltaics manual](https://github.com/BeeGroup-cimne/greenshadow/blob/master/docs/manual/README.md) | Every PV system with its section and a real layout, losses, costs, grid connection, crop light and the 40 % rule, selection, economics, worked examples |
+| [PV and agrivoltaics manual](https://github.com/BeeGroup-cimne/greenshadow/blob/master/docs/manual/README.md) | Every PV system with its section and a real layout, losses, costs, grid connection, crop light and the 40 % rule, selection, economics, worked examples, wind potential |
 
 [CHANGELOG.md](https://github.com/BeeGroup-cimne/greenshadow/blob/master/CHANGELOG.md) lists what changed and when;
 [usecase.md](https://github.com/BeeGroup-cimne/greenshadow/blob/master/usecase.md) walks through Alpicat step by step.

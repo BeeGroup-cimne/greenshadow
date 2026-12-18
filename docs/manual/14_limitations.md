@@ -4,16 +4,24 @@ What the PV and agrivoltaic layer does not do, what is provisional, and what
 is still to calibrate. Each topic document has its own list:
 [pv_losses.md](../pv_losses.md), [rooftop_pv.md](../rooftop_pv.md),
 [parcel_pv.md](../parcel_pv.md), [crop_light.md](../crop_light.md),
-[grid_connection.md](../grid_connection.md), [grid_data.md](../grid_data.md).
+[grid_connection.md](../grid_connection.md), [grid_data.md](../grid_data.md),
+[visibility.md](../visibility.md), [wind.md](../wind.md).
 
 ## Not modelled
 
 - **Self-consumption.** Roofs are valued as exporting plants: capacity,
   cost and LCOE, with no load profiles and no NPV.
 - **Assessing the connection.** Connections are precomputed per site and
-  never chosen, aggregated or valued. Grouping parcels on one line, routing
-  along roads and the operator's actual decision are left to the
-  assessment of a selection.
+  never chosen or valued. The lines follow OSM's roads, and in the
+  sequential mode the parcels' best that connect to one point share them
+  ([chapter 8](08_grid_connection.md)); the operator's actual decision is
+  left to the assessment of a selection.
+- **Visibility weighed.** How visible each scenario is
+  (`visible_pct_{r}km`) is reported, not scored: no framework of
+  [chapter 10](10_compliance_and_selection.md) limits it.
+- **Wind in the parcel's choice.** The reference turbines are placed and
+  valued apart ([chapter 15](15_wind_potential.md)); a parcel's best is
+  always a PV scenario.
 - **High-voltage plants** are flagged `HV_out_of_scope` and not costed.
 - **Light along the rows.** The crop-light tracer assumes infinite rows, so
   the light at the rows' ends, reflections and the crop's own canopy are

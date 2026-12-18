@@ -63,6 +63,17 @@ which combinations keep the farm.
 at Alpicat's median built share. Bold: within the 40 % rule. Source:
 `parcel_pv_crop_system_matrix.csv`.*
 
+## Visibility, beside the choice
+
+Every scenario is reported with how visible it would be
+([visibility.md](../visibility.md)): `visible_pct_1km` to
+`visible_pct_20km`, the share of the land within that radius from which
+the top of its structure (`height_m`: 1-2 m for a low fixed table, 3-4 m
+for a tracker or a fence, 6 m for an overhead system) is seen by someone on
+the ground, past the terrain, the trees and the buildings. The best gets
+`best_visible_pct_*`. Like the grid connection it is information for whoever
+selects among the sites; it changes no value and no choice here.
+
 ## Robustness: the win rate
 
 A choice made at central costs and prices can flip when they move. Each of

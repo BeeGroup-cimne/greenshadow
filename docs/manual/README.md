@@ -1,7 +1,7 @@
 # greenshadow manual: PV and agrivoltaics
 
 This manual is about what greenshadow computes for photovoltaics on roofs and
-on rural parcels. That covers the systems it lays out, the losses and costs
+on rural parcels, and, beside it, for wind (chapter 15). That covers the systems it lays out, the losses and costs
 it applies, how it values each scenario, the light the crop keeps and the
 rules it is checked against, and the grid connection it precomputes. It
 describes what the code does. Where the code departs from the
@@ -24,6 +24,7 @@ manual says so.
 | [12 Worked examples](12_worked_examples.md) | A building and a parcel of Alpicat, start to finish |
 | [13 Regions and data](13_regions_and_data.md) | Parcel, crop and grid sources of the four pilots |
 | [14 Limitations](14_limitations.md) | What it does not do, what is provisional |
+| [15 Wind potential](15_wind_potential.md) | The Global Wind Atlas per parcel, the reference turbine placed and valued over the area, its visibility, the pilots |
 | [Appendix: parameters](appendix_parameters.md) | Every value of the PV and crop catalogues |
 
 ## How it is built

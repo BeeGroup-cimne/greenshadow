@@ -144,10 +144,10 @@ an export (`--hedno-csv`); without it every connection is precomputed with
 |  | Value |
 |---|---|
 | Area | Tympaki municipal unit (Δημοτική Ενότητα Τυμπακίου), 15,613 ha |
-| Parcels | 64,734 the cadastre's, 1 cells of 100 m |
-| Crop from | corine_2018 47,217, none 10,296, osm 4,289, osm_greenhouse 1,533, eucropmap_2022 985, osm_farmland 326, osm_orchard_assumed_olive 84, osm_meadow 5 |
-| Agricultural parcels | 48,527 on 9,356 ha |
-| By crop | olive 30,321, unknown 16,146, cereal 861, vineyard 797, grazing 341, forage 43, grain_legumes 18 |
+| Parcels | 64,735 the cadastre's, 1 cells of 100 m |
+| Crop from | corine_2018 47,218, none 10,296, osm 4,289, osm_greenhouse 1,533, eucropmap_2022 985, osm_farmland 326, osm_orchard_assumed_olive 84, osm_meadow 5 |
+| Agricultural parcels | 48,528 on 9,356 ha |
+| By crop | olive 30,321, unknown 16,147, cereal 861, vineyard 797, grazing 341, forage 43, grain_legumes 18 |
 | Left out | archaeological sites 4,880, buildings 1,852, greenhouse 1,533, transitional waters 1 |
 | Mostly in Natura 2000 / flood zones | 3,570 / 4,173 |
 | Buildings (Overture) | 14,636 (OpenStreetMap 8,893, Microsoft 5,743); cut out of 11,550 parcels (437 ha) |
