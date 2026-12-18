@@ -28,6 +28,7 @@ import pathlib
 import zipfile
 
 import geopandas as gpd
+import shapely
 
 from .logging_utils import info, warning
 
@@ -142,6 +143,15 @@ def cadastre_parcels(area, cache_dir, *, region, area_crs="EPSG:4326", crs=GREEK
     if frame.crs is None:
         frame = frame.set_crs(GREEK_GRID)
     frame = frame[frame.geometry.notna() & ~frame.geometry.is_empty]
+    # A few rings cross themselves (37 of Heraklion's 49,125): repaired into
+    # polygons, or no overlay with them would run.
+    invalid = (~frame.geometry.is_valid).to_numpy()
+    if invalid.any():
+        geometry = frame.geometry.values.copy()
+        geometry[invalid] = shapely.make_valid(geometry[invalid], method="structure",
+                                               keep_collapsed=False)
+        frame = frame.set_geometry(geometry)
+        frame = frame[~frame.geometry.is_empty]
     frame = frame[frame.intersects(area)]
     columns = {c.lower(): c for c in frame.columns}
     dates = [c for c in frame.columns if c not in (columns.get("kaek"), frame.geometry.name)]

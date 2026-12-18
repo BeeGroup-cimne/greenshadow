@@ -259,9 +259,12 @@ def test_hellenic_cadastre(tmp_path, monkeypatch):
     # A region's zip as data.gov.gr serves it: KAEK and the date of update.
     shp = tmp_path / "src" / "Periferia_Kritis_20261214.shp"
     shp.parent.mkdir()
-    gpd.GeoDataFrame({"KAEK": ["170380401002", "170380401004"],
-                      "bLfSpnVr": ["2026-12-14", "2026-12-14"]},
-                     geometry=[box(0, 0, 10, 10), box(100, 100, 110, 110)],
+    from shapely.geometry import Polygon
+
+    bowtie = Polygon([(20, 0), (30, 10), (30, 0), (20, 10)])     # crosses itself
+    gpd.GeoDataFrame({"KAEK": ["170380401002", "170380401004", "170380401005"],
+                      "bLfSpnVr": ["2026-12-14", "2026-12-14", "2026-12-14"]},
+                     geometry=[box(0, 0, 10, 10), box(100, 100, 110, 110), bowtie],
                      crs="EPSG:2100").to_file(shp)
     archive = tmp_path / "src.zip"
     with zipfile.ZipFile(archive, "w") as z:
@@ -299,7 +302,9 @@ def test_hellenic_cadastre(tmp_path, monkeypatch):
     cache = tmp_path / "greece_cadastre"
     parcels = hellenic_cadastre.cadastre_parcels(box(-5, -5, 50, 50), cache, region="kritis",
                                                  area_crs="EPSG:2100", session=Session())
-    assert list(parcels["kaek"]) == ["170380401002"] and parcels.crs.to_epsg() == 2100
+    assert list(parcels["kaek"]) == ["170380401002", "170380401005"]
+    assert parcels.is_valid.all() and parcels.crs.to_epsg() == 2100
+    assert parcels.area.iloc[1] == pytest.approx(50.0)
     assert parcels["updated"].iloc[0] == "2026-12-14" and Session.downloads == 1
     # Within check_days, no listing asked; after it, a new edition downloads again.
     hellenic_cadastre.download_region("kritis", cache, session=Session())
