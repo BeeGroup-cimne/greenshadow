@@ -532,6 +532,35 @@ def compute_site_loss_factors(weather_df, latitude_deg, longitude_deg, *, losses
     return table
 
 
+def compute_banded_site_loss_factors(bands, *, cache_path=None, **kwargs):
+    """
+    ``compute_site_loss_factors`` once per elevation band: the panels of a
+    hillside run cooler than those of the valley below, by the lapse rate.
+
+    ``bands`` is a list of dicts, one per band, with ``elevation_m``,
+    ``latitude_deg``, ``longitude_deg`` (where the band's parcels or roofs
+    are), ``weather`` (its hourly weather, corrected to that height:
+    ``weather.corrected_point_weather``) and ``share`` (of the parcels or
+    roofs in it). ``kwargs`` go to ``compute_site_loss_factors``.
+
+    Returns one table, every band's rows with their ``elevation_m`` and
+    ``band_share``; ``EnergyFactors.at`` picks a band, and the band with the
+    largest share answers when no elevation is given. With ``cache_path`` it
+    is also written there as CSV.
+    """
+    tables = []
+    for band in sorted(bands, key=lambda b: b["elevation_m"]):
+        table = compute_site_loss_factors(band["weather"], band["latitude_deg"],
+                                          band["longitude_deg"], **kwargs)
+        tables.append(table.assign(elevation_m=float(band["elevation_m"]),
+                                   band_share=float(band.get("share", np.nan))))
+    table = pd.concat(tables, ignore_index=True)
+    table.attrs.update(tables[0].attrs)
+    if cache_path is not None:
+        table.to_csv(cache_path, index=False)
+    return table
+
+
 def _capture_columns(prices, index, ac_pu):
     if prices is None:
         return {}
@@ -634,17 +663,55 @@ class EnergyFactors:
     With ``performance_ratio`` set it is the old single factor instead:
     ``plant`` returns it everywhere, ``grid`` returns 1 and the breakdown is
     NaN.
+
+    A table with an ``elevation_m`` column holds one set of rows per
+    elevation band (``compute_banded_site_loss_factors``): ``at(elevation)``
+    gives the factors of the nearest band, and the object itself answers
+    with the band of the largest ``band_share``.
     """
 
     def __init__(self, losses, table=None, performance_ratio=None):
         self.losses = losses
-        self.table = table if table is not None else fallback_site_factors(losses)
+        table = table if table is not None else fallback_site_factors(losses)
         self.performance_ratio = performance_ratio
         self._cache = {}
+        self._bands = {}
+        if "elevation_m" in table and table["elevation_m"].notna().any():
+            for elevation, rows in table.groupby("elevation_m"):
+                self._bands[float(elevation)] = rows.reset_index(drop=True)
+            share = (table.groupby("elevation_m")["band_share"].first()
+                     if "band_share" in table else pd.Series(dtype=float))
+            reference = (float(share.idxmax()) if share.notna().any()
+                         else sorted(self._bands)[len(self._bands) // 2])
+            self.elevation_m = reference
+            table = self._bands[reference]
+            self._bands = {z: (self if z == reference else
+                               EnergyFactors(losses, rows.drop(columns=["elevation_m"])))
+                           for z, rows in self._bands.items()}
+        else:
+            self.elevation_m = None
+        self.table = table
 
     @property
     def legacy(self):
         return self.performance_ratio is not None
+
+    @property
+    def bands(self):
+        """The elevations (m) of the bands, ascending; empty for one set of factors."""
+        return sorted(self._bands)
+
+    def at(self, elevation_m):
+        """
+        The factors of the elevation band nearest ``elevation_m``; these same
+        factors without bands, or when the elevation is unknown.
+        """
+        if len(self._bands) < 2 or self.legacy or elevation_m is None:
+            return self
+        elevation_m = float(elevation_m)
+        if not np.isfinite(elevation_m):
+            return self
+        return self._bands[min(self._bands, key=lambda z: abs(z - elevation_m))]
 
     def chain(self, mounting, tilt_deg=None, azimuth_deg=None, thermal="free_standing",
               *, bifacial=False, tracker=False):
@@ -726,14 +793,15 @@ def weighted_chain(chains, weights):
 def resolve_energy_factors(*, losses, performance_ratio=None, site_factors=None,
                            weather_df=None, latitude_deg=None, longitude_deg=None,
                            decomposition="disc", years=None, albedo=0.2,
-                           cache_path=None, prices=None):
+                           cache_path=None, prices=None, weather_bands=None):
     """
     The ``EnergyFactors`` a planner runs with, from whatever it was given:
     a ``performance_ratio`` (the old single factor, deprecated), a
-    precomputed ``site_factors`` table, the hourly ``weather_df`` to work one
-    out of, or nothing - the catalogue's constant factors. Hourly ``prices``
-    add each orientation's capture price to a table worked out of the
-    weather.
+    precomputed ``site_factors`` table, the weather of each elevation band
+    (``weather_bands``, as ``compute_banded_site_loss_factors`` takes them)
+    or the hourly ``weather_df`` to work one out of, or nothing - the
+    catalogue's constant factors. Hourly ``prices`` add each orientation's
+    capture price to a table worked out of the weather.
     """
     if performance_ratio is not None:
         warnings.warn(
@@ -741,7 +809,11 @@ def resolve_energy_factors(*, losses, performance_ratio=None, site_factors=None,
             "deprecated; pass losses=LossModel(...) and the weather instead",
             DeprecationWarning, stacklevel=3)
         return EnergyFactors(losses, performance_ratio=float(performance_ratio))
-    if site_factors is None and weather_df is not None:
+    if site_factors is None and weather_bands:
+        site_factors = compute_banded_site_loss_factors(
+            weather_bands, losses=losses, albedo=albedo, decomposition=decomposition,
+            years=years, cache_path=cache_path, prices=prices)
+    elif site_factors is None and weather_df is not None:
         site_factors = compute_site_loss_factors(
             weather_df, latitude_deg, longitude_deg, losses=losses,
             albedo=albedo, decomposition=decomposition, years=years,

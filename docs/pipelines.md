@@ -69,7 +69,11 @@ A region subclasses `SolarPipeline` and implements its hooks:
 1. **Area** and its centroid.
 2. **Weather** (`include_weather`). A failure is reported and the run
    continues without it; the irradiation and PV stages then step aside with
-   a warning, since there is nothing to weight the hillshades with.
+   a warning, since there is nothing to weight the hillshades with. Where
+   the region has weather stations (`weather_stations()`: Catalonia), the
+   GHI is calibrated with their pyranometers by month before anything is
+   computed from it (`weather_corrections`, [irradiance_era5.md](irradiance_era5.md) §1.4);
+   the factors go to `ghi_station_factors.csv`.
 3. **Parcels** (`parcels`).
 4. **Grid data** (`grid`, [grid_data.md](grid_data.md)): `load_grid()`'s
    substations, lines and access capacities within `grid_buffer_m`, written
@@ -106,7 +110,10 @@ A region subclasses `SolarPipeline` and implements its hooks:
    `total`, `fourier_poa` and `fourier_decomposition` in one pass, rooftop
    PV, then - when there are parcels - hillshades without vegetation, the
    `fourier_poa`, `vertical_basis` and `tracking_basis` modes on them, and
-   the parcel PV and agrivoltaic scenarios.
+   the parcel PV and agrivoltaic scenarios. The PV temperature losses of
+   the roofs and parcels are worked out per elevation band of them, on the
+   weather corrected to each band's height (`weather_corrections`,
+   [pv_losses.md](pv_losses.md) §2.1).
 11. **Cleanup** of the GDAL `*.xml` side files under the area's directory
     (`cleanup_xml`).
 
@@ -125,6 +132,10 @@ A terrain without a separate surface without vegetation (a bare DEM in both
 | `tz_local` | `Europe/Madrid` | Time zone of the sun tables |
 | `include_weather`, `weather_data_dir` | True, `{wd}/weather` | Weather loading and cache |
 | `irradiance_decomposition` | `"disc"` | Beam/sky split, see [irradiance_era5.md](irradiance_era5.md) |
+| `weather_corrections` | True | hypercadaster_ES' corrections of the weather: the GHI calibrated with the stations' pyranometers where the region has stations, the PV temperature losses per elevation band (`--no-weather-corrections`: ERA5-Land at the centroid for all) |
+| `weather_band_m` | 100 | Height of the elevation bands of the parcels and roofs ([pv_losses.md](pv_losses.md) §2.1) |
+| `weather_grid_dir` | `{weather_data_dir}/era5land_grid` | ERA5-Land's grid cache for the corrections (hypercadaster_ES' `averaged` mode) |
+| `glo30_dir` | `{wd}/copernicus_dem` | The Copernicus GLO-30 tiles the corrections read heights from (shared with Crete's DEM) |
 | `resolution` | 0.5 | Raster resolution, m |
 | `aoi_buffer_m` | 500 | Terrain beyond the AOI, for shadows cast from outside it |
 | `svf_search_radius_m`, `svf_angular_resolution_deg` | 250, 10 | Sky view factor |
@@ -142,16 +153,32 @@ A terrain without a separate surface without vegetation (a bare DEM in both
 | `crop_assignment`, `declared_crops` | `"declared"`, True | The crop the agrivoltaic scenarios keep - the declared one, or every crop of the catalogue - and whether to read the CAP declarations (FEGA's declared crops in Spain; the land use stands in without them) ([crop_light.md](crop_light.md) §3) |
 | `grid_assignment`, `grid_capacity_mode` | `"least_cost"`, `"sequential"` | How each roof and parcel scenario's connection is precomputed - information, never part of its value: the method that picks the connection point; whether the parcels' best claim capacity in turn, each see all of it, or ignore it (`"unconstrained"`: the demand per node) ([grid_connection.md](grid_connection.md)) |
 | `roof_obstacles` | `ObstacleConfig()` | Roof obstacles, setbacks and usable area ([roof_obstacles.md](roof_obstacles.md)); None skips them and the PV planner uses its own setback |
-| `recalculate_digital_models` | False | Rebuild DSMs, DEM, SVF, crop rows and roofs |
-| `recalculate_solar_exposure` | False | Rebuild the irradiation rasters from the existing hillshades |
+| `recalculate_digital_models` | False | Rebuild DSMs, DEM, SVF, crop rows, roofs, and the hillshades and irradiation made of them |
+| `recalculate_solar_exposure` | False | Rebuild the irradiation rasters from the existing hillshades. They are rebuilt anyway when the GHI is not the one they were made of (`weather_signature.json` next to them) |
 | `cleanup_xml` | True | Remove `*.xml` side files at the end |
+
+What the weather corrections use, by region (the city's heat island is a
+night-time term and does not touch PV):
+
+| Region | Elevation | Sea | Stations (and GHI calibration) |
+|---|---|---|---|
+| Catalonia (Alpicat, Barcelona) | yes | yes (Spain's census tracts) | XEMA, plus AEMET with `AEMET_API_KEY` |
+| FVG (Pradamano) | yes | no (inland) | no |
+| Alentejo | yes | no (inland) | no |
+| Crete | yes | yes (the island's outline, OSM's municipalities) | no |
 
 `CataloniaConfig` adds `hypercadaster_dir` (`{wd}/hypercadaster_ES`),
 `laz_dir` (`{wd}/icgc`, shared by municipalities), `preserved_areas_dir`,
 `rural_parcels_year` (2025), `tag_preserved_areas` (False), `epsg` (25831),
 `download_workers` (8), `render_roof_3d_view` (False), `orthophoto_dir`
 (`{wd}/icgc_orthophoto`, shared) and `orthophoto_year` (None: the edition
-closest to the LiDAR flight; a year, or `"current"`).
+closest to the LiDAR flight; a year, or `"current"`). Its
+`weather_grid_dir` defaults to hypercadaster_ES' own grid cache
+(`{hypercadaster_dir}/weather/era5land`), and `weather_stations_dir`
+(`hypercadaster_dir`) holds the stations' caches (`weather/xema`,
+`weather/aemet`). `--weather-dir DIR` points both at another hypercadaster_ES
+working directory, to reuse its downloads (`--weather-dir
+/mnt/data2/hypercadaster_ES`).
 
 ## 4. Outputs
 
@@ -358,7 +385,7 @@ LiDAR. It runs a municipality or a municipal unit:
 
 ```bash
 python -m greenshadow.pipelines crete Tybakio --wd /mnt/data2/greenshadow --year 2023 \
-    [--contours isolines.gpkg | --no-contours] [--parcels-file hmu_parcels.gpkg] \
+    [--contours [isolines.gpkg]] [--parcels-file hmu_parcels.gpkg] \
     [--no-cadastre] [--no-buildings] [--hedno-csv margins.csv]
 ```
 
@@ -371,17 +398,21 @@ The pieces:
   any polygon file.
 - **Terrain:** a DEM in both `dsm` and `dem` (`dem_terrain.build_dem_terrain`),
   at 10 m by default:
-  - the Copernicus DEM GLO-30, read from the AWS open data bucket and warped
-    to the Greek Grid (EPSG:2100);
-  - the contour lines interpolated linearly on the triangulation of their
-    vertices, GLO-30 filling in outside them: the partner's
-    (`crete_files/Crete_Isolines.gpkg`) when there, or any file given with
-    `--contours`; `--no-contours` leaves GLO-30 alone. Their height is the
-    geometry's Z or an attribute (`--contours-field`, or the first of
-    `elevation`, `height`, `z` ... holding numbers). A line more than 100 m
-    from GLO-30 under it is taken as mislabelled and dropped.
-  The buffer is 5 km and the sky view factor searches 1 km, for the
-  mountains' horizon.
+  - by default, the Copernicus DEM GLO-30, read from the AWS open data
+    bucket and warped to the Greek Grid (EPSG:2100). It is the better of
+    the two: the partner's contours leave flat terraces between equal
+    lines and wrong heights where a line is mislabelled;
+  - with `--contours`, contour lines interpolated linearly on the
+    triangulation of their vertices, GLO-30 filling in outside them: the
+    partner's (`crete_files/Crete_Isolines.gpkg`) when no path is given, or
+    the file given. Their height is the geometry's Z or an attribute
+    (`--contours-field`, or the first of `elevation`, `height`, `z` ...
+    holding numbers). A line more than 100 m from GLO-30 under it is taken
+    as mislabelled and dropped.
+  The DEM records its source (`DEM_SOURCE` tag, `dem_terrain.dem_source`);
+  one on disk of the other source is built again, and the sky view factor,
+  hillshades and irradiation with it. The buffer is 5 km and the sky view
+  factor searches 1 km, for the mountains' horizon.
 - **Parcels:** the Hellenic Cadastre's where it is in operation (from the
   Region of Crete's WFS; the towns so far), square cells of 100 m (`--cell`)
   over the rest (`--no-cadastre`: cells everywhere), or HMU's parcels when
@@ -395,8 +426,9 @@ The pieces:
 - **Prices:** bidding zone `GR`.
 - **Roofs, canopy, crop rows:** none, the DEM has no vegetation to tell apart.
 
-**The partner's contours** (`Crete_Isolines.dwg`) are 20,970 lines every
-20 m over the whole island, in the Greek Grid, in an AutoCAD 2018 DWG that
+**The partner's contours** (`Crete_Isolines.dwg`, used only with
+`--contours` since December 2026) are 20,970 lines every 20 m over the whole
+island, in the Greek Grid, in an AutoCAD 2018 DWG that
 GDAL's CAD driver (DWG R2000 only) cannot open. `helpers/dwg_contours.py`
 turns them into `Crete_Isolines.gpkg` through Aspose.CAD for Python, in a
 venv of its own (the steps are in its docstring):

@@ -5,6 +5,69 @@ What changed in greenshadow, newest first. Dates are those of the commits;
 documents in [docs/](docs/README.md) describe the current behaviour in
 detail.
 
+## Unreleased
+
+### Added
+- **Weather corrections** (`PipelineConfig.weather_corrections`, on by
+  default; `--no-weather-corrections`; Catalonia's `--weather-dir` reuses
+  another hypercadaster_ES directory's ERA5-Land and station caches), from hypercadaster_ES 1.7.1's
+  `weather.point_weather`:
+  - **GHI calibrated with the weather stations' pyranometers** by month, in
+    Catalonia (XEMA), before the beam / sky split, so every irradiation
+    raster, POA basis, site factor and the crop light follow
+    (`weather.station_ghi_factors`, `weather.calibrate_ghi`;
+    `ghi_station_factors.csv`). ERA5-Land is 12–19 % too bright under the
+    Lleida plain's winter fog; Alpicat 2023: 0.91 in January, 0.88 in
+    December, the year's total unchanged. No calibration outside Catalonia
+    ([irradiance_era5.md](docs/irradiance_era5.md) §1.4).
+  - **PV temperature losses per elevation band** of the parcels and roofs
+    (`weather_band_m`, 100 m): the site factors of each band on ERA5-Land
+    brought to its height, its distance from the sea (Spain's census tracts;
+    Crete's outline) and, in Catalonia, the stations' daily extremes
+    (`weather.corrected_point_weather`,
+    `site_factors.compute_banded_site_loss_factors`, `EnergyFactors.at`;
+    the planners' `weather_bands=`, and each parcel's or roof plane's
+    `elevation_m`). Tybakio: 23 bands from 54 to 2,220 m, `f_temp` −0.3 to
+    +1.8 % against the centroid; Alpicat: +0.3 % from the stations
+    ([pv_losses.md](docs/pv_losses.md) §2.1).
+  - Region hooks `weather_stations(aoi)` (Catalonia: XEMA, and AEMET with a
+    key) and `weather_coast(aoi)` (Catalonia: census tracts; Crete: OSM's
+    municipalities); config `weather_grid_dir`, `glo30_dir`, Catalonia's
+    `weather_stations_dir`.
+- Irradiation rasters record the GHI they were made of
+  (`weather_signature.json`) and are made again when it changes.
+
+### Fixed
+- **Temperature, wind, humidity, pressure and cloud cover read at their own
+  hour** (`shader._attach_weather`): ERA5's are values at the stamp, but
+  moved half an hour early with the GHI, an hour mean. Only the hour means
+  move now (`shader.HOUR_MEAN_COLUMNS`); a frame averaged over the hour
+  ending at its stamp moves whole (`_weather_is_averaged`). Alpicat's
+  temperature factor: +0.17 %.
+- `recalculate_digital_models` rebuilds the hillshades and the irradiation
+  too, not only the DSM and DEM they are made of.
+
+### Changed
+- **Crete's DEM is the Copernicus GLO-30 by default**: the partner's
+  contours only with `--contours` (their file when no path is given;
+  `contours_path="partner"`); `--no-contours` is gone. The DEM records its
+  source (`DEM_SOURCE`, `dem_terrain.dem_source`) and one on disk of the
+  other source is built again, with its sky view factor, hillshades and
+  irradiation.
+- **hypercadaster_ES >= 1.7.2** (the `weather` and `grid` extras; was
+  >= 1.2.3). Brings its microclimate corrections (1.6), the ERA5-Land cache
+  keyed by mode and averaged rows as the hour ending at the stamp,
+  `weather.point_weather`, station factors for GHI / wind / rain / dew point
+  and the coastline from any land polygon (1.7.1). greenshadow loads ERA5-Land
+  in `instantaneous` mode, so its weather values are unchanged; the cached
+  files are renamed once to `..._instantaneous.parquet` on the next load.
+- **Docs: results of the reruns of 2026-12-17** with the weather corrections
+  and, in Crete, GLO-30: Alpicat (roofs 67.72 GWh/year, +0.5 %; PV fields
+  1,271.3 GWh/year, −1.4 %; `example_run_alpicat.md`, `crop_light.md` and
+  the manual), Tybakio (17,230 GWh/year, −0.7 %) and Heraklion (9,759
+  GWh/year, −3.2 %) in `parcel_sources.md` and the manual's chapter 13, the
+  elevation bands of the three in `pv_losses.md` §2.1.
+
 ## 1.4.0 - 2026-12-10 - Multi-year MODIS LST with a per-year cache
 
 ### Added

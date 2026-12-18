@@ -18,7 +18,9 @@ the sky (the diffuse, DHI). That split decides two things:
 
 `hypercadaster_ES` reads `ssrd` as `GHI`. greenshadow redoes the split itself
 (`shader._attach_weather`, used by `generate_azimuth_altitude_pairs_by_date`
-and `..._by_year`) in three steps.
+and `..._by_year`) in three steps. Where there are weather stations with
+pyranometers (Catalonia), the pipelines first calibrate the GHI with them
+(§ 1.4).
 
 ### 1.1 Time alignment
 
@@ -37,6 +39,17 @@ onto the solar table's times. Pairing each hour with the sun at its end, as
 before, put every hour's sunshine half an hour late. Combined with the
 diffuse-model split done at that late sun position, the annual beam came out
 leaning towards the West.
+
+Only the hour means move (`shader.HOUR_MEAN_COLUMNS`: `GHI`, `GHI_ERA5`,
+`directHorizontal`, `DNI`, `DHI`, `totalPrecipitation`). ERA5's
+temperature, dew point, wind, pressure and cloud cover are the values **at**
+*T*, and are read there. Until December 2026 they moved with the GHI, half an
+hour early: the panels' afternoon air was read warmer than it was, and
+Alpicat's temperature factor was 0.17 % low. A frame of hypercadaster_ES'
+`averaged` mode, where every column is the mean of the hour ending at *T*
+(the corrected weather of `weather.corrected_point_weather`), moves whole;
+`_attach_weather` tells one from the other by the sun position it stores
+(`_weather_is_averaged`), or its `averaged` argument says.
 
 ### 1.2 The beam/sky split (`irradiance_decomposition`)
 
@@ -86,6 +99,62 @@ ERA5's clouds decide how it splits. The two GHI series are nearly the same
 extraterrestrial value, because a sunrise-hour mean divided by one instant's
 cosine can exceed it. Without the ERA5 columns, `"era5"` falls back to
 `"dirint"` with a warning.
+
+### 1.4 Calibration with the weather stations' pyranometers
+
+ERA5-Land's GHI was checked against the ~146 pyranometers of Catalonia's
+XEMA network for 2024 and 2025 (hourly means of their half-hourly readings,
+pairs aligned by a lag test; two sensors 4 robust SD from the network left
+out):
+
+| | 2024 | 2025 |
+|---|---|---|
+| Annual ERA5-Land / stations, median | +1.8 % | +0.7 % |
+| p10 to p90 | −1.7 to +5.5 % | −2.4 to +5.5 % |
+| Stations above 1,000 m | +5.8 % | +5.3 % |
+| Clear days (stations' clearness > 0.7) | −3.3 % | −4.0 % |
+| Overcast days (< 0.4) | +72 % | +69 % |
+| Hourly r / relative RMSE | 0.915 / 28 % | 0.912 / 29 % |
+| Daily relative RMSE | 17 % | 17 % |
+
+* The annual totals are good, but ERA5-Land does not know which days are
+  overcast; no calibration fixes that day by day.
+* **Fog.** In the Lleida plain (Alpicat) ERA5-Land is 12 to 19 % too bright
+  from November to February, the months of its winter fog, and slightly
+  dark in clear summer months. The annual total hides it (+1.4 to +4.3 %),
+  but the winter PV and crop light are overstated.
+* A station's bias persists from one year to the next (r = 0.91), so it can
+  be calibrated. Leaving one station out at a time, a monthly factor from
+  the network's median plus the anomalies of the stations within ~10 km
+  (fading to the median farther away) brings the monthly error from 3.8 to
+  2.2 % (2024; 4.4 to 2.3 % in 2025), and the annual one from 2.4 to 1.5 %.
+  A correction by bins of ERA5-Land's own clearness index does not help.
+
+hypercadaster_ES (1.7.1, `station_factors`) fits that field for every month
+of each year from the stations' daily irradiation (XEMA's variable 36). The
+pipelines take it where the region has stations (`weather_stations()`:
+Catalonia; `weather_corrections=True`):
+
+* `weather.station_ghi_factors` gives the factor of each month at the AOI's
+  centroid: the ratio of the centroid's monthly GHI with and without the
+  station factors (`hypercadaster_ES.weather.point_weather`).
+* `weather.calibrate_ghi` multiplies the hourly `GHI` by the factor of the
+  month of the hour ending at each stamp, before the beam / sky split, so
+  the irradiation rasters, the POA bases, the site factors and the crop
+  light all see it. ERA5's `GHI_ERA5` and `directHorizontal` stay as they
+  are: only their ratio, the beam share, is used (`"era5"`).
+* The factors are written to `ghi_station_factors.csv` in the area's
+  directory. Alpicat 2023: 0.91 in January, 0.97, 1.01, 1.02, 1.02, 0.98,
+  1.02, 1.04, 0.99, 1.00, 1.01 and 0.88 in December; the year's total is
+  unchanged, the winter's 9 to 12 % lower.
+* The irradiation rasters record the GHI they were made of
+  (`weather_signature.json`) and are made again when it changes; the
+  hillshades do not (they are geometry).
+
+AEMET does not help here: its daily climatological values carry sunshine
+hours, not irradiation, and its radiation network serves the previous day
+only. Outside Catalonia there is no calibration: the FVG, Alentejo and Crete
+pilots keep ERA5-Land's GHI.
 
 ## 2. Validation against PVGIS-SARAH3
 
@@ -182,7 +251,8 @@ beam).
   tracker gains and shading losses. It is kept as an option, and is the one to
   revisit if ground DNI becomes available.
 * **The global itself is sound.** ERA5-Land's annual GHI is within 1.1 % of
-  SARAH3.
+  SARAH3, and of the median XEMA pyranometer (§ 1.4) - but too bright under
+  the Lleida plain's winter fog, which the station calibration corrects.
 
 ## 4. Limitations
 

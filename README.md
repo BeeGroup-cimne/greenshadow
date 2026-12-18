@@ -22,7 +22,9 @@ cadastre, SIGPAC), and the solar part is region-agnostic.
 - **Sky view factor** for the diffuse irradiance.
 - **Weather**: ERA5-Land with ERA5's own direct radiation, aligned to the
   middle of each hour and split into beam and diffuse at the exact sun
-  position, checked against PVGIS-SARAH3.
+  position, checked against PVGIS-SARAH3; in Catalonia the GHI is calibrated
+  with the XEMA pyranometers, and the PV temperature losses follow each
+  elevation band's air (hypercadaster_ES' corrections).
 - **Irradiation rasters**: on the surface itself, or as exact bases for any
   fixed panel orientation, vertical bifacial fences and single- and
   dual-axis trackers (validated against pvlib).
@@ -75,6 +77,7 @@ One document per computation, in [docs/](https://github.com/BeeGroup-cimne/green
 | [Pipelines](https://github.com/BeeGroup-cimne/greenshadow/blob/master/docs/pipelines.md) | The chain in one call; configuration, outputs, adding a region |
 | [Example run: Alpicat](https://github.com/BeeGroup-cimne/greenshadow/blob/master/docs/example_run_alpicat.md) | Execution time of each stage on one municipality, outputs, disk use |
 | [Data sources](https://github.com/BeeGroup-cimne/greenshadow/blob/master/docs/data_sources.md) | ICGC LiDAR and orthophoto, cadastre, SIGPAC, protected areas, ERA5, satellite |
+| [Satellite indices](https://github.com/BeeGroup-cimne/greenshadow/blob/master/docs/satellite_indices.md) | NDVI and LST (Landsat, MODIS day/night): masks, formulas, compositions; the LST models built on them |
 | [Digital models](https://github.com/BeeGroup-cimne/greenshadow/blob/master/docs/digital_models.md) | DSM / DEM: classes, correction, cranes, gap filling, smoothing, tiling |
 | [Hillshades and sky view](https://github.com/BeeGroup-cimne/greenshadow/blob/master/docs/hillshades_and_sky_view.md) | Sun tables, cast shadows (CPU / CUDA), elevated shadows, videos, SVF |
 | [Vegetation canopy](https://github.com/BeeGroup-cimne/greenshadow/blob/master/docs/vegetation_canopy.md) | Semi-transparent trees, crowns, leaves, growth |
@@ -103,7 +106,7 @@ One document per computation, in [docs/](https://github.com/BeeGroup-cimne/green
 | `lidar` | `icgc_tiles_from_geojson`, `icgc_download_from_geojson`, `icgc_lidar_metadata`, `icgc_lidar_acquisition_date` |
 | `dsm_dem_estimation` | `build_digital_model_from_lidar_tiled`, `build_digital_model_from_lidar_pure`, `remove_objects_from_dsm`, `build_dem_from_masked_dsm` |
 | `shader` | `generate_azimuth_altitude_pairs_by_date` / `_by_year`, `generate_multiple_hillshades_gdal`, `apply_height_shadow_to_hillshades`, `generate_daily_shadow_mp4`, `calculate_sky_view_factor`, `compute_surface_solar_energy` / `_energies`, `reconstruct_poa_from_basis`, `reconstruct_vertical_poa`, `reconstruct_tracking_poa`, `build_canopy_model_from_rasters`, `vegetation_growth`, `load_hillshade` |
-| `weather` | `load_ERA5Land`, `load_ERA5Land_with_direct_radiation`, `load_ERA5_radiation` |
+| `weather` | `load_ERA5Land`, `load_ERA5Land_with_direct_radiation`, `load_ERA5_radiation`, `corrected_point_weather`, `station_ghi_factors`, `calibrate_ghi`, `glo30_dem_dir` |
 | `buildings_infer` | `detect_roof_planes`, `detect_roof_planes_tiled`, `filter_roof_planes_by_aoi`, `regularize_roof_planes` |
 | `roofs_3d` | `roof_planes_3d` (WebGL view of the planes over the LiDAR) |
 | `roof_obstacles` | `detect_lidar_obstacles`, `planes_qc_without_lidar`, `detect_svf_obstacles`, `coregister_orthophoto`, `detect_sam3_obstacles`, `detect_shadow_obstacles`, `fuse_obstacles`, `write_obstacle_layers`, `ObstacleConfig` |

@@ -10,7 +10,7 @@ rasters need LiDAR or, without it, a DEM. The four pilots stand as follows
 | Catalonia (Spain), e.g. Alpicat | ICGC LiDAR, full pipeline | SIGPAC recintos and FEGA's declared crops, `cultivo_declarado` of the previous campaign ([data_sources.md](../data_sources.md)) | OSM, Geofabrik `cataluna` | Distributors' files and the CNMC map, matched to OSM | End to end |
 | Alentejo (Portugal), e.g. Avis | DGT LiDAR, full pipeline per freguesia (`pipelines/portugal.py`); the LAZ come from DGT's data centre (CDD) with the user's account (`pt_data.download_dgt_lidar`); the CDD's 25 cm orthophotos through `dgt_orthophoto`; roofs from the LiDAR, their use from Overture's buildings | IFAP's iSIP through the Fields of the World fiboa GeoParquet, HCAT crops ([parcel_sources.md](../parcel_sources.md)) | OSM, Geofabrik `portugal` | E-REDES open data: substation capacity, placed on OSM by name; MV/LV transformer stations | Parcels and grid end to end (also as a nominal-plant screening, `helpers/screen_parcels_grid.py`); LiDAR downloaded for Ervedal (2026-11-20); roofs wired, run on Ervedal's village only |
 | Friuli-Venezia Giulia (Italy), e.g. Pradamano | Regional LiDAR 2017–2020 (IRDAT 11647), full pipeline; the LAZ tiles are downloaded from IRDAT's share on the region's Nextcloud (credentials in the environment) | Italian cadastre (Agenzia delle Entrate WFS); crop from the EU crop map 2022, vineyards and orchards from the regional map; protected meadows left out ([parcel_sources.md](../parcel_sources.md) §5) | OSM, Geofabrik `nord-est`, with an assumed 20 kV busbar on primary substations | None published per node: e-distribuzione's reverse power flow 2025 and the primary substations' areas, critical municipalities ([grid_data.md](../grid_data.md) §4c) | End to end (Pradamano, 2023, first run 2026-11-17); the survey's unclassified points are read as low vegetation, or the vineyards have no canopy. Roofs from the LiDAR, their use from Overture's buildings, no roof imagery. Grid rules default to Spain's |
-| Crete (Greece), e.g. Tympaki | No LiDAR: a DEM, the partner's contours or the Copernicus GLO-30 (`pipelines/crete.py`) | The cadastre's parcels where it runs (the towns), square cells elsewhere, until HMU sends its parcels; Overture's buildings cut out; crop from the EU crop map, CORINE 2018 and OSM; greenhouses, archaeological sites and waters left out; the partner's protected areas reported ([parcel_sources.md](../parcel_sources.md) §6) | OSM, Geofabrik `greece`, with an assumed 20 kV busbar, plus the partner's transmission lines | HEDNO's margins only from an export: its viewer needs HEDNO's leave ([grid_data.md](../grid_data.md) §4d) | End to end on the partner's contours and GLO-30. Grid rules default to Spain's |
+| Crete (Greece), e.g. Tympaki | No LiDAR: a DEM, the partner's contours or the Copernicus GLO-30 (`pipelines/crete.py`) | The cadastre's parcels where it runs (the towns), square cells elsewhere, until HMU sends its parcels; Overture's buildings cut out; crop from the EU crop map, CORINE 2018 and OSM; greenhouses, archaeological sites and waters left out; the partner's protected areas reported ([parcel_sources.md](../parcel_sources.md) §6) | OSM, Geofabrik `greece`, with an assumed 20 kV busbar, plus the partner's transmission lines | HEDNO's margins only from an export: its viewer needs HEDNO's leave ([grid_data.md](../grid_data.md) §4d) | End to end on GLO-30 (the partner's contours with `--contours`). Grid rules default to Spain's |
 
 The plan's map of data coverage by pilot is not drawn: this table carries
 the same information. Every source of each pilot, how it is reached (API,
@@ -90,15 +90,19 @@ first whose parcels are not anyone's.
 
 **Terrain.** A bare elevation model at 10 m stands in for both surfaces
 (`pipelines/dem_terrain.py`):
-- **Copernicus DEM GLO-30**, from the AWS open data bucket, warped to the
-  Greek Grid. Below 30 m it adds no detail; the 10 m grid only lets the
-  planner lay rows on a hectare.
+- **Copernicus DEM GLO-30**, the default, from the AWS open data bucket,
+  warped to the Greek Grid. Below 30 m it adds no detail; the 10 m grid only
+  lets the planner lay rows on a hectare.
 - **The partner's contour lines**, every 20 m, converted from their DWG
   (`helpers/dwg_contours.py`): linear interpolation on the triangulation of
-  their vertices, GLO-30 outside them. They are the default when
-  `crete_files/Crete_Isolines.gpkg` is there. Being bare terrain, they make
-  the Messara plain flatter than GLO-30, which carries the olive trees and
-  greenhouses.
+  their vertices, GLO-30 outside them, only with `--contours`. They leave
+  flat terraces between equal lines and wrong heights where a line is
+  mislabelled, so GLO-30 alone is the default since December 2026. Being
+  bare terrain, they make the Messara plain flatter than GLO-30, which
+  carries the olive trees, the greenhouses and, in the towns, the
+  buildings. A DEM records its source (`dem_source`); a run on the other
+  one builds the terrain, the sky view factor, the hillshades and the
+  irradiation again.
 - **What it cannot see:** trees, buildings and greenhouses. There is no
   canopy, no crop rows, no shade from a neighbour's olive trees, and no
   roofs. The mountains' shade is kept: the DEM reaches 5 km around the area.
@@ -143,11 +147,11 @@ an export (`--hedno-csv`); without it every connection is precomputed with
 | By crop | olive 6,318, unknown 3,398, grazing 103, cereal 102, vineyard 95, grain_legumes 14, forage 1 |
 | Left out | archaeological sites 802, greenhouse 106, buildings 13, transitional waters 5 |
 | Mostly in Natura 2000 / flood zones | 3,292 / 930 |
-| Buildings (Overture) | 14,641 (OpenStreetMap 8,875, Microsoft 5,766); cut out of 4,229 parcels (465 ha) |
-| DEM | 10 m, 2,200 × 3,786 cells (the area and 5 km around); the partner's contours on 93% of the cells, GLO-30 the rest |
+| Buildings (Overture) | 14,636 (OpenStreetMap 8,893, Microsoft 5,743); cut out of 4,225 parcels (465 ha) |
+| DEM | 10 m, 2,200 × 3,786 cells (the area and 5 km around); the partner's contours on 0% of the cells, GLO-30 the rest |
 | Grid within 15 km | 4 nodes (2 substations), 7 lines on 414 km, 1 of them the partner's |
-| Parcels laid out | 10,030, 10,017 with a positive NPV (pv_field 10,007, agrivoltaic 10) |
-| Their best | 11,821 MWp, 17,344 GWh/year |
+| Parcels laid out | 10,030, 10,013 with a positive NPV (pv_field 10,003, agrivoltaic 10) |
+| Their best | 11,763 MWp, 17,230 GWh/year |
 <!-- END GENERATED: crete_tybakio -->
 
 **Reading the result.** PV fields are the best system on almost every cell,
@@ -160,7 +164,11 @@ cells and 1,480 on slopes over 20°. Cutting the buildings out takes 465 ha
 of ground but 7 % of the peak power (941 MWp): the layouts keep their
 setback around every house and greenhouse, and the Messara's greenhouses
 are many. A cell is a hectare, not a farm, so these are the unit's
-potential, not projects; HMU's parcels would replace them.
+potential, not projects; HMU's parcels would replace them. The yields and
+the buildings' share are from the run on the contours (November 2026); on
+GLO-30 with the corrected weather (2026-12-17) the positive-NPV cells give
+0.7 % less energy (17,230 against 17,344 GWh/year), and Heraklion's
+municipal unit 3.2 % less (9,759 against 10,082).
 
 ## Adding a region
 

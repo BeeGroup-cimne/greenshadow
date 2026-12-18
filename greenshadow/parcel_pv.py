@@ -2847,6 +2847,7 @@ def plan_parcel_pv_scenarios(
     performance_ratio=None,
     losses=None,
     weather_df=None,
+    weather_bands=None,
     site_factors=None,
     irradiance_decomposition="disc",
     weather_years=None,
@@ -3003,10 +3004,12 @@ def plan_parcel_pv_scenarios(
         string inverters, and the transformer and medium-voltage line of
         every plant over the low-voltage limit. Trackers take the tracker
         availability and bifacial systems the extra mismatch of their rear.
-    weather_df, site_factors, irradiance_decomposition, weather_years, site_factors_path
+    weather_df, weather_bands, site_factors, irradiance_decomposition, weather_years, site_factors_path
         Where the incidence-angle, temperature, clipping and cable factors of
         the site come from, as in ``plan_pv_strings_in_buildings``; every
-        module is free-standing.
+        module is free-standing. A ``site_factors`` table with elevation
+        bands (``site_factors.compute_banded_site_loss_factors``) gives each
+        parcel the band of its ``elevation_m`` column.
     prices : pandas.Series, optional
         Hourly day-ahead prices (``greenshadow.prices.load_prices``). With
         the weather, each orientation class gets the price its output
@@ -3176,6 +3179,7 @@ def plan_parcel_pv_scenarios(
             performance_ratio=performance_ratio,
             site_factors=site_factors,
             weather_df=weather_df,
+            weather_bands=weather_bands,
             latitude_deg=latitude_deg,
             longitude_deg=_raster_longitude(basis_src),
             decomposition=irradiance_decomposition,
@@ -3239,6 +3243,8 @@ def plan_parcel_pv_scenarios(
             geometry = parcel.geometry
             if geometry is None or geometry.is_empty:
                 continue
+            # The temperature losses of the parcel's height (elevation bands).
+            config["factors"] = factors.at(parcel.get("elevation_m"))
 
             parcel_scenarios = scenarios
             declared = None

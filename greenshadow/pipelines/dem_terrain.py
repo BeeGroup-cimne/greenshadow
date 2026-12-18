@@ -233,18 +233,46 @@ def contours_to_dem(contours, grid_path, out_path, *, max_vertex_spacing=None,
     return float(given.mean())
 
 
+def dem_source(dem_path):
+    """
+    What a DEM of ``build_dem_terrain`` was made of: ``"glo30"``,
+    ``"contours"``, or None when there is none. Its ``DEM_SOURCE`` tag says;
+    one written before the tag was made of contours when the GLO-30 warp it
+    was filled from (``dem_glo30.tif``) is next to it.
+    """
+    import rasterio
+
+    if not os.path.exists(dem_path):
+        return None
+    with rasterio.open(dem_path) as src:
+        tag = src.tags().get("DEM_SOURCE")
+    if tag:
+        return tag
+    beside = os.path.join(os.path.dirname(dem_path), "dem_glo30.tif")
+    return "contours" if os.path.exists(beside) else "glo30"
+
+
+def _tag_source(dem_path, source):
+    import rasterio
+
+    with rasterio.open(dem_path, "r+") as dst:
+        dst.update_tags(DEM_SOURCE=source)
+
+
 def build_dem_terrain(t: TerrainModels, area, *, epsg, resolution, aoi_buffer_m, cache_dir,
                       contours=None, rebuild=False, session=None) -> TerrainModels:
     """
     The DEM of ``t`` over ``area`` (a polygon in EPSG ``epsg``) and
     ``aoi_buffer_m`` around it, at ``resolution`` metres, with its slope and
     aspect: the Copernicus GLO-30, or the ``contours`` (``read_contours``)
-    where they are, GLO-30 filling in. Reused when on disk unless ``rebuild``.
+    where they are, GLO-30 filling in. Reused when on disk unless ``rebuild``
+    (``dem_source`` tells a caller whether the one on disk is of the source
+    it asks for).
     """
     import geopandas as gpd
 
     if os.path.exists(t.dem) and not rebuild:
-        info(f"Using existing DEM: {t.dem}")
+        info(f"Using existing DEM ({dem_source(t.dem)}): {t.dem}")
         return t
     glo30 = t.dem if contours is None else \
         os.path.join(os.path.dirname(t.dem), "dem_glo30.tif")
@@ -261,6 +289,7 @@ def build_dem_terrain(t: TerrainModels, area, *, epsg, resolution, aoi_buffer_m,
             info(f"the contours give {share:.0%} of the cells; GLO-30 the rest")
     elif resolution < 30:
         warning(f"GLO-30 resampled to {resolution:g} m: no detail below 30 m")
+    _tag_source(t.dem, "glo30" if contours is None else "contours")
     write_slope_aspect(t.dem, t.dem_slope, t.dem_aspect)
     success(f"DEM generated: {t.dem}")
     return t

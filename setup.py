@@ -54,10 +54,10 @@ OPTIONAL_REQUIRES = {
     'solar': ['pysolar>=0.10', 'sunpy>=4.0.0', 'astropy>=5.0', 'pvlib>=0.10'],
     'pdal': ['pdal>=3.0.0'],
     # zarr/fsspec/aiohttp: hypercadaster's ERA5-Land ARCO Zarr path (else CDS-queue fallback)
-    'weather': ['hypercadaster_ES>=1.2.3', 'polars>=1.0', 'cdsapi>=0.7',
+    'weather': ['hypercadaster_ES>=1.7.2', 'polars>=1.0', 'cdsapi>=0.7',
                 'zarr>=2.18', 'fsspec>=2023.1.0', 'aiohttp>=3.8'],
     # grid topology from Geofabrik OSM extracts, read with pyrosm as hypercadaster_ES does
-    'grid': ['hypercadaster_ES>=1.2.3', 'pyrosm>=0.6'],
+    'grid': ['hypercadaster_ES>=1.7.2', 'pyrosm>=0.6'],
     # kept for old install commands; duckdb is now a core requirement
     'parcels': ['duckdb>=1.0'],
     'satellite': ['pystac-client>=0.7', 'planetary-computer>=1.0', 'odc-stac>=0.3.9',

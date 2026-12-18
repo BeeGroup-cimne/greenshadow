@@ -168,7 +168,7 @@ Phase F5 adds four systems ([parcel_pv.md](parcel_pv.md) §2). All four are laid
 
 ## 8. Alpicat (2023)
 
-Parcels with the 2025 declarations, 2023 weather, the grid connection precomputed beside the scenarios (it changes no value). The comparison is the run before F4: every crop of the catalogue at its own margin, light from the cover.
+Parcels with the 2025 declarations, 2023 weather (with the corrections of [pv_losses.md](pv_losses.md) §2.1; the choice below is the run of 2026-12-17), the grid connection precomputed beside the scenarios (it changes no value). The comparison is the run before F4: every crop of the catalogue at its own margin, light from the cover.
 
 **Scenarios.**
 - 8,513 scenarios on 823 parcels, F5's systems included, against 39,934 when every crop was tried.
@@ -193,9 +193,9 @@ Parcels with the 2025 declarations, 2023 weather, the grid connection precompute
 
 **Choice.**
 - The best is a PV field on 812 parcels and agrivoltaics on 11.
-- 764 parcels have a best with positive NPV (813 MWp). It keeps the farm (`R_low ≥ 0.6`) on 70 of them and is feasible on 11.
-- 730 parcels have a feasible scenario, mostly over existing rows (276), interspace (177), grazing (174) and vertical fences (89). 363 of them have a positive NPV (242 MWp: what keeping the farm leaves viable before any connection is paid).
-- Keeping the farm costs a median 101 k€ of NPV against the best PV field (`npv_sacrificed_eur`).
+- 762 parcels have a best with positive NPV (813 MWp). It keeps the farm (`R_low ≥ 0.6`) on 33 of them and is feasible on 6.
+- 730 parcels have a feasible scenario, mostly over existing rows (276), interspace (177), grazing (174) and vertical fences (89). 360 of them have a positive NPV (242 MWp: what keeping the farm leaves viable before any connection is paid).
+- Keeping the farm costs a median 99 k€ of NPV against the best PV field (`npv_sacrificed_eur`).
 - The declarations change the best feasible scenario on 28 % of the parcels, against the run with the land use alone.
 
 **Matrix** (typical parcel, 71 % built):

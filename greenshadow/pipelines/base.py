@@ -21,6 +21,8 @@ hook                        returns
 ``acquisition_date(aoi)``   when the terrain was surveyed, to age the canopy
 ``svf_options(...)``        extra arguments for ``calculate_sky_view_factor``
 ``load_weather(aoi)``       hourly weather; ERA5-Land by default, which is global
+``weather_stations(aoi)``   weather stations to align the weather to, or None
+``weather_coast(aoi)``      the land the sea correction finds the coast from, or {}
 ``load_grid(aoi)``          the grid around the AOI (``grid_data.GridData``), or None
 ``load_prices()``           hourly day-ahead prices of the region's bidding zone
 ==========================  ====================================================
@@ -104,6 +106,19 @@ class PipelineConfig:
     # but puts 12 % too much in the beam and 16 % too little in the diffuse;
     # "erbs" is 10 % short on DNI.
     irradiance_decomposition: str = "disc"
+    # Weather corrections of hypercadaster_ES (weather.point_weather,
+    # docs/pv_losses.md): the PV temperature losses are worked out per
+    # elevation band of the parcels and roofs (weather_band_m; one band where
+    # they all fit in one), on ERA5-Land brought to each band's height with
+    # the grid's own lapse rate, to its distance from the sea where the region
+    # gives a coast (weather_coast), and to the weather stations where it has
+    # them (weather_stations: Catalonia's XEMA, and AEMET with a key) - which
+    # also calibrate the GHI by month before anything is computed from it
+    # (docs/irradiance_era5.md). False: ERA5-Land at the centroid for all.
+    weather_corrections: bool = True
+    weather_band_m: float = 100.0
+    weather_grid_dir: Optional[str] = None      # default: {weather_data_dir}/era5land_grid
+    glo30_dir: Optional[str] = None             # default: {wd}/copernicus_dem, shared
 
     # Terrain
     resolution: float = 0.5                     # metres
@@ -193,11 +208,15 @@ class PipelineConfig:
     price_data_dir: Optional[str] = None        # default: {wd}/prices
 
     # Caching: every product on disk is reused unless one of these says not to.
+    # The digital models, the sky view factors and the hillshades (and the
+    # irradiation rasters made of them) are rebuilt with
+    # recalculate_digital_models.
     recalculate_digital_models: bool = False
     # Rebuild the irradiation rasters from the existing hillshades. The
     # hillshades depend only on the terrain and the sun, the energy rasters on
     # the weather as well, so a change in how the weather is read needs only
-    # this.
+    # this. A GHI other than the one they were made of (weather_signature.json
+    # next to them: the weather stations' calibration) rebuilds them too.
     recalculate_solar_exposure: bool = False
     cleanup_xml: bool = True
     # A QGIS project of the run, {out_dir}/{name}.qgz (greenshadow.qgis_project);
@@ -212,6 +231,10 @@ class PipelineConfig:
         self.days = list(self.days)
         if self.weather_data_dir is None:
             self.weather_data_dir = os.path.join(self.wd, "weather")
+        if self.weather_grid_dir is None:
+            self.weather_grid_dir = os.path.join(self.weather_data_dir, "era5land_grid")
+        if self.glo30_dir is None:
+            self.glo30_dir = os.path.join(self.wd, "copernicus_dem")
         if self.grid_data_dir is None:
             self.grid_data_dir = os.path.join(self.wd, "grid_capacity")
         if self.price_data_dir is None:
@@ -289,6 +312,9 @@ class PipelineResult:
     aoi: Any = None
     terrain: Optional[TerrainModels] = None
     weather: Any = None
+    # The monthly GHI factors of the weather stations the weather was
+    # calibrated with (weather.station_ghi_factors); empty: not calibrated.
+    ghi_factors: Any = None
     parcels: Any = None
     crop_row_lines: Any = None
     crop_row_parcels: Any = None
@@ -429,6 +455,25 @@ class SolarPipeline:
             )
         success(f"Loaded weather data: {len(weather)} records")
         return weather
+
+    def weather_stations(self, aoi):
+        """
+        The weather stations the weather is aligned to
+        (``hypercadaster_ES.station_correction.StationObservations``: their
+        daily extremes and means of the analysed years), or None: no station
+        correction, and no GHI calibration. Only where a network's
+        observations are known to be read reliably - Catalonia's XEMA.
+        """
+        return None
+
+    def weather_coast(self, aoi):
+        """
+        What the sea correction of the weather finds the coast from, as
+        keyword arguments of ``weather.corrected_point_weather``:
+        ``{"census_dir": ...}`` (Spain's census tracts) or ``{"land": ...}``
+        (any land polygons); ``{}``: an inland region, no sea correction.
+        """
+        return {}
 
     def load_grid(self, aoi):
         """
@@ -593,11 +638,175 @@ class SolarPipeline:
             return None
         with section_context("Loading Weather Data", level=2):
             try:
-                return self.load_weather(aoi)
+                weather = self.load_weather(aoi)
             except Exception as e:
                 error(f"Could not load weather data: {e}")
                 warning("Continuing without weather analysis")
                 return None
+            if weather is not None and self.config.weather_corrections:
+                weather = self._calibrate_ghi(aoi, weather)
+            return weather
+
+    # ------------------------------------------------------- weather corrections
+
+    def _weather_years(self):
+        cfg = self.config
+        years = {day.year for day in cfg.days}
+        if cfg.year is not None:
+            years.add(cfg.year)
+        return sorted(years)
+
+    def _weather_dem(self, aoi):
+        """The GLO-30 tiles around the AOI, as hypercadaster_ES reads heights from."""
+        if getattr(self, "_weather_dem_dir", None) is None:
+            from ..weather import glo30_dem_dir
+            self._weather_dem_dir = glo30_dem_dir(
+                aoi.bounds, self.config.glo30_dir,
+                os.path.join(self.config.weather_data_dir, "dem_glo30"))
+        return self._weather_dem_dir
+
+    def _stations(self, aoi):
+        if not hasattr(self, "_station_observations"):
+            self._station_observations = self.weather_stations(aoi)
+        return self._station_observations
+
+    def _calibrate_ghi(self, aoi, weather):
+        """
+        The weather with its GHI brought to the weather stations'
+        pyranometers by month (``weather.station_ghi_factors``), where the
+        region has stations; as it is elsewhere, or when that fails.
+        """
+        from ..weather import calibrate_ghi, station_ghi_factors
+
+        cfg = self.config
+        self._ghi_factors = pd.Series(dtype=float)
+        try:
+            stations = self._stations(aoi)
+            if stations is None:
+                return weather
+            with indent("Calibrating the GHI with the weather stations' pyranometers"):
+                factors = station_ghi_factors(
+                    cfg.weather_grid_dir, aoi.centroid.y, aoi.centroid.x,
+                    self._weather_years(), stations=stations, dem_dir=self._weather_dem(aoi),
+                    tz_local=cfg.tz_local)
+                if not len(factors):
+                    warning("No pyranometer among the weather stations: GHI not calibrated")
+                    return weather
+                calibrated = calibrate_ghi(weather, factors)
+                before = self._weather_pandas(weather)["GHI"].sum()
+                after = self._weather_pandas(calibrated)["GHI"].sum()
+                factors.rename("ghi_factor").to_csv(self.path("ghi_station_factors.csv"))
+                for year, rows in factors.groupby(level="year"):
+                    info(f"{year}: " + " ".join(f"{v:.2f}" for v in rows.to_numpy())
+                         + " (January to December)")
+                success(f"GHI calibrated: {100.0 * (after / before - 1.0):+.1f} % over the "
+                        f"period; factors in ghi_station_factors.csv")
+                self._ghi_factors = factors
+                return calibrated
+        except Exception as e:
+            error(f"Could not calibrate the GHI with the weather stations: {e}")
+            warning("Continuing with ERA5-Land's GHI")
+            return weather
+
+    def _elevations(self, frame, terrain):
+        """The ground elevation (m) under each feature of ``frame``, from the DEM."""
+        import rasterio
+
+        with rasterio.open(terrain.dem) as src:
+            points = frame.to_crs(src.crs).geometry.representative_point()
+            values = np.array([v[0] for v in src.sample(zip(points.x, points.y))], dtype=float)
+            if src.nodata is not None:
+                values[values == src.nodata] = np.nan
+        return values
+
+    def _weather_bands(self, kind, result: PipelineResult):
+        """
+        The weather of each elevation band of the parcels or roofs
+        (``kind``), corrected to its height, its distance from the sea and
+        the weather stations (``weather.corrected_point_weather``), for
+        ``site_factors.compute_banded_site_loss_factors``; their frame gets
+        an ``elevation_m`` column. None when the weather is not corrected.
+        """
+        from ..weather import corrected_point_weather
+
+        cfg = self.config
+        if not cfg.weather_corrections or result.weather is None or result.terrain is None:
+            return None
+        frame = result.parcels if kind == "parcels" else result.roofs.planes
+        if frame is None or not len(frame):
+            return None
+        try:
+            with indent(f"Weather of the {kind} per elevation band"):
+                elevation = self._elevations(frame, result.terrain)
+                frame["elevation_m"] = elevation
+                known = np.isfinite(elevation)
+                if not known.any():
+                    warning("No elevation under the features: one band at the centroid")
+                    known[:] = True
+                    elevation = np.full(len(frame), np.nan)
+                points = frame.to_crs(4326).geometry.representative_point()
+                band = np.floor(elevation / cfg.weather_band_m)
+                groups = (pd.DataFrame({"band": band, "z": elevation, "lat": points.y.to_numpy(),
+                                        "lon": points.x.to_numpy()})[known]
+                          .groupby("band", dropna=False))
+                rows = groups.agg(z=("z", "median"), lat=("lat", "median"),
+                                  lon=("lon", "median"), n=("z", "size")).reset_index()
+                weathers = corrected_point_weather(
+                    cfg.weather_grid_dir, rows["lat"], rows["lon"], self._weather_years(),
+                    elevations=None if rows["z"].isna().all() else rows["z"],
+                    dem_dir=self._weather_dem(result.aoi), stations=self._stations(result.aoi),
+                    tz_local=cfg.tz_local, **self.weather_coast(result.aoi))
+                bands = [dict(elevation_m=float(r.z) if np.isfinite(r.z) else 0.0,
+                              latitude_deg=float(r.lat), longitude_deg=float(r.lon),
+                              share=float(r.n / known.sum()), weather=w)
+                         for r, w in zip(rows.itertuples(), weathers)]
+                for b in bands:
+                    t = b["weather"]["airTemperature"]
+                    info(f"{b['elevation_m']:6.0f} m: {b['share']:5.1%} of the {kind}, "
+                         f"air {t.mean():.1f} C mean")
+                success(f"{len(bands)} elevation band(s) of {cfg.weather_band_m:g} m")
+                return bands
+        except Exception as e:
+            error(f"Could not correct the weather of the {kind}: {e}")
+            warning("Their losses from ERA5-Land at the centroid")
+            return None
+
+    def _energy_overwrite(self, out_dir, result: PipelineResult):
+        """
+        Whether the irradiation rasters of ``out_dir`` are to be computed
+        again: asked for, or made from another GHI than this run's (the
+        weather stations' calibration changed it, or was added). The GHI the
+        rasters are made of is kept in ``{out_dir}/weather_signature.json``.
+        """
+        import json
+
+        cfg = self.config
+        path = os.path.join(out_dir, "weather_signature.json")
+        # New terrain, new hillshades: the irradiation follows them.
+        stale = cfg.recalculate_solar_exposure or cfg.recalculate_digital_models
+        if os.path.exists(path):
+            with open(path) as fh:
+                stale = stale or json.load(fh) != self._weather_signature(result)
+        else:
+            # Rasters made before the signature: from ERA5-Land's own GHI.
+            stale = stale or bool(len(getattr(self, "_ghi_factors", ())))
+        if stale and not (cfg.recalculate_solar_exposure or cfg.recalculate_digital_models):
+            warning(f"The GHI changed since the irradiation in {out_dir} was computed: "
+                    f"computing it again")
+        return stale
+
+    def _weather_signature(self, result: PipelineResult):
+        weather = self._weather_pandas(result.weather)
+        return {"ghi_wh_m2": round(float(weather["GHI"].sum()), 0),
+                "decomposition": self.config.irradiance_decomposition}
+
+    def _sign_energy(self, out_dir, result: PipelineResult):
+        """Record the GHI the irradiation rasters of ``out_dir`` were made of."""
+        import json
+
+        os.makedirs(out_dir, exist_ok=True)
+        with open(os.path.join(out_dir, "weather_signature.json"), "w") as fh:
+            json.dump(self._weather_signature(result), fh)
 
     def _sky_view_factors(self, terrain: TerrainModels):
         cfg = self.config
@@ -940,6 +1149,7 @@ class SolarPipeline:
                         include_datetime_info=False,
                         qgis_temporal=False,
                         canopy=set_canopy,
+                        overwrite=cfg.recalculate_digital_models,
                     )
                     success(f"{len(paths)} hillshades")
                     if cfg.daily_videos:
@@ -1002,8 +1212,9 @@ class SolarPipeline:
                     aoi=aoi,
                     out_path=os.path.join(day_dir, "daily_solar_energy.tif"),
                     canopy_leaf_type=leaf_type,
-                    overwrite=cfg.recalculate_solar_exposure,
+                    overwrite=self._energy_overwrite(day_dir, result),
                 )
+                self._sign_energy(day_dir, result)
         return products
 
     def _annual(self, aoi, terrain: TerrainModels, result: PipelineResult):
@@ -1049,6 +1260,7 @@ class SolarPipeline:
                 qgis_temporal=False,
                 include_datetime_info=False,
                 canopy=canopy,
+                overwrite=cfg.recalculate_digital_models,
             )
             success(f"{len(paths)} annual hillshades")
 
@@ -1058,6 +1270,7 @@ class SolarPipeline:
             warning("No weather data: annual solar energy and PV layouts skipped")
             return
 
+        energy_stale = self._energy_overwrite(year_dir, result)
         with indent("Creating annual average solar exposure"):
             result.annual = compute_surface_solar_energies(
                 hillshade_dir=os.path.join(year_dir, "hillshades"),
@@ -1067,9 +1280,11 @@ class SolarPipeline:
                 modes=tuple(modes),
                 out_path=os.path.join(year_dir, "annual_solar_exposure.tif"),
                 canopy_leaf_type=cfg.vegetation_leaf_type if canopy is not None else None,
-                overwrite=cfg.recalculate_solar_exposure,
+                overwrite=energy_stale,
             )
             success(f"Annual solar exposure: {', '.join(result.annual)}")
+        if not (plan_parcels and terrain.has_vegetation):
+            self._sign_energy(year_dir, result)
 
         if result.roofs is not None:
             self._roof_pv(aoi, result)
@@ -1089,6 +1304,7 @@ class SolarPipeline:
                     azimuth_altitude=solar["azimuth_altitude_pairs"],
                     qgis_temporal=False,
                     include_datetime_info=False,
+                    overwrite=cfg.recalculate_digital_models,
                 )
                 result.annual_no_vegetation = compute_surface_solar_energies(
                     hillshade_dir=os.path.join(year_dir, "hillshades_no_vegetation"),
@@ -1097,10 +1313,11 @@ class SolarPipeline:
                     svf_path=terrain.svf_no_vegetation,
                     modes=tuple(bare_modes),
                     out_path=os.path.join(year_dir, "annual_solar_exposure_no_vegetation.tif"),
-                    overwrite=cfg.recalculate_solar_exposure,
+                    overwrite=energy_stale,
                 )
                 success(f"No-vegetation annual solar exposure: "
                         f"{', '.join(result.annual_no_vegetation)}")
+                self._sign_energy(year_dir, result)
         else:
             result.annual_no_vegetation = {m: result.annual[m] for m in bare_modes}
 
@@ -1110,11 +1327,15 @@ class SolarPipeline:
         """
         What the PV planners need for the loss chain: the year's hourly
         weather, split as the solar tables split it, for the site factors -
-        written to ``site_loss_factors_<kind>.csv``.
+        written to ``site_loss_factors_<kind>.csv`` - and, with
+        ``weather_corrections``, the weather of each elevation band of the
+        parcels or roofs (``_weather_bands``), which the temperature losses
+        are worked out on instead.
         """
         cfg = self.config
         return dict(
             weather_df=self._weather_pandas(result.weather),
+            weather_bands=self._weather_bands(kind, result),
             irradiance_decomposition=cfg.irradiance_decomposition,
             weather_years=[cfg.year] if cfg.year is not None else None,
             site_factors_path=self.path(f"site_loss_factors_{kind}.csv"),

@@ -52,20 +52,20 @@ reference size (1 MWp on 2 ha).
 <!-- BEGIN GENERATED: parcel_yield_alpicat -->
 | System | Scenarios | Parcels | kWh/kWp, median | Capex €/Wp, median | LCOE €/MWh, median | % with NPV > 0 |
 |---|---|---|---|---|---|---|
-| `pv_fixed` | 1,547 | 801 | 1,392 | 0.457 | 34.0 | 93 |
-| `apv_grazing` | 315 | 174 | 1,377 | 0.529 | 38.7 | 57 |
-| `apv_overhead` | 568 | 272 | 1,554 | 1.008 | 59.9 | 0 |
-| `apv_interspace` | 1,221 | 353 | 1,462 | 0.474 | 34.1 | 91 |
-| `pv_single_axis` | 798 | 798 | 1,760 | 0.519 | 32.1 | 90 |
-| `pv_dual_axis` | 721 | 721 | 2,176 | 0.770 | 35.8 | 52 |
-| `apv_single_axis` | 534 | 268 | 1,833 | 0.538 | 31.3 | 95 |
-| `apv_vertical_bifacial` | 1,057 | 269 | 1,451 | 0.546 | 38.2 | 62 |
-| `apv_rows_overhead` | 310 | 310 | 1,469 | 0.996 | 60.8 | 0 |
-| `apv_rows_alley` | 10 | 10 | 1,072 | 0.519 | 56.8 | 10 |
-| `apv_overhead_st` | 568 | 272 | 1,525 | 1.300 | 76.4 | 0 |
-| `apv_overhead_low` | 20 | 5 | 1,551 | 0.737 | 45.2 | 0 |
-| `apv_overhead_tracking` | 534 | 267 | 1,875 | 1.128 | 55.7 | 0 |
-| `apv_rows_overhead_st` | 310 | 310 | 1,443 | 1.281 | 77.4 | 0 |
+| `pv_fixed` | 1,547 | 801 | 1,397 | 0.457 | 33.9 | 93 |
+| `apv_grazing` | 315 | 174 | 1,379 | 0.529 | 38.7 | 57 |
+| `apv_overhead` | 568 | 272 | 1,543 | 1.008 | 59.9 | 0 |
+| `apv_interspace` | 1,221 | 353 | 1,446 | 0.474 | 34.0 | 91 |
+| `pv_single_axis` | 798 | 798 | 1,760 | 0.519 | 32.2 | 90 |
+| `pv_dual_axis` | 721 | 721 | 2,139 | 0.770 | 36.4 | 47 |
+| `apv_single_axis` | 534 | 268 | 1,831 | 0.538 | 31.3 | 95 |
+| `apv_vertical_bifacial` | 1,057 | 269 | 1,424 | 0.546 | 38.8 | 58 |
+| `apv_rows_overhead` | 310 | 310 | 1,474 | 0.996 | 60.6 | 0 |
+| `apv_rows_alley` | 10 | 10 | 1,065 | 0.519 | 57.3 | 10 |
+| `apv_overhead_st` | 568 | 272 | 1,514 | 1.300 | 76.4 | 0 |
+| `apv_overhead_low` | 20 | 5 | 1,546 | 0.737 | 45.3 | 0 |
+| `apv_overhead_tracking` | 534 | 267 | 1,874 | 1.128 | 55.7 | 0 |
+| `apv_rows_overhead_st` | 310 | 310 | 1,448 | 1.281 | 77.2 | 0 |
 <!-- END GENERATED: parcel_yield_alpicat -->
 
 ## PV fields

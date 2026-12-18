@@ -7,12 +7,18 @@ A municipality or municipal unit of Crete, end to end: phase F10 of
 
 * Area: the Kleisthenis municipalities and municipal units in OSM
   (``crete_data.crete_area``), or any polygon file (``area_path``).
-* Terrain: no LiDAR. The partner's contour lines (``contours_path``; by
-  default ``Crete_Isolines.gpkg`` next to their package, converted from their
-  DWG by ``helpers/dwg_contours.py``) interpolated to a DEM, the Copernicus
-  GLO-30 filling in - or GLO-30 alone
-  (``dem_terrain``). A bare elevation model: no vegetation, crop rows or
-  roofs.
+* Terrain: no LiDAR. The Copernicus DEM GLO-30 by default; or, with
+  ``contours_path``, contour lines interpolated to a DEM, GLO-30 filling in
+  (``dem_terrain``) - ``"partner"`` takes the partner's
+  ``Crete_Isolines.gpkg`` next to their package, converted from their DWG by
+  ``helpers/dwg_contours.py``. GLO-30 is the better of the two: the
+  partner's contours leave flat terraces between lines and wrong heights
+  where a line is mislabelled. A bare elevation model: no vegetation, crop
+  rows or roofs. A DEM on disk of the other source is built again, and the
+  sky view factor, hillshades and irradiation with it.
+* Weather: ERA5-Land, its temperature per elevation band of the parcels
+  corrected to their height and to the distance from the sea (the island's
+  outline from OSM's municipalities); no weather stations.
 * Parcels: HMU's when given (``parcels_path``), else the cadastre's where it
   is in operation (``crete_data.crete_cadastre``) and square cells over the
   rest; Overture's building footprints cut out of them; crops from
@@ -44,7 +50,7 @@ from ..logging_utils import info, warning
 from ..parcel_pv import Economics
 from ..parcel_sources import CreteAdapter
 from .base import PipelineConfig, PipelineResult, SolarPipeline, TerrainModels, run_pipelines
-from .dem_terrain import build_dem_terrain, dem_terrain_models, read_contours
+from .dem_terrain import build_dem_terrain, dem_source, dem_terrain_models, read_contours
 
 
 @dataclass
@@ -65,9 +71,9 @@ class CreteConfig(PipelineConfig):
     dem_dir: Optional[str] = None               # default: {wd}/copernicus_dem, shared
     osm_dir: Optional[str] = None               # default: {wd}/hypercadaster_ES/os_maps
     # Contour lines for the DEM (DXF, GeoPackage, shapefile), their height
-    # as Z or in contours_elevation_field. None takes the partner's
-    # (crete_data.CONTOURS_NAME next to their package) if there; "" uses
-    # GLO-30 alone.
+    # as Z or in contours_elevation_field; "partner" takes the partner's
+    # (crete_data.CONTOURS_NAME next to their package). None (or ""): the
+    # Copernicus GLO-30 alone, the default.
     contours_path: Optional[str] = None
     contours_elevation_field: Optional[str] = None
     contours_layer: Optional[str] = None
@@ -99,11 +105,19 @@ class CreteConfig(PipelineConfig):
             self.dem_dir = os.path.join(self.wd, "copernicus_dem")
         if self.osm_dir is None:
             self.osm_dir = os.path.join(self.wd, "hypercadaster_ES", "os_maps")
-        if self.contours_path is None:
-            folder = self.partner_zip if os.path.isdir(self.partner_zip) else \
-                os.path.dirname(self.partner_zip)
-            default = os.path.join(folder, crete_data.CONTOURS_NAME)
-            self.contours_path = default if os.path.exists(default) else ""
+        if self.contours_path == "partner":
+            self.contours_path = self.partner_contours_path
+            if not os.path.exists(self.contours_path):
+                raise FileNotFoundError(f"no partner's contours at {self.contours_path}")
+        if self.glo30_dir == os.path.join(self.wd, "copernicus_dem"):
+            self.glo30_dir = self.dem_dir
+
+    @property
+    def partner_contours_path(self) -> str:
+        """The partner's contour lines, next to their package."""
+        folder = self.partner_zip if os.path.isdir(self.partner_zip) else \
+            os.path.dirname(self.partner_zip)
+        return os.path.join(folder, crete_data.CONTOURS_NAME)
 
 
 class CreteAreaPipeline(SolarPipeline):
@@ -158,8 +172,13 @@ class CreteAreaPipeline(SolarPipeline):
             contours = read_contours(cfg.contours_path, crs=crs,
                                      elevation_field=cfg.contours_elevation_field,
                                      layer=cfg.contours_layer)
-        elif not os.path.exists(self.path("dem.tif")):
-            warning("No contours: the DEM is GLO-30 alone")
+        wanted = "contours" if contours is not None else "glo30"
+        on_disk = dem_source(self.path("dem.tif"))
+        if on_disk is not None and on_disk != wanted and not cfg.recalculate_digital_models:
+            # Everything made of the old DEM goes with it.
+            warning(f"The DEM on disk is of {on_disk}, this run's of {wanted}: building it "
+                    f"again, with the sky view factor, hillshades and irradiation")
+            cfg.recalculate_digital_models = True
         return build_dem_terrain(dem_terrain_models(self.path), self._area, epsg=cfg.epsg,
                                  resolution=cfg.resolution, aoi_buffer_m=cfg.aoi_buffer_m,
                                  cache_dir=cfg.dem_dir, contours=contours,
@@ -167,6 +186,15 @@ class CreteAreaPipeline(SolarPipeline):
 
     def acquisition_date(self, aoi) -> Optional[dt.date]:
         return None
+
+    # ------------------------------------------------------------- weather
+
+    def weather_coast(self, aoi):
+        # The island: the union of its municipalities in OSM, whose outline
+        # along the sea is the coast.
+        boundaries = crete_data.crete_boundaries(self.config.osm_dir,
+                                                 self.config.crete_data_dir)
+        return {"land": boundaries[boundaries["admin_level"] == 7]}
 
     # ------------------------------------------------------------- parcels
 
@@ -392,10 +420,10 @@ def main(argv=None, prog=None):
     parser.add_argument("--admin-level", type=int, choices=(7, 8),
                         help="7 municipality, 8 municipal unit, when a name is both")
     parser.add_argument("--area-file", help="a polygon file to use as the area instead")
-    parser.add_argument("--contours", help="contour lines for the DEM (DXF, GPKG, SHP; "
-                                           "default: the partner's Crete_Isolines.gpkg)")
-    parser.add_argument("--no-contours", action="store_true",
-                        help="the DEM from GLO-30 alone")
+    parser.add_argument("--contours", nargs="?", const="partner",
+                        help="the DEM from contour lines (DXF, GPKG, SHP), GLO-30 filling in; "
+                             "without a path, the partner's Crete_Isolines.gpkg. Default: "
+                             "the Copernicus GLO-30 alone")
     parser.add_argument("--contours-field", help="the contours' height attribute (default: "
                                                  "Z, or the first of elevation/height/...)")
     parser.add_argument("--parcels-file", help="parcels to use instead of the cadastre's and "
@@ -420,6 +448,9 @@ def main(argv=None, prog=None):
     parser.add_argument("--price-csv", action="append",
                         help="day-ahead prices exported from the ENTSO-E platform")
     parser.add_argument("--no-weather", action="store_true")
+    parser.add_argument("--no-weather-corrections", action="store_true",
+                        help="ERA5-Land at the centroid as it is: no temperature per "
+                             "elevation band, no sea correction")
     parser.add_argument("--no-videos", action="store_true")
     parser.add_argument("--recalculate-digital-models", action="store_true")
     parser.add_argument("--recalculate-solar-exposure", action="store_true")
@@ -433,7 +464,7 @@ def main(argv=None, prog=None):
         days=args.day,
         admin_level=args.admin_level,
         area_path=args.area_file,
-        contours_path="" if args.no_contours else args.contours,
+        contours_path=args.contours,
         contours_elevation_field=args.contours_field,
         parcels_path=args.parcels_file,
         cell_m=args.cell,
@@ -449,6 +480,7 @@ def main(argv=None, prog=None):
         economics=Economics(electricity_price_eur_mwh=args.price, price_mode=args.price_mode),
         price_csv=args.price_csv,
         include_weather=not args.no_weather,
+        weather_corrections=not args.no_weather_corrections,
         daily_videos=not args.no_videos,
         recalculate_digital_models=args.recalculate_digital_models,
         recalculate_solar_exposure=args.recalculate_solar_exposure,

@@ -979,6 +979,7 @@ def plan_pv_strings_in_buildings(
     performance_ratio=None,
     losses=None,
     weather_df=None,
+    weather_bands=None,
     site_factors=None,
     irradiance_decomposition="disc",
     weather_years=None,
@@ -1078,8 +1079,15 @@ def plan_pv_strings_in_buildings(
         coplanar modules as semi-integrated, racks as free-standing). Without
         it, and without ``site_factors``, those are the catalogue's
         constants.
+    weather_bands : list of dict, optional
+        The weather of each elevation band of the buildings
+        (``site_factors.compute_banded_site_loss_factors``): the losses are
+        worked out per band, each building taking the band of its planes'
+        ``elevation_m``.
     site_factors : DataFrame, optional
-        A ``compute_site_loss_factors`` table to use instead of ``weather_df``.
+        A ``compute_site_loss_factors`` table to use instead of ``weather_df``;
+        one with elevation bands (``compute_banded_site_loss_factors``) gives
+        each building the band of its planes' ``elevation_m``.
     irradiance_decomposition : str, default="disc"
         How the weather's GHI is split, as in the solar tables.
     weather_years : sequence of int, optional
@@ -1330,6 +1338,7 @@ def plan_pv_strings_in_buildings(
         performance_ratio=performance_ratio,
         site_factors=site_factors,
         weather_df=weather_df,
+        weather_bands=weather_bands,
         latitude_deg=latitude_deg,
         longitude_deg=_raster_longitude(reference),
         decomposition=irradiance_decomposition,
@@ -1486,6 +1495,10 @@ def _plan_building(k):
     total_pixel_area = job["total_pixel_area"]
     modules = job["modules"]
     config = job["config"]
+    if "elevation_m" in building_planes and len(config["factors"].bands) > 1:
+        # The temperature losses of the building's height (elevation bands).
+        config = {**config, "factors": config["factors"].at(
+            float(np.nanmedian(building_planes["elevation_m"].to_numpy(dtype=float))))}
     string_size = job["string_size"]
     min_string_size = job["min_string_size"]
     objective = job["objective"]

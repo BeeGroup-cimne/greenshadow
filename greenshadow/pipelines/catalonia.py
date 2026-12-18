@@ -56,6 +56,10 @@ BUILDING_CLASSES = (6, 17, 77)
 class CataloniaConfig(PipelineConfig):
     """``PipelineConfig`` plus where the Catalan sources are kept."""
     hypercadaster_dir: Optional[str] = None     # default: {wd}/hypercadaster_ES
+    # The weather stations' caches ({dir}/weather/xema, .../aemet) for the
+    # weather corrections; the ERA5-Land grid is hypercadaster_ES' own
+    # ({hypercadaster_dir}/weather/era5land) unless weather_grid_dir says.
+    weather_stations_dir: Optional[str] = None  # default: hypercadaster_dir
     laz_dir: Optional[str] = None               # default: {wd}/icgc, shared by municipalities
     preserved_areas_dir: Optional[str] = None   # default: {wd}/preserved_areas
     orthophoto_dir: Optional[str] = None        # default: {wd}/icgc_orthophoto, shared
@@ -73,9 +77,13 @@ class CataloniaConfig(PipelineConfig):
     render_roof_3d_view: bool = False
 
     def __post_init__(self):
-        super().__post_init__()
         if self.hypercadaster_dir is None:
             self.hypercadaster_dir = os.path.join(self.wd, "hypercadaster_ES")
+        if self.weather_grid_dir is None:
+            self.weather_grid_dir = os.path.join(self.hypercadaster_dir, "weather", "era5land")
+        if self.weather_stations_dir is None:
+            self.weather_stations_dir = self.hypercadaster_dir
+        super().__post_init__()
         if self.laz_dir is None:
             self.laz_dir = os.path.join(self.wd, "icgc")
         if self.preserved_areas_dir is None:
@@ -285,6 +293,19 @@ class CataloniaMunicipalityPipeline(LidarRoofs, SolarPipeline):
             vegetation_classes=(3, 4, 5),
         )
 
+    # ------------------------------------------------------------- weather
+
+    def weather_stations(self, aoi):
+        # XEMA's (the Servei Meteorològic de Catalunya's) stations, with
+        # their pyranometers, and AEMET's when AEMET_API_KEY is set.
+        from hypercadaster_ES import station_correction
+        return station_correction.load_observations(
+            self.config.weather_stations_dir, self._weather_years(), bounds=list(aoi.bounds))
+
+    def weather_coast(self, aoi):
+        import hypercadaster_ES as hc
+        return {"census_dir": hc.utils.census_tracts_dir_(self.config.hypercadaster_dir)}
+
     def acquisition_date(self, aoi):
         # ICGC publishes a flight window per 1 km tile, so how stale the point
         # cloud is comes from the data rather than a guess.
@@ -381,6 +402,13 @@ def main(argv=None, prog=None):
                         help="day-ahead prices exported from the ENTSO-E platform, "
                              "instead of downloading them (repeatable)")
     parser.add_argument("--no-weather", action="store_true")
+    parser.add_argument("--no-weather-corrections", action="store_true",
+                        help="ERA5-Land at the centroid as it is: no GHI calibration with the "
+                             "XEMA stations, no temperature per elevation band")
+    parser.add_argument("--weather-dir",
+                        help="a hypercadaster_ES working directory whose weather caches "
+                             "(weather/era5land, weather/xema, weather/aemet) to reuse "
+                             "(default: the one under --wd)")
     parser.add_argument("--no-videos", action="store_true")
     parser.add_argument("--opaque-vegetation", action="store_true")
     parser.add_argument("--recalculate-digital-models", action="store_true")
@@ -390,6 +418,9 @@ def main(argv=None, prog=None):
     if args.name and len(args.name) != len(args.codes):
         parser.error("give one --name per code, or none")
     roofs = roof_settings(args, parser)
+    weather_dirs = ({} if args.weather_dir is None else dict(
+        weather_grid_dir=os.path.join(args.weather_dir, "weather", "era5land"),
+        weather_stations_dir=args.weather_dir))
     municipalities = (dict(zip(args.name, args.codes)) if args.name else args.codes)
     run_catalonia_municipalities(
         municipalities,
@@ -407,6 +438,8 @@ def main(argv=None, prog=None):
         price_zone=args.price_zone,
         price_csv=args.price_csv,
         include_weather=not args.no_weather,
+        weather_corrections=not args.no_weather_corrections,
+        **weather_dirs,
         daily_videos=not args.no_videos,
         semitransparent_vegetation=not args.opaque_vegetation,
         recalculate_digital_models=args.recalculate_digital_models,

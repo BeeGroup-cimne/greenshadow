@@ -22,6 +22,19 @@ hypercadaster's ERA5-Land time series:
 * :func:`load_ERA5Land_with_direct_radiation` is ``load_ERA5Land`` plus those
   columns, ready for ``irradiance_decomposition="era5"`` in the solar tables.
 
+And the corrected weather of hypercadaster_ES (``weather.point_weather``,
+1.7.1): ERA5-Land brought to a point's height with the grid's own lapse rate,
+to its distance from the sea, and - where there are weather stations, which
+today means Catalonia's XEMA (and AEMET with a key) - to the stations' daily
+extremes and their monthly wind, irradiance, rain and dew point:
+
+* :func:`glo30_dem_dir` lays the Copernicus GLO-30 tiles out as the DEM
+  directory those corrections read heights from.
+* :func:`corrected_point_weather` is the hourly weather at given points and
+  heights, for the PV temperature losses per elevation band.
+* :func:`station_ghi_factors` and :func:`calibrate_ghi` bring the GHI to the
+  stations' pyranometers by month, before the beam / sky split.
+
 Docs: https://github.com/BeeGroup-cimne/hypercadaster_ES
 """
 import datetime as dt
@@ -30,6 +43,7 @@ import shutil
 import sys
 import zipfile
 
+import numpy as np
 import pandas as pd
 import polars as pl
 
@@ -63,6 +77,10 @@ __all__ = [
     "download_ERA5_radiation",
     "load_ERA5_radiation",
     "load_ERA5Land_with_direct_radiation",
+    "glo30_dem_dir",
+    "corrected_point_weather",
+    "station_ghi_factors",
+    "calibrate_ghi",
 ]
 
 
@@ -296,3 +314,126 @@ def load_ERA5Land_with_direct_radiation(data_dir, lat_range, lon_range, ym_range
     radiation = radiation.with_columns(pl.col("time").cast(time_dtype))
 
     return weather.join(radiation, on="time", how="left")
+
+
+# --------------------------------------------------------------------------- #
+# Corrected weather (hypercadaster_ES.weather.point_weather)
+# --------------------------------------------------------------------------- #
+
+def glo30_dem_dir(bounds, tile_dir, out_dir, *, margin_deg=0.25):
+    """
+    The Copernicus GLO-30 tiles over ``bounds`` (lon0, lat0, lon1, lat1,
+    EPSG:4326) and ``margin_deg`` around, downloaded once into ``tile_dir``
+    (``pipelines.dem_terrain.download_copernicus_tiles``) and linked into
+    ``{out_dir}/tiles/``: the layout hypercadaster_ES reads the heights of
+    points and of ERA5-Land's 0.1 degree cells from. Returns ``out_dir``, or
+    None when no tile covers the area.
+    """
+    from .pipelines.dem_terrain import download_copernicus_tiles
+
+    lon0, lat0, lon1, lat1 = bounds
+    tiles = download_copernicus_tiles(
+        (lon0 - margin_deg, lat0 - margin_deg, lon1 + margin_deg, lat1 + margin_deg),
+        tile_dir)
+    if not tiles:
+        return None
+    links = os.path.join(out_dir, "tiles")
+    os.makedirs(links, exist_ok=True)
+    for tile in tiles:
+        link = os.path.join(links, os.path.basename(tile))
+        if not os.path.exists(link):
+            os.symlink(os.path.abspath(tile), link)
+    return out_dir
+
+
+def corrected_point_weather(grid_dir, latitudes, longitudes, years, *, elevations=None,
+                            dem_dir=None, census_dir=None, land=None, stations=None,
+                            tz_local="Europe/Madrid"):
+    """
+    The hourly weather at each point, corrected by hypercadaster_ES
+    (``weather.point_weather``): ERA5-Land's four grid points around it,
+    brought to its height (``elevations``, with the cells' heights from
+    ``dem_dir``, e.g. :func:`glo30_dem_dir`), to its distance from the sea
+    (``census_dir``: Spain's census tracts, or ``land``: any land polygons;
+    neither, no sea correction) and to the weather ``stations``
+    (``hypercadaster_ES.station_correction.load_observations``; None, no
+    station correction), and mixed bilinearly hour by hour.
+
+    The ERA5-Land grid of each whole-degree box is cached in ``grid_dir`` in
+    hypercadaster_ES' ``averaged`` mode: every column, the temperature too,
+    describes the hour ending at its stamp (``shader._attach_weather`` tells
+    such a frame from the sun it stores and moves it whole by -30 min).
+
+    Returns a list of pandas frames, one per point, in the order given.
+    """
+    from hypercadaster_ES.weather import point_weather
+
+    latitudes = [float(v) for v in np.atleast_1d(latitudes)]
+    longitudes = [float(v) for v in np.atleast_1d(longitudes)]
+    frame = point_weather(
+        grid_dir, latitudes, longitudes, sorted({int(y) for y in years}),
+        elevation=None if elevations is None else [float(v) for v in np.atleast_1d(elevations)],
+        dem_dir=dem_dir, census_dir=census_dir, land=land, stations=stations,
+        station_factors=stations is not None, mode="averaged", tz_local=tz_local)
+    if frame.is_empty():
+        raise RuntimeError("hypercadaster_ES.point_weather returned no weather")
+    out = []
+    for point in range(len(latitudes)):
+        rows = frame.filter(pl.col("point") == point).drop("point").to_pandas()
+        rows["time"] = pd.to_datetime(rows["time"], utc=True)
+        out.append(rows)
+    return out
+
+
+def station_ghi_factors(grid_dir, latitude, longitude, years, *, stations, dem_dir=None,
+                        tz_local="Europe/Madrid"):
+    """
+    The GHI factor of each month at a point: what the weather stations'
+    pyranometers make of ERA5-Land's GHI there (hypercadaster_ES'
+    ``station_factors``: per station and month the observed over the
+    modelled irradiation, the network's median and the anomalies of the
+    stations within ~10 km, fading to the median). A ``pandas.Series``
+    indexed by (year, month); empty when the stations have no irradiance.
+
+    Worked out as the ratio of the point's monthly GHI with and without the
+    station factors, so it is the calibration alone, whatever ERA5-Land's
+    interpolation to the point.
+    """
+    from hypercadaster_ES.weather import point_weather
+
+    kwargs = dict(dem_dir=dem_dir, stations=stations, mode="averaged", tz_local=tz_local)
+    years = sorted({int(y) for y in years})
+    monthly = []
+    for factors in (True, False):
+        frame = point_weather(grid_dir, float(latitude), float(longitude), years,
+                              station_factors=factors, **kwargs).to_pandas()
+        # The month of the hour ending at each stamp, as the factors are.
+        hour = pd.to_datetime(frame["time"], utc=True) - pd.Timedelta(minutes=30)
+        monthly.append(frame["GHI"].groupby([hour.dt.year, hour.dt.month]).sum())
+    ratio = (monthly[0] / monthly[1]).replace([np.inf, -np.inf], np.nan).dropna()
+    ratio.index.names = ["year", "month"]
+    if not ((ratio - 1.0).abs() > 1e-6).any():
+        return ratio.iloc[:0]          # no pyranometer among the stations
+    return ratio
+
+
+def calibrate_ghi(weather, factors):
+    """
+    ``weather`` (an ERA5-Land frame, polars or pandas) with its ``GHI`` -
+    and the ``DNI`` and ``DHI`` split from it, when there - multiplied by
+    ``factors`` (:func:`station_ghi_factors`) by the month of the hour
+    ending at each stamp; months without a factor are left as they are.
+    ERA5's own ``GHI_ERA5`` and ``directHorizontal`` stay: only their ratio,
+    the beam share, is used (``irradiance_decomposition="era5"``).
+    """
+    if factors is None or not len(factors):
+        return weather
+    polars = isinstance(weather, pl.DataFrame)
+    frame = weather.to_pandas() if polars else weather.copy()
+    hour = pd.to_datetime(frame["time"], utc=True) - pd.Timedelta(minutes=30)
+    key = pd.MultiIndex.from_arrays([hour.dt.year, hour.dt.month])
+    scale = factors.reindex(key).fillna(1.0).to_numpy(dtype=float)
+    for column in ("GHI", "DNI", "DHI"):
+        if column in frame:
+            frame[column] = frame[column].to_numpy(dtype=float) * scale
+    return pl.from_pandas(frame) if polars else frame

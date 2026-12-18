@@ -2130,6 +2130,38 @@ _WEATHER_METADATA_COLUMNS = (
 #: How GHI is split into its direct and diffuse parts.
 IRRADIANCE_DECOMPOSITIONS = ("era5", "dirint", "disc", "erbs", "weather")
 
+#: Weather columns that are a mean (or a sum) over the hour ending at their
+#: stamp in every ERA5-Land frame; the others (temperatures, wind, humidity,
+#: pressure, cloud cover) are the value at the stamp, unless the whole frame
+#: is ``averaged`` (``_weather_is_averaged``).
+HOUR_MEAN_COLUMNS = ("GHI", "GHI_ERA5", "directHorizontal", "DNI", "DHI",
+                     "totalPrecipitation")
+
+
+def _weather_is_averaged(weather: pd.DataFrame, n: int = 48) -> bool:
+    """
+    Whether every column of an ERA5-Land frame describes the hour ending at
+    its stamp (hypercadaster_ES ``mode="averaged"``), told from the sun it
+    stores: ``sunElevation`` taken at the stamp (``"instantaneous"``) or
+    30 min before it. Without it, False.
+    """
+    if "sunElevation" not in weather or "latitude" not in weather or "longitude" not in weather:
+        return False
+    import pvlib
+
+    day = weather[pd.to_numeric(weather["sunElevation"], errors="coerce") > 15]
+    if day.empty:
+        return False
+    day = day.iloc[np.linspace(0, len(day) - 1, min(n, len(day))).astype(int)]
+    stamps = pd.DatetimeIndex(pd.to_datetime(day["time"], utc=True))
+    lat, lon = float(day["latitude"].median()), float(day["longitude"].median())
+    stored = day["sunElevation"].to_numpy(dtype=float)
+    error = {}
+    for shift in (0, -30):
+        sun = pvlib.solarposition.get_solarposition(stamps + pd.Timedelta(minutes=shift), lat, lon)
+        error[shift] = float(np.nanmean(np.abs(sun["elevation"].to_numpy() - stored)))
+    return error[-30] < error[0]
+
 
 def _attach_weather(
     result_df: pd.DataFrame,
@@ -2139,6 +2171,7 @@ def _attach_weather(
     lon: float,
     decomposition: str = "disc",
     time_offset_minutes: float = -30.0,
+    averaged: Optional[bool] = None,
 ) -> pd.DataFrame:
     """
     Put the weather on the solar table, with GHI split at the table's own sun.
@@ -2149,11 +2182,16 @@ def _attach_weather(
     tilted panel gains. That split is redone here, at the table's exact sun
     position, rather than taken from the frame:
 
-    * ``time_offset_minutes`` moves each weather record to the middle of the
-      period it describes. An ERA5 value stamped T is the mean over the hour
-      before T, so -30 is right for ERA5 and ERA5-Land; leaving the stamp where
-      it is pins every hour's sunshine half an hour late, which tilts the whole
-      year towards the afternoon.
+    * ``time_offset_minutes`` moves each hour-mean record to the middle of
+      the period it describes. An ERA5 radiation or precipitation value
+      stamped T is the mean over the hour before T, so -30 is right for ERA5
+      and ERA5-Land; leaving the stamp where it is pins every hour's sunshine
+      half an hour late, which tilts the whole year towards the afternoon.
+      Only the hour means move (``HOUR_MEAN_COLUMNS``): temperature, wind,
+      humidity, pressure and cloud cover are ERA5's value at the stamp and
+      stay there - unless the whole frame is averaged over the hour ending at
+      its stamp (``averaged``; None tells it from the sun the frame stores,
+      ``_weather_is_averaged``), when every column moves.
     * ``decomposition`` picks the model; ``docs/irradiance_era5.md`` compares
       them all against PVGIS-SARAH3, which is how ``"disc"`` became the
       default: closest on the annual DNI and on tilted planes. ``"dirint"`` (Perez et al. 1992) reads
@@ -2179,7 +2217,9 @@ def _attach_weather(
 
     stamps = pd.to_datetime(weather["time"])
     stamps = stamps.dt.tz_localize("UTC") if stamps.dt.tz is None else stamps.dt.tz_convert("UTC")
-    weather.index = pd.DatetimeIndex(stamps) + pd.Timedelta(minutes=time_offset_minutes)
+    if averaged is None:
+        averaged = _weather_is_averaged(weather.assign(time=stamps))
+    weather.index = pd.DatetimeIndex(stamps)
     weather = weather.sort_index()
     weather = weather[~weather.index.duplicated()]
 
@@ -2188,14 +2228,21 @@ def _attach_weather(
         if column not in _WEATHER_METADATA_COLUMNS
         and pd.api.types.is_numeric_dtype(weather[column])
     ]
+    hour_means = columns if averaged else [c for c in columns if c in HOUR_MEAN_COLUMNS]
+    at_stamp = [c for c in columns if c not in hour_means]
 
     target = pd.DatetimeIndex(pd.to_datetime(result_df["datetime_utc"], utc=True))
-    union = weather.index.union(target)
-    values = (
-        weather[columns].reindex(union)
-        .interpolate(method="time", limit_area="inside")
-        .reindex(target)
-    )
+
+    def at(frame, offset_minutes):
+        frame = frame.copy()
+        frame.index = frame.index + pd.Timedelta(minutes=offset_minutes)
+        union = frame.index.union(target)
+        return (frame.reindex(union)
+                .interpolate(method="time", limit_area="inside")
+                .reindex(target))
+
+    values = pd.concat([at(weather[hour_means], time_offset_minutes),
+                        at(weather[at_stamp], 0.0)], axis=1)[columns]
 
     for column in columns:
         result_df[column] = values[column].to_numpy()

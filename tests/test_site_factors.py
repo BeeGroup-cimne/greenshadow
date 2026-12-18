@@ -26,8 +26,12 @@ from greenshadow.site_factors import (
 )
 
 LLEIDA = (41.67, 0.57)
-ALPICAT_WEATHER = ("/mnt/data2/greenshadow/weather/"
-                   "weather_2023-01-01 00:00:00~2023-12-31 00:00:00_42.0_0.0_41.0_1.0_ts.parquet")
+# hypercadaster_ES >= 1.7.1 keys its cache by mode (the older name is renamed).
+ALPICAT_WEATHER = next(
+    (path for path in (f"/mnt/data2/greenshadow/weather/weather_2023-01-01 00:00:00~"
+                       f"2023-12-31 00:00:00_42.0_0.0_41.0_1.0_ts{suffix}.parquet"
+                       for suffix in ("_instantaneous", ""))
+     if os.path.exists(path)), "")
 
 
 # ------------------------------------------------------------------ cables
@@ -195,7 +199,34 @@ def test_alpicat_temperature_factor():
         roof = loss_chain(LossModel(inverter_class="string_small"),
                           site_factors_for(table, "fixed", tilt, azimuth,
                                            thermal="semi_integrated"))
-        assert 0.75 <= roof["pr_equivalent"] <= 0.83
+        # 0.83 before the temperature was read at its own hour rather than
+        # half an hour early with the GHI (shader.HOUR_MEAN_COLUMNS): +0.17 %.
+        assert 0.75 <= roof["pr_equivalent"] <= 0.835
+
+
+@pytest.mark.skipif(not os.path.exists(ALPICAT_WEATHER), reason="no Alpicat weather on disk")
+def test_alpicat_temperature_at_its_stamp():
+    # ERA5-Land's temperature and wind are the values at the stamp; only the
+    # hour means (GHI) move to the middle of the hour before it. Read half an
+    # hour early with them, the panels ran warmer: the factor was 0.17 % lower.
+    from greenshadow import shader
+
+    weather = pd.read_parquet(ALPICAT_WEATHER)
+    assert not shader._weather_is_averaged(weather)
+    tables = {}
+    original = shader._attach_weather
+    try:
+        for averaged in (False, True):
+            shader._attach_weather = (lambda *a, _averaged=averaged, **k:
+                                      original(*a, averaged=_averaged, **k))
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                tables[averaged] = compute_site_loss_factors(
+                    weather, *LLEIDA, years=2023, mountings=("fixed",))
+    finally:
+        shader._attach_weather = original
+    new, old = (site_factors_for(tables[a], "fixed", 30.0, 180.0).f_temp for a in (False, True))
+    assert 0.001 < new / old - 1.0 < 0.003
 
 
 # ----------------------------------------------------- rooftop planner
@@ -237,7 +268,7 @@ def test_rooftop_loss_chain(tmp_path, synthetic_factors):
     modules, summary = _plan(planes, basis, site_factors=synthetic_factors)
     ratio = modules.energy_kwh / (modules.poa_kwh_m2 * modules.area_m2 * 0.21)
     assert np.allclose(ratio, modules.pr_equivalent)
-    assert summary.pr_equivalent.between(0.75, 0.86).all()
+    assert summary.pr_equivalent.between(0.75, 0.87).all()
     assert (summary.p_ac_kw < 100).all() and (summary.loss_transformer == 0).all()
     assert summary.loss_temperature.gt(0).all()
     # Same layout as the legacy run: only the energy changes.
@@ -328,3 +359,52 @@ def test_rooftop_north_faces(tmp_path, synthetic_factors):
     assert set(summary.part_id) == {"gentle"}
     _, summary = plan_pv_strings_in_buildings(planes, allowed_azimuth_range=None, **plan)
     assert set(summary.part_id) == {"gentle", "steep"}
+
+def test_elevation_bands():
+    # The upper band's air is 6 K cooler: its panels lose less to heat.
+    from greenshadow.site_factors import EnergyFactors, compute_banded_site_loss_factors
+
+    low = _synthetic_weather()
+    high = low.assign(airTemperature=low["airTemperature"] - 6.0)
+    bands = [dict(elevation_m=900.0, latitude_deg=LLEIDA[0], longitude_deg=LLEIDA[1],
+                  share=0.2, weather=high),
+             dict(elevation_m=100.0, latitude_deg=LLEIDA[0], longitude_deg=LLEIDA[1],
+                  share=0.8, weather=low)]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        table = compute_banded_site_loss_factors(bands, years=2023, mountings=("dual_axis",))
+    assert table["elevation_m"].tolist() == [100.0, 900.0]
+    factors = EnergyFactors(LossModel(), table)
+    assert factors.bands == [100.0, 900.0]
+    assert factors.elevation_m == 100.0                       # the largest share
+    assert factors.at(None) is factors and factors.at(np.nan) is factors
+    assert factors.at(420.0) is factors
+    upper = factors.at(700.0)
+    assert upper.elevation_m is None and upper.bands == []
+    gain = upper.plant("dual_axis") / factors.plant("dual_axis") - 1.0
+    assert 0.015 < gain < 0.04                                # ~0.35 %/K
+    # One band, or no bands: the factors themselves.
+    single = EnergyFactors(LossModel(), table[table.elevation_m == 100.0])
+    assert single.at(900.0) is single
+
+
+def test_rooftop_elevation_band(tmp_path):
+    # A building takes the band of its planes' elevation_m: up the hill its
+    # modules run cooler and deliver more.
+    from greenshadow.site_factors import compute_banded_site_loss_factors
+
+    low = _synthetic_weather()
+    bands = [dict(elevation_m=elevation, latitude_deg=LLEIDA[0], longitude_deg=LLEIDA[1],
+                  share=share, weather=low.assign(airTemperature=low["airTemperature"] - dt))
+             for elevation, share, dt in ((100.0, 0.8, 0.0), (900.0, 0.2, 6.0))]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        table = compute_banded_site_loss_factors(bands, years=2023)
+    planes, basis = _flat_roof(tmp_path)
+    out = {}
+    for elevation in (120.0, 880.0):
+        _, summary = _plan(planes.assign(elevation_m=elevation), basis, site_factors=table)
+        out[elevation] = summary.set_index("scenario").pr_equivalent
+    assert (out[880.0] > out[120.0] * 1.015).all()
+    _, summary = _plan(planes, basis, site_factors=table)          # no elevation: the main band
+    assert np.allclose(summary.set_index("scenario").pr_equivalent, out[120.0])

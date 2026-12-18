@@ -20,6 +20,12 @@ greenshadow is organized into specialized modules:
 - Temporal analysis tools
 - Core functions: `generate_hillshade_gdal()`, `generate_azimuth_altitude_pairs_by_date()`
 
+### `greenshadow.satellite`
+- NDVI from Sentinel-2 L2A, LST from Landsat 8/9 Level-2 and MODIS day/night (Planetary Computer)
+- Per-pixel cloud masks; median, best-scene or time-stack compositions; cached MODIS years
+- Core functions: `get_ndvi()`, `get_lst()`, `get_modis_lst()`, `get_modis_lst_years()`, `get_vegetation_surface_indices()`
+- Method: [satellite_indices.md](satellite_indices.md)
+
 ### `greenshadow.utils`
 - Utility functions for geometry, projections, and file handling
 - HTTP session management

@@ -212,8 +212,10 @@ the cadastre runs:
 - **Agricultural:** 16,313 parcels on 7,141 ha, 12,474 of them the
   cadastre's; olive 7,661, vineyard 3,188, unknown 5,382.
 - **Laid out:** 8,825 (most cadastral plots are under the layouts' 0.2 ha
-  minimum), 8,573 with a positive NPV, 4,794 of them cadastral: 7,033 MWp,
-  10,082 GWh/year; 4,849 keep 60 % of the crop.
+  minimum), 8,618 with a positive NPV, 4,849 of them cadastral: 6,851 MWp,
+  9,759 GWh/year; 4,849 keep 60 % of the crop. On GLO-30 and the corrected
+  weather (2026-12-17); on the partner's contours it was 8,573 with a
+  positive NPV, 7,033 MWp and 10,082 GWh/year.
 
 **Crop: three sources, finest last.**
 1. **The EU crop map** (`eucropmap_crops`, §5): the arable crops at 10 m.
@@ -264,9 +266,12 @@ by `crete_data.partner_layer`):
 - **Flags:** 3,292 cells are mostly in Natura 2000, 930 in flood zones.
 - **Time:** about 7 minutes on the first run (OSM land use, CORINE and the
   crop map are read once), about 2 minutes after.
-- **Planned** on the partner's contours (GLO-30 filling in) and ERA5-Land
-  2023: 76,083 scenarios; the best is a PV field on 10,023 cells and
-  agrivoltaics on 9 (manual chapter 13). On GLO-30 alone it was 10,019 and 9.
+- **Planned** on GLO-30 and ERA5-Land 2023 with the corrections of
+  [pv_losses.md](pv_losses.md) §2.1 (2026-12-17): 75,897 scenarios over
+  10,030 cells; 10,013 with a positive NPV, 11,763 MWp and 17,230 GWh/year;
+  the best is a PV field on 10,009 cells and agrivoltaics on 21 (manual
+  chapter 13). On the partner's contours (GLO-30 filling in) the positive
+  NPV ones gave 11,821 MWp and 17,344 GWh/year.
 
 ## 7. Limitations
 

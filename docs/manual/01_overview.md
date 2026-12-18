@@ -121,11 +121,11 @@ Alpicat, the reference run ([example_run_alpicat.md](../example_run_alpicat.md))
 | Alpicat (2023 weather, run of the F6 code) | Value |
 |---|---|
 | Parcels laid out / scenarios | 823 / 8,513 |
-| Parcels whose best has NPV > 0 | 764 (813 MWp); best kinds: pv_field 758, agrivoltaic 6 |
+| Parcels whose best has NPV > 0 | 762 (813 MWp); best kinds: pv_field 756, agrivoltaic 6 |
 | Parcels with a scenario that keeps the farm (feasible) | 730 |
-| ... of which with NPV > 0 | 363 (242 MWp) |
-| NPV given up to keep the farm, median | 101 k€ |
-| Win rate of the best / of the best feasible, median | 0.83 / 1.00 |
-| Roofs: buildings / peak power / energy | 1,338 / 53.09 MWp / 67.41 GWh/year |
+| ... of which with NPV > 0 | 360 (242 MWp) |
+| NPV given up to keep the farm, median | 99 k€ |
+| Win rate of the best / of the best feasible, median | 0.78 / 1.00 |
+| Roofs: buildings / peak power / energy | 1,338 / 53.09 MWp / 67.72 GWh/year |
 | Roofs: median LCOE | 65 €/MWh |
 <!-- END GENERATED: alpicat_summary_alpicat -->

@@ -224,15 +224,37 @@ def test_regional_time_zones(tmp_path):
     assert PortugalConfig(wd=str(tmp_path), year=2023).tz_local == "Europe/Lisbon"
 
 
-def test_crete_default_contours(tmp_path):
+def test_crete_default_dem_is_glo30(tmp_path):
     from greenshadow.pipelines import CreteConfig
 
-    assert CreteConfig(wd=str(tmp_path), year=2023).contours_path == ""
+    # GLO-30 alone by default, even with the partner's contours at hand.
     (tmp_path / "crete_files").mkdir()
     (tmp_path / "crete_files" / crete_data.CONTOURS_NAME).touch()
-    assert CreteConfig(wd=str(tmp_path), year=2023).contours_path.endswith(
+    assert not CreteConfig(wd=str(tmp_path), year=2023).contours_path
+    # "partner" asks for them.
+    assert CreteConfig(wd=str(tmp_path), year=2023, contours_path="partner").contours_path.endswith(
         f"crete_files/{crete_data.CONTOURS_NAME}")
-    assert CreteConfig(wd=str(tmp_path), year=2023, contours_path="").contours_path == ""
+    (tmp_path / "crete_files" / crete_data.CONTOURS_NAME).unlink()
+    with pytest.raises(FileNotFoundError):
+        CreteConfig(wd=str(tmp_path), year=2023, contours_path="partner")
+
+
+def test_dem_source(tmp_path):
+    import rasterio
+    from rasterio.transform import from_origin
+
+    from greenshadow.pipelines.dem_terrain import _tag_source, dem_source
+
+    dem = tmp_path / "dem.tif"
+    assert dem_source(str(dem)) is None
+    with rasterio.open(dem, "w", driver="GTiff", width=2, height=2, count=1, dtype="float32",
+                       crs="EPSG:2100", transform=from_origin(0, 2, 1, 1)) as dst:
+        dst.write(np.zeros((1, 2, 2), dtype="float32"))
+    assert dem_source(str(dem)) == "glo30"
+    (tmp_path / "dem_glo30.tif").touch()           # an untagged DEM from contours
+    assert dem_source(str(dem)) == "contours"
+    _tag_source(str(dem), "glo30")
+    assert dem_source(str(dem)) == "glo30"
 
 
 class _Session:

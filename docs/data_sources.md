@@ -175,7 +175,9 @@ aligned and the global split into beam and diffuse is
 
 Optional (`pip install greenshadow[satellite]`: `pystac-client`,
 `planetary-computer`, `odc-stac`, `rioxarray`). Everything is read from the
-Planetary Computer STAC; no account is needed.
+Planetary Computer STAC; no account is needed. How each value is computed,
+what it is not, and the LST models built on it:
+[satellite_indices.md](satellite_indices.md).
 
 * `get_ndvi(polygon, start_date, end_date, composition, resolution=10,
   crs="utm")` from Sentinel-2 L2A. Clouds and shadows are masked per pixel

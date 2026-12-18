@@ -184,6 +184,30 @@ same script ran in **5:39** (16:06–16:11). These were computed again:
 
 Everything else was `Using existing ...`.
 
+### Rerun of 2026-12-17 (weather corrections)
+
+With hypercadaster_ES' corrections of the weather
+([irradiance_era5.md](irradiance_era5.md) §1.4, [pv_losses.md](pv_losses.md)
+§2.1), reusing the ERA5-Land and XEMA caches of another hypercadaster_ES
+directory:
+
+```bash
+python -m greenshadow.pipelines catalonia 25023 --name Alpicat \
+    --wd /mnt/data2/greenshadow --year 2023 --day 2023-06-21 --day 2023-12-22 \
+    --weather-dir /mnt/data2/hypercadaster_ES
+```
+
+It took **32:43** (15:22–15:55). These were computed again:
+- the GHI calibration with the XEMA pyranometers: 0.90 0.97 1.01 1.02 1.01
+  0.98 1.02 1.03 0.99 1.00 1.01 0.87 from January to December, −0.2 % over
+  the year (`ghi_station_factors.csv`);
+- the irradiation of both days and of the year, since the GHI they were
+  made from had changed (`weather_signature.json`); the hillshades were
+  reused;
+- the weather per elevation band: two for the roofs (249 m, 80 %; 341 m)
+  and two for the parcels (257 m, 73 %; 326 m);
+- the rooftop and parcel PV, as in the rerun above.
+
 ## 4. What it produced
 
 | Product | Result |
@@ -191,14 +215,22 @@ Everything else was `Using existing ...`.
 | Crop rows | 8866 rows over 345 planted parcels; median spacing 4.41 m, canopy 2.16 m tall and 2.27 m wide |
 | Roof planes | 10976 facets on 1528 roofs |
 | Roof obstacles | 7461 obstacles; usable area 382,984 of 481,391 m² (80 %) |
-| Rooftop PV (best per building) | 112,695 modules, 53.09 MWp, 67.41 GWh/year over 1,338 buildings; median LCOE 65 €/MWh |
-| Rooftop scenarios | `coplanar` 52.5 GWh/year on 1,133 buildings; flat roofs `rack_05` 14.0, `rack_10` 12.6, `rack_15` 11.6, `tent_10` 14.3, `tent_15` 14.5 GWh/year on 486–546 buildings |
-| Parcel scenarios | 8,513 scenarios over 823 parcels (declared crops); 764 parcels with a positive-NPV best |
-| Best is a PV field | 758 viable parcels, 787.7 MWp, 1,289.8 GWh/year |
-| Best is agrivoltaic | 6 viable parcels, 25.6 MWp, 35.8 GWh/year |
-| Keeping the farm (40 % rule) | 730 parcels with a feasible scenario, 363 with positive NPV (242.1 MWp) |
-| Grid (precomputed) | 37 nodes, 14 with capacity; the parcels' best ask 655 MW, 25 MW fit claiming capacity in turn; 539 MW asked beyond the published room, most at Segrià (355 MW) |
+| Rooftop PV (best per building) | 112,634 modules, 53.09 MWp, 67.72 GWh/year over 1,338 buildings; median LCOE 65 €/MWh |
+| Rooftop scenarios | `coplanar` 52.7 GWh/year on 1,133 buildings; flat roofs `rack_05` 14.0, `rack_10` 12.6, `rack_15` 11.5, `tent_10` 14.4, `tent_15` 14.5 GWh/year on 486–546 buildings |
+| Parcel scenarios | 8,513 scenarios over 823 parcels (declared crops); 762 parcels with a positive-NPV best |
+| Best is a PV field | 756 viable parcels, 787.5 MWp, 1,271.3 GWh/year |
+| Best is agrivoltaic | 6 viable parcels, 25.6 MWp, 35.4 GWh/year |
+| Keeping the farm (40 % rule) | 730 parcels with a feasible scenario, 360 with positive NPV (241.5 MWp) |
+| Grid (precomputed) | 37 nodes, 14 with capacity; the parcels' best ask 654.5 MW, 24.9 MW fit claiming capacity in turn; 538.7 MW asked beyond the published room, most at Segrià (354.9 MW) |
 | QGIS project | `Alpicat.qgz`, 227 layers |
+
+The table is the rerun of 2026-12-17, with the weather corrections. Before
+them (2026-11-25): 112,695 modules and 67.41 GWh/year on the roofs; a PV
+field best on 758 parcels, 787.7 MWp and 1,289.8 GWh/year; agrivoltaics
+35.8 GWh/year; 764 parcels with a positive-NPV best and 363 keeping the farm
+with a positive NPV (242.1 MWp). The roofs gain 0.5 %, about what the
+cooler air at XEMA's minima and the temperature read at its own stamp add to
+`f_temp` ([pv_losses.md](pv_losses.md) §2.1); the PV fields lose 1.4 %.
 
 Earlier rooftop figures:
 - before ICAEN's criteria (2026-11-10): 116,658 modules, 54.45 MWp and

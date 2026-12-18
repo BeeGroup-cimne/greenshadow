@@ -88,7 +88,59 @@ Alpicat, 2023, ERA5-Land with the DISC split:
 (transformer and line included); "roof" is
 `LossModel(inverter_class="string_small")` at low voltage. Both sit inside
 the plan's acceptance ranges (fixed South 30° field 0.78–0.85, residential
-coplanar roof 0.75–0.83), the roof near the top of its range.
+coplanar roof 0.75–0.83), the roof near the top of its range. (The table
+predates December 2026, when the air temperature began to be read at its
+own hour rather than half an hour early with the GHI,
+[irradiance_era5.md](irradiance_era5.md) §1.1: every `f_temp` is now 0.17 %
+higher, and the South 30° roof's PR 0.831.)
+
+### 2.1 Temperature per elevation band
+
+ERA5-Land's air is that of its 0.1° cell, whose height is the cell's mean.
+A panel on a hillside above it runs cooler; one in a valley below it,
+warmer. With `weather_corrections` (the default) the pipelines work the
+site factors out per **elevation band** of the parcels and of the roofs:
+
+1. The ground height under each parcel or roof plane comes from the run's
+   DEM, as its `elevation_m` column; they are grouped in bands of
+   `weather_band_m` (100 m). A band is placed at the median height and
+   position of what it holds.
+2. hypercadaster_ES (`weather.point_weather`, 1.7.1;
+   `greenshadow.weather.corrected_point_weather`) brings ERA5-Land's four
+   grid points around each band to its height with the lapse rate it
+   estimates from the grid itself, by month and hour, with the cells'
+   heights from the Copernicus GLO-30 tiles (`weather.glo30_dem_dir`); to
+   its distance from the sea where the region gives a coast
+   (`weather_coast()`); and, where it has weather stations
+   (`weather_stations()`: Catalonia's XEMA), to the stations' daily maxima
+   and minima, kriged, and their monthly wind, dew point and irradiance.
+   The city's heat island is a night-time term and is left out.
+3. `compute_banded_site_loss_factors` runs `compute_site_loss_factors` on
+   each band's weather: one table with an `elevation_m` and a `band_share`
+   column, written to `site_loss_factors_{roofs,parcels}.csv`.
+4. `EnergyFactors.at(elevation)` gives the factors of the nearest band:
+   the parcel planner takes them per parcel, the roof planner per building
+   (the median `elevation_m` of its planes). Without an elevation, the band
+   with the most parcels or roofs answers.
+
+Where everything fits in one band (Alpicat's roofs) there is one, at its
+median height, corrected as above. A failure of the corrections is reported
+and the losses fall back to ERA5-Land at the centroid.
+
+| Pilot | Bands of the parcels (median heights) | `f_temp`, fixed South 30°, by band | Against ERA5-Land at the centroid |
+|---|---|---|---|
+| Alpicat (stations) | 2: 257 m (73 %), 326 m | 0.9623, 0.9630 | +0.27 %, +0.34 % |
+| Tybakio (sea, no stations) | 24: 0–2,226 m, 49 m holding 44 % | 0.9574 (0 m), 0.9609 (49 m), 0.9708 (1,150 m), 0.9806 (2,226 m) | −0.34 % on the shore to +1.78 % at the top |
+| Heraklion (sea, no stations) | 8: 0–645 m, 44 m holding 69 % | 0.9610 (44 m), 0.9622 (247 m), 0.9655 (645 m) | |
+
+From the runs of 2026-12-17 (`site_loss_factors_parcels.csv`); the last
+column from the checks made before them, which had 23 bands at Tybakio on
+the contours' DEM.
+
+At Alpicat the gain is the stations': XEMA's daily minima are 2.9 K below
+ERA5-Land's, its maxima 0.4 K. At Tybakio it is the height: the grid's lapse
+rate there is ~3.6 K/km over the year, so the upper parcels' air is up to
+8 K cooler than the shore's.
 
 ## 3. Cables
 
@@ -120,8 +172,9 @@ exactly to its target loss.
   mismatch. The transformer and line are applied per scenario's plant. The
   scenario table gets the same columns.
 * Both take `losses=`, `weather_df=` (or a precomputed `site_factors=`),
-  `irradiance_decomposition=`, `weather_years=` and `site_factors_path=`;
-  the pipeline passes the run's weather, decomposition and year.
+  `weather_bands=` (§2.1), `irradiance_decomposition=`, `weather_years=` and
+  `site_factors_path=`; the pipeline passes the run's weather, its bands,
+  decomposition and year.
 * `performance_ratio=` is deprecated: given a number it replaces the whole
   chain, as before, with a `DeprecationWarning`. With 0.80 the results are
   those of the planners before this phase (checked on Alpicat, §5).
@@ -157,6 +210,12 @@ exactly to its target loss.
 * Hourly means underestimate clipping (cloud-edge peaks last minutes).
 * ERA5-Land wind is at 10 m; with the default Uv = 0 it does not enter the
   PVsyst model.
+* The bands correct the air, not the irradiance: a band's GHI is
+  ERA5-Land's at its position (calibrated by the stations in Catalonia),
+  which only weights its hours; the energy comes from the irradiation
+  rasters, where the slope, aspect and horizon are.
+* Outside Catalonia no station checks the corrected temperature; the lapse
+  rate is ERA5-Land's own.
 * The rear of vertical fences heats the cell like the front.
 * Cable lengths are not yet laid out (F2); the transformer's no-load losses
   are a share of the energy rather than a constant per hour.

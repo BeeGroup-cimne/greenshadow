@@ -81,8 +81,8 @@ partner's own data).
 | Data | Provider, dataset | Connection | Description | Access | Cached in |
 |---|---|---|---|---|---|
 | Partner's GIS package | HMU, `GIS_Data_Crete_October_2026.zip` (layer list in `GISLayers_Crete_October2026.xlsx`) | Manual | Protected areas, Natura 2000, corridors, flood zones, archaeological sites, waters, roads, the regional plan's transmission lines | Partner | `{wd}/crete_files/` |
-| Contour lines | HMU, `Crete_Isolines.dwg` (every 20 m) | Manual, converted with `helpers/dwg_contours.py` | The DEM, GLO-30 outside them | Partner | `{wd}/crete_files/Crete_Isolines.gpkg` |
-| DEM | Copernicus DEM GLO-30 | S3 (public bucket) | The terrain where there are no contours | Open | `{wd}/copernicus_dem/` |
+| DEM | Copernicus DEM GLO-30 | S3 (public bucket) | The terrain (the default); the heights of the weather corrections | Open | `{wd}/copernicus_dem/` |
+| Contour lines | HMU, `Crete_Isolines.dwg` (every 20 m) | Manual, converted with `helpers/dwg_contours.py` | The DEM with `--contours`, GLO-30 outside them (GLO-30 alone is better: off by default) | Partner | `{wd}/crete_files/Crete_Isolines.gpkg` |
 | Municipalities, municipal units | OpenStreetMap (Greek extract), admin levels 7 and 8 | HTTP (`.osm.pbf`) | The area of a run; the municipalities are the grid's region | Open, ODbL 1.0 | `{wd}/crete_data/` |
 | Parcels | Region of Crete map service, Hellenic Cadastre where in operation (the towns and Gavdos) | WFS | Cadastral parcels; 100 m cells elsewhere | Open | `{wd}/crete_data/` |
 | Crops | JRC EU crop map 2022, CORINE Land Cover 2018 (EEA), OSM | HTTP (raster), REST API (ArcGIS), `.osm.pbf` | Arable crops, olive groves (scrub in the crop map), orchards, vineyards, greenhouses | Open | `{wd}/crete_data/` |
@@ -94,7 +94,7 @@ partner's own data).
 | Pilot | File | Where | Needed | How to get it |
 |---|---|---|---|---|
 | Crete | `GIS_Data_Crete_October_2026.zip` | `{wd}/crete_files/` (or `--partner-zip`) | Yes for protected areas, roads and the partner's lines; without it the run warns and goes on | From HMU |
-| Crete | `Crete_Isolines.gpkg` | `{wd}/crete_files/` (or `--contours`) | No: GLO-30 alone otherwise | `Crete_Isolines.dwg` from HMU, converted with `helpers/dwg_contours.py --crs EPSG:2100` (its own venv) |
+| Crete | `Crete_Isolines.gpkg` | `{wd}/crete_files/` (or `--contours PATH`) | No: only for `--contours`; GLO-30 alone is the default | `Crete_Isolines.dwg` from HMU, converted with `helpers/dwg_contours.py --crs EPSG:2100` (its own venv) |
 | Crete | HEDNO's margins, CSV or XLSX with `name`, `voltage_kv`, `available_mw`, `lon`, `lat` (optionally `occupied_mw`, `demand_available_mw`, `demand_occupied_mw`, `capacity_date`) | e.g. `{wd}/grid_capacity/hedno_margins.csv`, passed with `--hedno-csv` | No: capacity unknown otherwise | An export from HEDNO, once it gives its leave |
 | Crete | HMU's parcels | anywhere, `--parcels-file` | No: cadastre and cells otherwise | From HMU |
 | FVG | `Inversioni_di_flusso_<year>_FVG.pdf` | `{wd}/fvg_folder/` | Only to update the list: the 2025 CSV is in the repository | e-distribuzione's yearly list, through `helpers/extract_reverse_flow.py` |

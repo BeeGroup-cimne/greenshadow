@@ -12,7 +12,8 @@ This module provides functions to:
 Requirements:
     pip install greenshadow[satellite]
 
-Described in docs/data_sources.md, section 6.
+Described in docs/satellite_indices.md (method) and docs/data_sources.md,
+section 6 (API).
 """
 
 import json

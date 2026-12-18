@@ -23,8 +23,8 @@ Each scenario of the building, with the precomputed connection:
 <!-- BEGIN GENERATED: example_building_alpicat -->
 | Scenario | Modules | kWp | kW AC | kWh/kWp | PR | Capex €/Wp | LCOE €/MWh | Level | Via | Line m | Connection € |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| coplanar | 161 | 74.0 | 59.2 | 1,449 | 0.831 | 0.549 | 41.2 | LV | assumed | 30 | 4,300 |
-| best | 161 | 74.0 | 59.2 | 1,449 | 0.831 | 0.549 | 41.2 | LV | assumed | 30 | 4,300 |
+| coplanar | 161 | 74.0 | 59.2 | 1,451 | 0.835 | 0.549 | 41.1 | LV | assumed | 30 | 4,300 |
+| best | 161 | 74.0 | 59.2 | 1,451 | 0.835 | 0.549 | 41.1 | LV | assumed | 30 | 4,300 |
 <!-- END GENERATED: example_building_alpicat -->
 
 The steps behind the `best` row:
@@ -49,14 +49,14 @@ Loss chain and capex by item of `best`:
 | Term | Value |
 |---|---|
 | soiling | 2.00% |
-| iam | 4.13% |
-| temperature | 5.89% |
+| iam | 4.02% |
+| temperature | 5.54% |
 | lid | 1.00% |
 | mismatch | 1.00% |
-| dc cable | 0.79% |
+| dc cable | 0.80% |
 | inverter | 1.70% |
-| clipping | 0.01% |
-| ac cable | 0.63% |
+| clipping | 0.06% |
+| ac cable | 0.64% |
 | availability | 1.00% |
 | transformer | 0.00% |
 | mv line | 0.00% |
@@ -84,18 +84,18 @@ Its scenarios, by NPV (top 12):
 <!-- BEGIN GENERATED: example_parcel_alpicat -->
 | Scenario | kWp | kWh/kWp | €/Wp | NPV € | LCOE | Light lost | R low | Feasible | Win rate | Level | Connection € |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| pv_fixed_EW_9.3m | 3,528 | 1,654 | 0.441 | 883,083 | 28.4 | – | 0.14 | no | 0.715 | MV | 911,017 |
-| pv_fixed_NS_10.4m | 5,860 | 1,377 | 0.437 | 643,925 | 33.8 | – | 0.14 | no | 0.240 | MV | 966,991 |
-| pv_single_axis_NS_6.8m | 2,422 | 1,784 | 0.491 | 539,642 | 30.3 | – | 0.14 | no | 0.000 | MV | 884,476 |
-| apv_single_axis_NS_10.0m_cereal | 1,650 | 1,833 | 0.490 | 453,089 | 28.5 | 0.28 | 0.52 | no | 0.000 | MV | 865,957 |
-| apv_interspace_EW_10.0m_cereal | 1,664 | 1,654 | 0.443 | 441,696 | 27.7 | 0.17 | 0.65 | no | 0.030 | MV | 866,285 |
-| apv_single_axis_NS_12.0m_cereal | 1,375 | 1,851 | 0.492 | 386,550 | 28.3 | 0.23 | 0.60 | no | 0.000 | MV | 859,352 |
-| apv_interspace_NS_10.0m_cereal | 3,232 | 1,364 | 0.438 | 386,266 | 33.2 | 0.09 | 0.50 | no | 0.000 | MV | 903,919 |
-| apv_interspace_EW_12.0m_cereal | 1,383 | 1,654 | 0.445 | 363,856 | 27.8 | 0.14 | 0.70 | no | 0.015 | MV | 859,545 |
-| apv_interspace_NS_12.0m_cereal | 2,700 | 1,364 | 0.439 | 318,610 | 33.3 | 0.06 | 0.58 | no | 0.000 | MV | 891,156 |
-| apv_vertical_bifacial_EW_10.0m_cereal | 1,613 | 1,457 | 0.499 | 167,507 | 34.5 | 0.22 | 0.73 | yes | 0.000 | MV | 865,062 |
-| apv_vertical_bifacial_NS_10.0m_cereal | 1,613 | 1,443 | 0.499 | 156,222 | 34.8 | 0.22 | 0.74 | yes | 0.000 | MV | 865,062 |
-| apv_vertical_bifacial_NS_12.0m_cereal | 1,347 | 1,459 | 0.501 | 138,299 | 34.6 | 0.18 | 0.79 | yes | 0.000 | MV | 858,681 |
+| pv_fixed_EW_9.3m | 3,528 | 1,629 | 0.441 | 837,422 | 28.8 | – | 0.14 | no | 0.645 | MV | 911,017 |
+| pv_fixed_NS_10.4m | 5,860 | 1,382 | 0.437 | 659,161 | 33.7 | – | 0.14 | no | 0.290 | MV | 966,991 |
+| pv_single_axis_NS_6.8m | 2,422 | 1,783 | 0.491 | 538,441 | 30.3 | – | 0.14 | no | 0.000 | MV | 884,476 |
+| apv_single_axis_NS_10.0m_cereal | 1,650 | 1,832 | 0.490 | 451,418 | 28.5 | 0.28 | 0.52 | no | 0.000 | MV | 865,957 |
+| apv_interspace_EW_10.0m_cereal | 1,664 | 1,629 | 0.443 | 420,246 | 28.1 | 0.16 | 0.65 | no | 0.040 | MV | 866,285 |
+| apv_interspace_NS_10.0m_cereal | 3,232 | 1,368 | 0.438 | 393,932 | 33.1 | 0.09 | 0.50 | no | 0.000 | MV | 903,919 |
+| apv_single_axis_NS_12.0m_cereal | 1,375 | 1,848 | 0.492 | 384,934 | 28.4 | 0.23 | 0.60 | no | 0.000 | MV | 859,352 |
+| apv_interspace_EW_12.0m_cereal | 1,383 | 1,630 | 0.445 | 346,024 | 28.2 | 0.14 | 0.71 | no | 0.025 | MV | 859,545 |
+| apv_interspace_NS_12.0m_cereal | 2,700 | 1,368 | 0.439 | 325,006 | 33.2 | 0.06 | 0.58 | no | 0.000 | MV | 891,156 |
+| apv_vertical_bifacial_NS_10.0m_cereal | 1,613 | 1,443 | 0.499 | 155,552 | 34.8 | 0.22 | 0.74 | yes | 0.000 | MV | 865,062 |
+| apv_vertical_bifacial_NS_12.0m_cereal | 1,347 | 1,458 | 0.501 | 137,554 | 34.6 | 0.18 | 0.79 | yes | 0.000 | MV | 858,681 |
+| apv_vertical_bifacial_EW_10.0m_cereal | 1,613 | 1,415 | 0.499 | 132,077 | 35.5 | 0.21 | 0.74 | yes | 0.000 | MV | 865,062 |
 <!-- END GENERATED: example_parcel_alpicat -->
 
 The parcel's choices:
@@ -104,9 +104,9 @@ The parcel's choices:
 |  | Value |
 |---|---|
 | Area | 3.68 ha, SIGPAC TA |
-| Best by NPV | `pv_fixed_EW_9.3m`: 3,528 kWp, NPV 883 k€, LCOE 28.4 €/MWh, win rate 0.71 |
-| Best that keeps the farm | `apv_vertical_bifacial_EW_10.0m_cereal`: 1,613 kWp, NPV 168 k€, R low 0.73, win rate 0.76 |
-| NPV given up to keep the farm | 716 k€ |
+| Best by NPV | `pv_fixed_EW_9.3m`: 3,528 kWp, NPV 837 k€, LCOE 28.8 €/MWh, win rate 0.65 |
+| Best that keeps the farm | `apv_vertical_bifacial_NS_10.0m_cereal`: 1,613 kWp, NPV 156 k€, R low 0.74, win rate 0.64 |
+| NPV given up to keep the farm | 682 k€ |
 | Connection of the best (information) | MV to R1-365:LLEIDA EST@25, 11,482 m, 911 k€ (258 €/kWp) |
 | Export cap variant | 100 kW keeps 7% of the energy, LV, 12 k€ |
 | Claiming capacity in turn | 0 of 2,822 kW at R1-299:498607@25 |

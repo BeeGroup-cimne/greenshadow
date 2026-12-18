@@ -288,6 +288,9 @@ def main(argv=None, prog=None):
     parser.add_argument("--price-csv", action="append",
                         help="day-ahead prices exported from the ENTSO-E platform")
     parser.add_argument("--no-weather", action="store_true")
+    parser.add_argument("--no-weather-corrections", action="store_true",
+                        help="ERA5-Land at the centroid as it is: no temperature per "
+                             "elevation band")
     parser.add_argument("--no-videos", action="store_true")
     parser.add_argument("--recalculate-digital-models", action="store_true")
     parser.add_argument("--recalculate-solar-exposure", action="store_true")
@@ -311,6 +314,7 @@ def main(argv=None, prog=None):
         economics=Economics(electricity_price_eur_mwh=args.price, price_mode=args.price_mode),
         price_csv=args.price_csv,
         include_weather=not args.no_weather,
+        weather_corrections=not args.no_weather_corrections,
         daily_videos=not args.no_videos,
         recalculate_digital_models=args.recalculate_digital_models,
         recalculate_solar_exposure=args.recalculate_solar_exposure,
