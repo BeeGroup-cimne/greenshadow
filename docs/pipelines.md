@@ -504,6 +504,15 @@ needed for PV fields on such a region:
   pass `recalculate_digital_models` and `recalculate_solar_exposure`.
 * Roofs are detected over the whole municipality even for a days-only run;
   pass `roofs=False` when only the shadows are wanted.
+* **Large areas.** A freguesia of 12,875 ha at 0.5 m is a grid of 1.1
+  billion pixels. The canopy is then built in tiles, the hillshades are
+  written straight from the GPU and the irradiation is summed in bands of
+  rows ([vegetation_canopy.md](vegetation_canopy.md),
+  [hillshades_and_sky_view.md](hillshades_and_sky_view.md),
+  [solar_energy.md](solar_energy.md)), but the GPU still holds the whole
+  DSM and canopy (~40 GB): run such an area alone, and in its own memory
+  limit (`systemd-run --user -p MemoryMax=...`), so an overrun stops the
+  run and not the desktop.
 * The grid is built once per region (under a minute, once the OSM extract
   is parsed) and reused for 31 days; its capacities are those of the month
   it was built in until it is built again (`--grid-refresh`).

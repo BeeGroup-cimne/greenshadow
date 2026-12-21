@@ -117,6 +117,14 @@ any set of modes in one read; three modes take about as long as one.
   9 s threaded).
 * **Memory.** Accumulators are float32 grids: 2, 24, 6, 5, 4 and 6 bands for
   the modes above. On Alpicat (10,265 × 11,169 px) one band is 0.46 GB.
+* **Large grids, in bands of rows.** When the accumulators, the beam, the SVF
+  and two hillshades read ahead do not fit - on the GPU in 70 % of its free
+  memory, on the host in 35 % of the available - the grid is summed a band
+  of rows at a time (`_energy_band_rows`, whole 256-row tiles): each band
+  reads its rows of every hillshade and writes its rows of every output,
+  opened once. Alcórrego e Maranhão at 0.5 m (41,288 × 27,545 px) would need
+  88-97 GB of accumulators at once. The result is the same, bit for bit
+  (`test_large_rasters.py`); a grid that fits is summed whole, as before.
 
 ## 5. Which hillshades for which product
 

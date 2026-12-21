@@ -80,6 +80,14 @@ detail.
   (`weather_signature.json`) and are made again when it changes.
 
 ### Fixed
+- **Large areas ran out of memory** (Alcórrego e Maranhão, 12,875 ha at
+  0.5 m: killed at 54 GB building the canopy, and its annual irradiation
+  would have needed ~90 GB): above 200 million pixels the canopy is built in
+  tiles into memory-mapped arrays (`_build_canopy_model_tiled`, the same
+  model as whole), each hillshade is written straight from the GPU a band of
+  rows at a time, and the irradiation is summed in bands of rows that fit
+  the GPU or the host (`_energy_band_rows`, bit for bit the same).
+  `detect_tree_crowns` takes `peak_window_px` and `allowed`.
 - **Temperature, wind, humidity, pressure and cloud cover read at their own
   hour** (`shader._attach_weather`): ERA5's are values at the stamp, but
   moved half an hour early with the GHI, an hour mean. Only the hour means

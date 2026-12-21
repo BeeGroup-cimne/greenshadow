@@ -50,6 +50,23 @@ The result is a `CanopyModel` (`crown_top`, `crown_base`, `class_index`,
 reads and reprojects the rasters onto the DSM grid and nearest-fills holes.
 On Alpicat it finds 15,645 trees.
 
+**Large grids, in tiles.** Above 200 million pixels (`_CANOPY_TILED_PX`) the
+model is built tile by tile (`_build_canopy_model_tiled`, 4,096 px with a
+64 px halo) into `.npy` arrays under `canopy_tiles/` beside the DSM, which
+the `CanopyModel` holds memory-mapped. Built whole, 12,875 ha at 0.5 m took
+54 GB and was killed. Three passes over the tiles:
+1. the median crown radius of the whole grid, which sets the window a tree
+   top must dominate;
+2. the tree tops of each tile, kept by the tile they stand in, its halo
+   holding the neighbours that may suppress them;
+3. each tile's crowns, its own and any reaching in, and its fields.
+
+Beyond the grid a tile is mirrored as scipy's filters mirror the whole grid,
+and no tree top is taken there, so the model is the whole grid's: the same
+trees and the fields within 0.1 mm (`test_large_rasters.py`). A hole takes
+the nearest value within the tile and its halo, or, farther, that of a grid
+16 times coarser.
+
 ## 2. Ray-marching (`cast_canopy_path_lengths`)
 
 For each sun position the ray toward the sun is marched through the scene.

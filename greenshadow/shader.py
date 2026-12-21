@@ -527,42 +527,12 @@ def _suppress_overlapping_crowns(order_r, order_c, chm, radius_px, claimed):
     return tr[:k], tc[:k], th[:k]
 
 
-def detect_tree_crowns(
-    chm: np.ndarray,
-    high_veg_mask: np.ndarray,
-    pixel_size: float,
-    *,
-    min_tree_height_m: float = 3.0,
-    crown_a: float = 1.00,
-    crown_b: float = 0.80,
-    smooth_sigma_m: float = 1.50,
-    max_crown_radius_m: float = 9.0,
-    observed_radius_factor: float = 2.0,
-    growth: VegetationGrowth = NO_GROWTH,
-):
+def _crown_candidates(chm, high_veg_mask, pixel_size, *, min_tree_height_m=3.0,
+                      crown_a=1.00, crown_b=0.80, smooth_sigma_m=1.50,
+                      max_crown_radius_m=9.0, observed_radius_factor=2.0):
     """
-    Find individual tree tops on the canopy height model and size their crowns.
-
-    Crown diameter follows the usual allometry ``D = a * H^b`` with H = DSM - DEM,
-    then it is capped by how much crown the point cloud actually shows around the
-    peak, so a single street tree cannot inherit a forest-sized crown.
-
-    Args:
-        chm: Canopy height model (DSM - DEM), metres.
-        high_veg_mask: True on high-vegetation pixels.
-        pixel_size: Raster resolution in metres.
-        min_tree_height_m: Peaks shorter than this are not trees.
-        crown_a: Allometric coefficient a.
-        crown_b: Allometric exponent b.
-        smooth_sigma_m: Gaussian smoothing before peak detection. Raise it to merge
-            a noisy canopy into fewer, larger crowns.
-        max_crown_radius_m: Hard cap on crown radius.
-        observed_radius_factor: How far the crown may exceed the inscribed radius of
-            its own LiDAR blob. LiDAR under-represents thin crown edges, so > 1.
-        growth: Ages the trees forward, see ``vegetation_growth``.
-
-    Returns:
-        (rows, cols, height_m, crown_radius_m), one entry per tree.
+    ``(chm_s, radius_m, candidates)`` of ``detect_tree_crowns``: the smoothed
+    canopy, each pixel's crown radius and the pixels that may be tree tops.
     """
     sigma_px = max(smooth_sigma_m / pixel_size, 0.3)
     chm_s = ndi.gaussian_filter(
@@ -585,14 +555,74 @@ def detect_tree_crowns(
     radius_m = np.maximum(radius_m, 1.0)
 
     candidates = high_veg_mask & (chm_s >= min_tree_height_m)
+    return chm_s, radius_m, candidates
+
+
+def _peak_window(median_radius_m, pixel_size):
+    """The window a tree top must dominate: about a crown across, odd, at least 3 px."""
+    return int(max(3, 2 * median_radius_m / pixel_size // 2 * 2 + 1))
+
+
+def detect_tree_crowns(
+    chm: np.ndarray,
+    high_veg_mask: np.ndarray,
+    pixel_size: float,
+    *,
+    min_tree_height_m: float = 3.0,
+    crown_a: float = 1.00,
+    crown_b: float = 0.80,
+    smooth_sigma_m: float = 1.50,
+    max_crown_radius_m: float = 9.0,
+    observed_radius_factor: float = 2.0,
+    growth: VegetationGrowth = NO_GROWTH,
+    peak_window_px: Optional[int] = None,
+    allowed: Optional[np.ndarray] = None,
+):
+    """
+    Find individual tree tops on the canopy height model and size their crowns.
+
+    Crown diameter follows the usual allometry ``D = a * H^b`` with H = DSM - DEM,
+    then it is capped by how much crown the point cloud actually shows around the
+    peak, so a single street tree cannot inherit a forest-sized crown.
+
+    Args:
+        chm: Canopy height model (DSM - DEM), metres.
+        high_veg_mask: True on high-vegetation pixels.
+        pixel_size: Raster resolution in metres.
+        min_tree_height_m: Peaks shorter than this are not trees.
+        crown_a: Allometric coefficient a.
+        crown_b: Allometric exponent b.
+        smooth_sigma_m: Gaussian smoothing before peak detection. Raise it to merge
+            a noisy canopy into fewer, larger crowns.
+        max_crown_radius_m: Hard cap on crown radius.
+        observed_radius_factor: How far the crown may exceed the inscribed radius of
+            its own LiDAR blob. LiDAR under-represents thin crown edges, so > 1.
+        growth: Ages the trees forward, see ``vegetation_growth``.
+        peak_window_px: Side of the window a tree top must dominate; by
+            default from the median crown radius of the candidates
+            (``_peak_window``).
+        allowed: Where a tree top may stand (a tile's mirrored margin may
+            not); everywhere by default.
+
+    Returns:
+        (rows, cols, height_m, crown_radius_m), one entry per tree.
+    """
+    chm_s, radius_m, candidates = _crown_candidates(
+        chm, high_veg_mask, pixel_size, min_tree_height_m=min_tree_height_m,
+        crown_a=crown_a, crown_b=crown_b, smooth_sigma_m=smooth_sigma_m,
+        max_crown_radius_m=max_crown_radius_m,
+        observed_radius_factor=observed_radius_factor)
     if not candidates.any():
         empty_i = np.empty(0, np.int32)
         empty_f = np.empty(0, np.float32)
         return empty_i, empty_i, empty_f, empty_f
 
     # a peak must dominate a window scaled to its own crown
-    window = int(max(3, 2 * np.median(radius_m[candidates]) / pixel_size // 2 * 2 + 1))
-    peaks = candidates & (chm_s >= ndi.maximum_filter(chm_s, size=window))
+    if peak_window_px is None:
+        peak_window_px = _peak_window(np.median(radius_m[candidates]), pixel_size)
+    peaks = candidates & (chm_s >= ndi.maximum_filter(chm_s, size=peak_window_px))
+    if allowed is not None:
+        peaks &= allowed
 
     rr, cc = np.nonzero(peaks)
     order = np.argsort(-chm_s[rr, cc])
@@ -711,7 +741,35 @@ def build_canopy_model(
     dsm = np.asarray(dsm, dtype=np.float32)
     dem = np.asarray(dem, dtype=np.float32)
     chm = np.clip(dsm - dem, 0.0, None).astype(np.float32)
+    high_mask = np.isin(classes, tuple(high_veg_classes))
 
+    # ---- high vegetation: ellipsoidal treetops ----
+    tr, tc, th, trad = detect_tree_crowns(
+        chm, high_mask, pixel_size, growth=growth, **crown_kwargs
+    )
+    fields = _canopy_fields(dsm, dem, classes, under_canopy, tr, tc, th, trad,
+                            pixel_size=pixel_size, low_veg_classes=low_veg_classes,
+                            high_veg_classes=high_veg_classes, crown_ratio=crown_ratio,
+                            growth=growth)
+    return CanopyModel(
+        *fields,
+        trees={
+            "row": tr,
+            "col": tc,
+            "height_m": th,
+            "crown_radius_m": trad,
+        },
+    )
+
+
+def _canopy_fields(dsm, dem, classes, under_canopy, tr, tc, th, trad, *, pixel_size,
+                   low_veg_classes, high_veg_classes, crown_ratio, growth):
+    """
+    ``(crown_top, crown_base, class_index, opaque, render_surface)`` of
+    ``build_canopy_model`` on a block, with its trees (``tr``, ``tc`` in the
+    block's rows and columns) painted.
+    """
+    chm = np.clip(dsm - dem, 0.0, None).astype(np.float32)
     high_mask = np.isin(classes, tuple(high_veg_classes))
     low_mask = np.isin(classes, tuple(low_veg_classes))
     veg_mask = high_mask | low_mask
@@ -723,10 +781,6 @@ def build_canopy_model(
     crown_base = np.zeros_like(dsm)
     class_index = np.full(dsm.shape, -1, dtype=np.int8)
 
-    # ---- high vegetation: ellipsoidal treetops ----
-    tr, tc, th, trad = detect_tree_crowns(
-        chm, high_mask, pixel_size, growth=growth, **crown_kwargs
-    )
     if tr.size:
         _paint_crowns(
             tr, tc, th,
@@ -763,20 +817,15 @@ def build_canopy_model(
     render_surface = np.where(
         class_index >= 0, np.maximum(crown_top, opaque), dsm
     ).astype(np.float32)
+    return crown_top, crown_base, class_index, opaque, render_surface
 
-    return CanopyModel(
-        crown_top=crown_top,
-        crown_base=crown_base,
-        class_index=class_index,
-        opaque=opaque,
-        render_surface=render_surface,
-        trees={
-            "row": tr,
-            "col": tc,
-            "height_m": th,
-            "crown_radius_m": trad,
-        },
-    )
+
+#: Above this many pixels the canopy is built tile by tile into memory-mapped
+#: arrays (``_build_canopy_model_tiled``): 12,875 ha at 0.5 m took 54 GB whole.
+_CANOPY_TILED_PX = 200_000_000
+_CANOPY_TILE = 4096
+_CANOPY_HALO = 64
+_CANOPY_COARSE = 16
 
 
 def build_canopy_model_from_rasters(
@@ -786,6 +835,7 @@ def build_canopy_model_from_rasters(
     *,
     under_canopy_path: Optional[str] = None,
     growth: VegetationGrowth = NO_GROWTH,
+    cache_dir: Optional[str] = None,
     **kwargs,
 ) -> CanopyModel:
     """
@@ -793,6 +843,9 @@ def build_canopy_model_from_rasters(
 
     DEM, class and under-canopy rasters are reprojected onto the DSM grid, so they
     need not share its extent. Holes are nearest-filled so rays stay continuous.
+    A grid above ``_CANOPY_TILED_PX`` pixels is built tile by tile
+    (``_build_canopy_model_tiled``) into arrays memory-mapped from
+    ``cache_dir`` (default: ``canopy_tiles/`` beside the DSM).
 
     Args:
         dsm_path: Digital surface model - defines the output grid.
@@ -800,11 +853,21 @@ def build_canopy_model_from_rasters(
         class_path: LiDAR class raster (ICGC codes).
         under_canopy_path: Vegetation-free DSM. Falls back to the DEM.
         growth: See ``vegetation_growth``.
+        cache_dir: Where a tiled canopy keeps its arrays.
         **kwargs: Forwarded to ``build_canopy_model``.
 
     Returns:
         A ``CanopyModel`` aligned to the DSM.
     """
+    with rasterio.open(dsm_path) as src:
+        size = src.width * src.height
+    if size > _CANOPY_TILED_PX:
+        return _build_canopy_model_tiled(
+            dsm_path, dem_path, class_path, under_canopy_path=under_canopy_path,
+            growth=growth,
+            cache_dir=cache_dir or os.path.join(os.path.dirname(dsm_path), "canopy_tiles"),
+            **kwargs)
+
     with rasterio.open(dsm_path) as src:
         dsm = src.read(1).astype(np.float32)
         profile = src.profile.copy()
@@ -859,6 +922,177 @@ def build_canopy_model_from_rasters(
         growth=growth,
         **kwargs,
     )
+
+
+def _tiles(rows, cols, tile):
+    """``(r0, r1, c0, c1)`` of the ``tile``-sized blocks covering a grid."""
+    for r0 in range(0, rows, tile):
+        for c0 in range(0, cols, tile):
+            yield r0, min(rows, r0 + tile), c0, min(cols, c0 + tile)
+
+
+def _build_canopy_model_tiled(dsm_path, dem_path, class_path, *, under_canopy_path=None,
+                              growth=NO_GROWTH, cache_dir, low_veg_classes=(3, 4),
+                              high_veg_classes=(5,), crown_ratio=0.65, tile=None, halo=None,
+                              **crown_kwargs):
+    """
+    ``build_canopy_model_from_rasters`` for a grid too large to hold: the same
+    model, built tile by tile with ``halo`` pixels around each, into ``.npy``
+    arrays under ``cache_dir`` that the model holds memory-mapped.
+
+    1. The median crown radius over the whole grid, which sets the window a
+       tree top must dominate - so a tile finds the tops the whole grid would.
+    2. The tree tops of each tile, kept by the tile they stand in; the halo
+       holds the neighbours that may suppress them.
+    3. Each tile's crowns painted - its own trees and any whose crown reaches
+       in - and its fields written.
+
+    A hole in the DSM, DEM or under-canopy surface takes the nearest value
+    within the tile and its halo, or, farther, that of a grid ``_CANOPY_COARSE``
+    times coarser, itself nearest-filled.
+    """
+    from affine import Affine
+
+    tile = tile or _CANOPY_TILE
+    halo = halo or _CANOPY_HALO
+    with rasterio.open(dsm_path) as src:
+        rows, cols = src.height, src.width
+        crs, grid_transform = src.crs, src.transform
+        pixel_size = abs(src.transform.a)
+        dsm_nodata = src.nodata
+    info(f"Large grid ({cols} x {rows} px): the canopy is built in tiles of {tile} px, "
+         f"memory-mapped from {cache_dir}")
+    os.makedirs(cache_dir, exist_ok=True)
+
+    # ---- the coarse, filled surfaces holes fall back to ----
+    f = _CANOPY_COARSE
+    coarse_shape = (max(1, -(-rows // f)), max(1, -(-cols // f)))
+    coarse_transform = grid_transform @ Affine.scale(cols / coarse_shape[1],
+                                                     rows / coarse_shape[0])
+
+    def on_grid(path, transform_, shape, resampling, dtype, fill, nodata=None):
+        with rasterio.open(path) as src:
+            out = np.full(shape, fill, dtype=dtype)
+            reproject(source=rasterio.band(src, 1), destination=out,
+                      src_transform=src.transform, src_crs=src.crs,
+                      src_nodata=src.nodata if nodata is None else nodata,
+                      dst_transform=transform_, dst_crs=crs, dst_nodata=fill,
+                      resampling=resampling)
+        return out
+
+    def filled(arr):
+        bad = ~np.isfinite(arr)
+        if bad.any() and not bad.all():
+            _, (iy, ix) = ndi.distance_transform_edt(bad, return_indices=True)
+            arr[bad] = arr[iy[bad], ix[bad]]
+        return arr
+
+    coarse = {
+        "dsm": filled(on_grid(dsm_path, coarse_transform, coarse_shape, Resampling.average,
+                              np.float32, np.nan, dsm_nodata)),
+        "dem": filled(on_grid(dem_path, coarse_transform, coarse_shape, Resampling.average,
+                              np.float32, np.nan)),
+    }
+    if under_canopy_path:
+        coarse["under"] = filled(on_grid(under_canopy_path, coarse_transform, coarse_shape,
+                                         Resampling.average, np.float32, np.nan))
+
+    def block(r0, r1, c0, c1):
+        """
+        The inputs over rows r0:r1, columns c0:c1, filled; beyond the grid
+        mirrored, as the filters of the whole grid see it (scipy's "reflect"),
+        with ``inside`` saying which pixels are the grid's.
+        """
+        g0, g1 = max(r0, 0), min(r1, rows)
+        h0, h1 = max(c0, 0), min(c1, cols)
+        shape = (g1 - g0, h1 - h0)
+        t = grid_transform @ Affine.translation(h0, g0)
+        out = {"dsm": on_grid(dsm_path, t, shape, Resampling.nearest, np.float32, np.nan,
+                              dsm_nodata),
+               "dem": on_grid(dem_path, t, shape, Resampling.bilinear, np.float32, np.nan),
+               "classes": on_grid(class_path, t, shape, Resampling.nearest, np.uint8, 255)}
+        if under_canopy_path:
+            out["under"] = on_grid(under_canopy_path, t, shape, Resampling.bilinear,
+                                   np.float32, np.nan)
+        rr = np.clip((np.arange(g0, g1) // f), 0, coarse_shape[0] - 1)
+        cc = np.clip((np.arange(h0, h1) // f), 0, coarse_shape[1] - 1)
+        for key in ("dsm", "dem", "under"):
+            if key not in out:
+                continue
+            arr = filled(out[key])
+            bad = ~np.isfinite(arr)
+            if bad.any():
+                arr[bad] = coarse[key][np.ix_(rr, cc)][bad]
+            out[key] = arr
+        pad = ((g0 - r0, r1 - g1), (h0 - c0, c1 - h1))
+        out["inside"] = np.pad(np.ones(shape, bool), pad, constant_values=False)
+        for key in ("dsm", "dem", "under", "classes"):
+            if key in out:
+                out[key] = np.pad(out[key], pad, mode="symmetric")
+        return out
+
+    tiles = list(_tiles(rows, cols, tile))
+    candidate_kwargs = {k: crown_kwargs[k] for k in (
+        "min_tree_height_m", "crown_a", "crown_b", "smooth_sigma_m", "max_crown_radius_m",
+        "observed_radius_factor") if k in crown_kwargs}
+    max_radius_m = crown_kwargs.get("max_crown_radius_m", 9.0)
+
+    # ---- 1. the median crown radius ----
+    edges = np.linspace(0.0, max_radius_m, 9001)
+    counts = np.zeros(len(edges) - 1, np.int64)
+    for r0, r1, c0, c1 in tqdm(tiles, desc="Canopy: crown sizes", unit="tile"):
+        b = block(r0 - halo, r1 + halo, c0 - halo, c1 + halo)
+        chm = np.clip(b["dsm"] - b["dem"], 0.0, None).astype(np.float32)
+        high = np.isin(b["classes"], tuple(high_veg_classes))
+        _, radius_m, candidates = _crown_candidates(chm, high, pixel_size, **candidate_kwargs)
+        core = (slice(halo, halo + r1 - r0), slice(halo, halo + c1 - c0))
+        counts += np.histogram(radius_m[core][candidates[core]], bins=edges)[0]
+    if counts.sum():
+        cumulative = np.cumsum(counts)
+        k = int(np.searchsorted(cumulative, 0.5 * cumulative[-1]))
+        window = _peak_window(0.5 * (edges[k] + edges[k + 1]), pixel_size)
+    else:
+        window = 3
+
+    # ---- 2. the tree tops ----
+    found = []
+    for r0, r1, c0, c1 in tqdm(tiles, desc="Canopy: tree tops", unit="tile"):
+        b = block(r0 - halo, r1 + halo, c0 - halo, c1 + halo)
+        chm = np.clip(b["dsm"] - b["dem"], 0.0, None).astype(np.float32)
+        high = np.isin(b["classes"], tuple(high_veg_classes))
+        tr, tc, th, trad = detect_tree_crowns(chm, high, pixel_size, growth=growth,
+                                              peak_window_px=window, allowed=b["inside"],
+                                              **crown_kwargs)
+        mine = (tr >= halo) & (tr < halo + r1 - r0) & (tc >= halo) & (tc < halo + c1 - c0)
+        found.append((tr[mine] + r0 - halo, tc[mine] + c0 - halo, th[mine], trad[mine]))
+    tr = np.concatenate([x[0] for x in found]).astype(np.int32)
+    tc = np.concatenate([x[1] for x in found]).astype(np.int32)
+    th = np.concatenate([x[2] for x in found]).astype(np.float32)
+    trad = np.concatenate([x[3] for x in found]).astype(np.float32)
+
+    # ---- 3. the fields ----
+    names = ("crown_top", "crown_base", "class_index", "opaque", "render_surface")
+    dtypes = (np.float32, np.float32, np.int8, np.float32, np.float32)
+    arrays = [np.lib.format.open_memmap(os.path.join(cache_dir, f"{n}.npy"), mode="w+",
+                                        dtype=d, shape=(rows, cols))
+              for n, d in zip(names, dtypes)]
+    reach = int(np.ceil(max_radius_m / pixel_size)) + 2
+    for r0, r1, c0, c1 in tqdm(tiles, desc="Canopy: crowns", unit="tile"):
+        b = block(r0 - reach, r1 + reach, c0 - reach, c1 + reach)
+        near = ((tr >= r0 - reach) & (tr < r1 + reach)
+                & (tc >= c0 - reach) & (tc < c1 + reach))
+        fields = _canopy_fields(
+            b["dsm"], b["dem"], b["classes"], b.get("under"),
+            tr[near] - (r0 - reach), tc[near] - (c0 - reach), th[near], trad[near],
+            pixel_size=pixel_size, low_veg_classes=low_veg_classes,
+            high_veg_classes=high_veg_classes, crown_ratio=crown_ratio, growth=growth)
+        core = (slice(reach, reach + r1 - r0), slice(reach, reach + c1 - c0))
+        for out, field in zip(arrays, fields):
+            out[r0:r1, c0:c1] = field[core]
+    for out in arrays:
+        out.flush()
+    return CanopyModel(*arrays, trees={"row": tr, "col": tc, "height_m": th,
+                                       "crown_radius_m": trad})
 
 
 # --------------------------------------------------------------------------------------
@@ -1823,6 +2057,50 @@ def _write_hillshade(out_path, hs, path_lengths, profile):
     return out_path
 
 
+#: Above this many pixels a hillshade is copied off the GPU and written a band
+#: of rows at a time, not whole: a canopy hillshade of 12,875 ha at 0.5 m is
+#: 18 GB, and several waiting for their writer would not fit in memory.
+_HILLSHADE_STREAM_PX = 200_000_000
+_HILLSHADE_STREAM_ROWS = 1024
+
+
+def _write_hillshade_from_device(out_path, d_hs, d_path, profile,
+                                 rows_per_write=_HILLSHADE_STREAM_ROWS):
+    """``_write_hillshade`` straight from the device arrays, a band of rows at a time."""
+    from rasterio.windows import Window
+
+    rows, cols = d_hs.shape
+    tmp_path = out_path + ".part"
+    with rasterio.open(tmp_path, "w", **profile) as dst:
+        if d_path is not None:
+            dst.set_band_description(1, "hillshade_opaque")
+            for band, name in enumerate(CANOPY_BAND_NAMES, start=2):
+                dst.set_band_description(band, name)
+            dst.update_tags(**CANOPY_RASTER_TAGS)
+        for r0 in range(0, rows, rows_per_write):
+            r1 = min(rows, r0 + rows_per_write)
+            window = Window(0, r0, cols, r1 - r0)
+            dst.write(d_hs[r0:r1].copy_to_host(), 1, window=window)
+            if d_path is not None:
+                dst.write(d_path[:, r0:r1].copy_to_host(),
+                          list(range(2, 2 + N_VEGETATION_CLASSES)), window=window)
+    _finish_geotiff(tmp_path, out_path)
+    return out_path
+
+
+def _masked_max(values, mask, rows=2048):
+    """``values[mask].max()`` without the copy, a band of rows at a time; 0 if none."""
+    best = -np.inf
+    for r0 in range(0, values.shape[0], rows):
+        part = values[r0:r0 + rows]
+        keep = mask[r0:r0 + rows] if mask is not None else None
+        if keep is not None and not keep.any():
+            continue
+        best = max(best, float(np.max(part, where=keep, initial=-np.inf)
+                                  if keep is not None else part.max()))
+    return best if np.isfinite(best) else 0.0
+
+
 def _generate_hillshades_cuda(
     raster_dir: str,
     dsm_path: str,
@@ -1885,18 +2163,15 @@ def _generate_hillshades_cuda(
                 f"canopy model shape {canopy.opaque.shape} does not match the "
                 f"DSM grid {shape}; build it from this DSM"
             )
-        shade = canopy.render_surface.astype(np.float32)
+        shade = np.ascontiguousarray(canopy.render_surface, dtype=np.float32)
         shade_nodata = ~np.isfinite(shade)
         if dsm_nodata is not None:
             shade_nodata |= shade == dsm_nodata
-        zmax = max(
-            float(canopy.opaque[inside].max()) if inside.any() else 0.0,
-            float(canopy.crown_top.max()),
-        )
+        zmax = max(_masked_max(canopy.opaque, inside), _masked_max(canopy.crown_top, None))
     else:
         shade = dsm
         shade_nodata = nodata_mask
-        zmax = float(dsm[inside].max()) if inside.any() else 0.0
+        zmax = _masked_max(dsm, inside)
 
     if aoi is not None:
         transformer = pyproj.Transformer.from_crs(aoi_crs, raster_crs, always_xy=True).transform
@@ -1934,13 +2209,20 @@ def _generate_hillshades_cuda(
     d_nodata = cuda.to_device(nodata_mask.astype(np.uint8))
     d_aoi = cuda.to_device(aoi_mask.astype(np.uint8))
     d_hs = cuda.device_array(shape, dtype=np.float32)
+    d_path = None
     if canopy is not None:
-        d_opaque = cuda.to_device(canopy.opaque.astype(np.float32))
-        d_ctop = cuda.to_device(canopy.crown_top.astype(np.float32))
-        d_cbase = cuda.to_device(canopy.crown_base.astype(np.float32))
-        d_cidx = cuda.to_device(canopy.class_index.astype(np.int8))
+        # as they are when already float32 / int8 (a tiled canopy's are
+        # memory-mapped): no full copy on the host
+        d_opaque = cuda.to_device(np.ascontiguousarray(canopy.opaque, dtype=np.float32))
+        d_ctop = cuda.to_device(np.ascontiguousarray(canopy.crown_top, dtype=np.float32))
+        d_cbase = cuda.to_device(np.ascontiguousarray(canopy.crown_base, dtype=np.float32))
+        d_cidx = cuda.to_device(np.ascontiguousarray(canopy.class_index, dtype=np.int8))
         d_path = cuda.device_array((N_VEGETATION_CLASSES,) + shape, dtype=np.float32)
     del shade, shade_nodata, nodata_mask, aoi_mask
+    stream = rows * cols > _HILLSHADE_STREAM_PX
+    if stream:
+        info(f"Large grid: each hillshade is written straight from the GPU, "
+             f"{_HILLSHADE_STREAM_ROWS} rows at a time")
 
     inv_ewres = 1.0 / geotransform.a
     inv_nsres = 1.0 / geotransform.e
@@ -1999,6 +2281,9 @@ def _generate_hillshades_cuda(
                         np.float32(zmax), int(canopy_max_steps), *common,
                     )
 
+            if stream:
+                _write_hillshade_from_device(out_path, d_hs, d_path, profile)
+                continue
             hs = d_hs.copy_to_host()
             path_lengths = d_path.copy_to_host() if canopy is not None else None
 
@@ -2804,9 +3089,9 @@ def _resolve_hillshade_path(hillshade_dir: Path, azimuth: float, altitude: float
     return fn
 
 
-def _read_hillshade_bands(path: Path):
+def _read_hillshade_bands(path: Path, window=None):
     """
-    Read one hillshade file.
+    Read one hillshade file, or its ``window`` (a ``rasterio.windows.Window``).
 
     Returns ``(base, path_lengths)`` where ``base`` is the [0, 1] hillshade with
     opaque shadows applied and nodata zeroed, and ``path_lengths`` is the
@@ -2815,14 +3100,15 @@ def _read_hillshade_bands(path: Path):
     # Deflate decoding is the slow part of a hillshade, not the disk: on a
     # 10k x 11k canopy hillshade one thread takes ~10 s, all cores ~0.6 s.
     with rasterio.Env(GDAL_NUM_THREADS="ALL_CPUS"), rasterio.open(path) as ds:
-        hs = ds.read(1).astype(np.float32, copy=False)
+        hs = ds.read(1, window=window).astype(np.float32, copy=False)
         nodata = ds.nodata
         has_canopy = (
             "GREENSHADOW_CANOPY" in ds.tags()
             and ds.count >= 1 + N_VEGETATION_CLASSES
         )
         path_lengths = (
-            ds.read(list(range(2, 2 + N_VEGETATION_CLASSES))).astype(np.float32, copy=False)
+            ds.read(list(range(2, 2 + N_VEGETATION_CLASSES)),
+                    window=window).astype(np.float32, copy=False)
             if has_canopy
             else None
         )
@@ -2926,7 +3212,7 @@ def _solar_energy_band_names(mode: str) -> tuple:
     return TRACKING_BASIS_BANDS
 
 
-def _iter_hillshade_bands(files):
+def _iter_hillshade_bands(files, window=None):
     """
     ``_read_hillshade_bands`` over ``files``, one file ahead in the background.
 
@@ -2934,7 +3220,8 @@ def _iter_hillshade_bands(files):
     third of the disk's sequential speed (1.3 s against 0.45 s for a 350 MB
     canopy hillshade). So while one file is decoded the next is pulled into
     the page cache with a plain sequential read, and the caller sums the
-    previous one meanwhile.
+    previous one meanwhile. A ``window`` reads only its rows of each file,
+    without the warming read of the whole.
     """
     def warm(path):
         with open(path, "rb", buffering=0) as f:
@@ -2942,9 +3229,9 @@ def _iter_hillshade_bands(files):
                 pass
 
     def read(k):
-        if k + 1 < len(files):
+        if k + 1 < len(files) and window is None:
             warmer.submit(warm, files[k + 1])
-        return _read_hillshade_bands(files[k])
+        return _read_hillshade_bands(files[k], window)
 
     with ThreadPoolExecutor(max_workers=1) as warmer, \
             ThreadPoolExecutor(max_workers=1) as reader:
@@ -3237,25 +3524,59 @@ class _CudaSolarAccumulator:
         return {m: d.copy_to_host() for m, d in self.acc.items()}
 
 
-def _write_solar_energy(path, mode, bands, profile, aoi_mask, nodata_value,
-                        tracker_max_rotation_deg):
+def _open_solar_energy(path, mode, profile, tracker_max_rotation_deg):
+    """
+    The raster of ``mode`` opened for writing under a temporary name, so an
+    interrupted run never leaves a raster the next run would take as
+    finished; ``_finish_geotiff(dst.name, path)`` once it is closed.
+    """
+    names = _solar_energy_band_names(mode)
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    dst = rasterio.open(f"{path}.part", "w", **dict(profile, count=len(names)))
+    for band, name in enumerate(names, 1):
+        dst.set_band_description(band, name)
+    if mode == "tracking_basis":
+        dst.update_tags(TRACKER_MAX_ROTATION_DEG=str(tracker_max_rotation_deg))
+    return dst
+
+
+def _write_solar_energy(dst, mode, bands, aoi_mask, nodata_value, row0=0):
+    """The accumulated ``bands`` of rows ``row0`` on into ``dst``."""
+    from rasterio.windows import Window
+
     if mode == "monthly":
         bands = np.concatenate(
             [bands, bands[:12].sum(axis=0)[None], bands[12:].sum(axis=0)[None]]
         )
     bands[:, ~aoi_mask] = nodata_value
-    names = _solar_energy_band_names(mode)
+    window = Window(0, row0, bands.shape[2], bands.shape[1])
+    for band, arr in enumerate(bands, 1):
+        dst.write(arr, band, window=window)
 
-    # via a temporary name, so an interrupted run never leaves a raster the
-    # next run would take as finished
-    tmp_path = f"{path}.part"
-    with rasterio.open(tmp_path, "w", **dict(profile, count=len(bands))) as dst:
-        for band, (arr, name) in enumerate(zip(bands, names), 1):
-            dst.write(arr, band)
-            dst.set_band_description(band, name)
-        if mode == "tracking_basis":
-            dst.update_tags(TRACKER_MAX_ROTATION_DEG=str(tracker_max_rotation_deg))
-    _finish_geotiff(tmp_path, path)
+
+#: Host memory the accumulators of one band of rows may take, as a share of
+#: what is available; the rest stays for the hillshades read and the system.
+_ENERGY_HOST_SHARE = 0.35
+
+
+def _energy_band_rows(modes, shape, cuda_free=None):
+    """
+    Rows of the grid summed at a time: all of them when the accumulators, the
+    beam, the SVF and the hillshade read fit (on the GPU in 70 % of
+    ``cuda_free``, on the host in ``_ENERGY_HOST_SHARE`` of the available
+    memory); else as many as fit, in multiples of the 256-row tiles.
+    """
+    import psutil
+
+    H, W = shape
+    per_row = _cuda_solar_bytes(modes, (1, W))
+    host_row = per_row + W * 4 * (2 + N_VEGETATION_CLASSES) * 2   # two files read ahead
+    rows = int(_ENERGY_HOST_SHARE * psutil.virtual_memory().available // host_row)
+    if cuda_free is not None:
+        rows = min(rows, int(0.7 * cuda_free // per_row))
+    if rows >= H:
+        return H
+    return max(256, rows // 256 * 256)
 
 
 def compute_surface_solar_energy(
@@ -3450,12 +3771,13 @@ def compute_surface_solar_energies(
     # ==========================================================
     # GRID, SVF & AOI
     # ==========================================================
+    from rasterio.windows import Window
+
     with rasterio.open(svf_path) as src:
         profile = src.profile.copy()
         H, W = src.height, src.width
         raster_crs = src.crs
         pixel_area = abs(src.transform.a * src.transform.e)
-        svf = src.read(1).astype(np.float32)
 
     if aoi is not None:
         transformer = pyproj.Transformer.from_crs(
@@ -3479,70 +3801,93 @@ def compute_surface_solar_energies(
     )
 
     # ==========================================================
-    # BACKEND
+    # BACKEND AND BANDS OF ROWS
     # ==========================================================
+    # A large grid is summed a band of rows at a time, each band reading its
+    # rows of every hillshade: 12,875 ha at 0.5 m would need ~90 GB of
+    # accumulators at once.
+    cuda_free = None
     if cuda is None:
         cuda = has_cuda()
-        if cuda:
-            from numba import cuda as _cuda
-            free = _cuda.current_context().get_memory_info().free
-            if _cuda_solar_bytes(todo, (H, W)) > 0.9 * free:
-                warning(
-                    f"Solar energy accumulators ({_cuda_solar_bytes(todo, (H, W)) / 1e9:.1f} GB) "
-                    f"do not fit in the GPU's {free / 1e9:.1f} GB free; summing on the CPU."
-                )
-                cuda = False
     elif cuda and not has_cuda():
         warning(
             "CUDA requested but not usable (no GPU, driver or libNVVM); "
             "summing the solar energy on the CPU."
         )
         cuda = False
+    if cuda:
+        from numba import cuda as _cuda
+        cuda_free = _cuda.current_context().get_memory_info().free
+    band_rows = _energy_band_rows(todo, (H, W), cuda_free)
+    bands = [(r0, min(r0 + band_rows, H)) for r0 in range(0, H, band_rows)]
+    if len(bands) > 1:
+        info(f"Solar energy over {H} x {W} px in {len(bands)} bands of {band_rows} rows "
+             f"({_cuda_solar_bytes(todo, (H, W)) / 1e9:.0f} GB of accumulators at once)")
 
     backend = _CudaSolarAccumulator if cuda else _CpuSolarAccumulator
-    acc = backend(todo, svf, aoi_mask, pixel_area, np.deg2rad(tracker_max_rotation_deg))
     monthly = "monthly" in todo
+    outputs = {m: _open_solar_energy(paths[m], m, profile, tracker_max_rotation_deg)
+               for m in todo}
 
     # ==========================================================
     # MAIN LOOP
     # ==========================================================
-    hillshades = _iter_hillshade_bands(files)
-    for (az, alt, whole, by_month), fn, (base, path_lengths) in zip(tqdm(
-        bins,
-        desc=f"Solar energy ({', '.join(todo)}{', CUDA' if cuda else ''})",
-        unit="group",
-        dynamic_ncols=True,
-    ), files, hillshades):
-        canopy = path_lengths is not None
-        if canopy and canopy_leaf_type is None:
-            hillshades.close()
-            raise ValueError(
-                f"{fn.name} is a canopy hillshade: pass canopy_leaf_type=0 "
-                f"(deciduous) or 1 (evergreen) to compute_surface_solar_energy, "
-                f"or regenerate the hillshades with canopy=None"
-            )
+    try:
+        for r0, r1 in bands:
+            window = Window(0, r0, W, r1 - r0) if len(bands) > 1 else None
+            with rasterio.open(svf_path) as src:
+                svf = src.read(1, window=window).astype(np.float32)
+            valid = aoi_mask[r0:r1]
+            acc = backend(todo, svf, valid, pixel_area, np.deg2rad(tracker_max_rotation_deg))
+            hillshades = _iter_hillshade_bands(files, window)
+            label = f"Solar energy ({', '.join(todo)}{', CUDA' if cuda else ''})"
+            if len(bands) > 1:
+                label += f", rows {r0}-{r1}"
+            for (az, alt, whole, by_month), fn, (base, path_lengths) in zip(tqdm(
+                bins, desc=label, unit="group", dynamic_ncols=True,
+            ), files, hillshades):
+                canopy = path_lengths is not None
+                if canopy and canopy_leaf_type is None:
+                    hillshades.close()
+                    raise ValueError(
+                        f"{fn.name} is a canopy hillshade: pass canopy_leaf_type=0 "
+                        f"(deciduous) or 1 (evergreen) to compute_surface_solar_energy, "
+                        f"or regenerate the hillshades with canopy=None"
+                    )
 
-        acc.load(base, path_lengths)
-        del base, path_lengths
-        # a canopy attenuates the same sun differently in February and July,
-        # so it is resolved per month like the monthly bands
-        for month, dni_E, dhi_E in (by_month if monthly or canopy else whole):
-            mu = (
-                vegetation_extinction(
-                    month, leaf_type=canopy_leaf_type,
-                    reference_thickness_m=canopy_reference_thickness_m,
-                )
-                if canopy else None
-            )
-            acc.add(month, mu, dni_E, dhi_E, np.deg2rad(az), np.deg2rad(alt))
+                acc.load(base, path_lengths)
+                del base, path_lengths
+                # a canopy attenuates the same sun differently in February and
+                # July, so it is resolved per month like the monthly bands
+                for month, dni_E, dhi_E in (by_month if monthly or canopy else whole):
+                    mu = (
+                        vegetation_extinction(
+                            month, leaf_type=canopy_leaf_type,
+                            reference_thickness_m=canopy_reference_thickness_m,
+                        )
+                        if canopy else None
+                    )
+                    acc.add(month, mu, dni_E, dhi_E, np.deg2rad(az), np.deg2rad(alt))
+
+            for mode, sums in acc.result().items():
+                _write_solar_energy(outputs[mode], mode, sums, valid, nodata_value, r0)
+            del acc, svf
+    except BaseException:
+        for dst in outputs.values():
+            dst.close()
+            try:
+                os.remove(dst.name)
+            except OSError:
+                pass
+        raise
 
     # ==========================================================
-    # WRITE
+    # FINISH
     # ==========================================================
-    for mode, bands in acc.result().items():
-        Path(paths[mode]).parent.mkdir(parents=True, exist_ok=True)
-        _write_solar_energy(paths[mode], mode, bands, profile, aoi_mask,
-                            nodata_value, tracker_max_rotation_deg)
+    for mode, dst in outputs.items():
+        tmp = dst.name
+        dst.close()
+        _finish_geotiff(tmp, paths[mode])
         if mode in ("vertical_basis", "tracking_basis"):
             write_sun_table(df, sun_table_path(paths[mode]))
 

@@ -82,6 +82,14 @@ be read with a month (`load_hillshade(..., month=, leaf_type=)`), which turns
 the path lengths into a beam fraction; reading one without a month raises.
 See [vegetation_canopy.md](vegetation_canopy.md).
 
+**Large grids.** Above 200 million pixels (`_HILLSHADE_STREAM_PX`) each
+hillshade is written straight from the GPU, 1,024 rows at a time, instead
+of being copied to the host whole and queued for a writer thread: a canopy
+hillshade of Alcórrego e Maranhão at 0.5 m is 18 GB. The canopy goes to
+the device as it is (memory-mapped when built in tiles), without a copy.
+On the device such a grid takes about 40 GB with the canopy: the run must
+have the GPU to itself.
+
 `qgis_temporal=True` with `related_datetimes` adds the timestamp to the file
 name for QGIS's temporal controller.
 
